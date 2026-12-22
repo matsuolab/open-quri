@@ -12,6 +12,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 
 from quri_desktop_backend.memory import GeneratedMemory, MemoryLimits, validate_memory_size
+from quri_desktop_backend.memory_store import DETAILS_DIRECTORY, OVERVIEW_FILE, is_detail_path
 
 INSTRUCTIONS = """## タスクの概要・Agentの役割
 
@@ -87,9 +88,9 @@ async def generate_increment(
 ) -> GeneratedMemory:
     encoder = tiktoken.get_encoding("o200k_base")
     payload = json.dumps(
-        {"overview": previous["memory.md"], "changes": changes}, ensure_ascii=False
+        {"overview": previous[OVERVIEW_FILE], "changes": changes}, ensure_ascii=False
     )
-    used = len(encoder.encode(INSTRUCTIONS + payload))
+    used = len(encoder.encode_ordinary(INSTRUCTIONS + payload))
     if used > limits.input_tokens:
         raise ValueError("入力が上限を超えています。入力は切り捨てていません。")
     selected: set[str] = set()
@@ -99,10 +100,10 @@ async def generate_increment(
     def read_detail(path: str) -> str:
         """Read one relevant detail file listed in memory.md; never scan all files."""
         nonlocal used
-        if not path.startswith("details/") or path not in previous:
+        if not is_detail_path(path) or path not in previous:
             raise ValueError("参照できない詳細ファイルです。")
         text = previous[path]
-        used += len(encoder.encode(text))
+        used += len(encoder.encode_ordinary(text))
         if used > limits.input_tokens:
             raise ValueError("選択した詳細を含む入力が上限を超えています。")
         selected.add(path)
@@ -117,14 +118,14 @@ async def generate_increment(
     if isinstance(output, SkipMemory):
         return GeneratedMemory(previous.copy(), result.usage)
     for path in output.details:
-        if not re.fullmatch(r"details/[a-z0-9]+(?:-[a-z0-9]+)*\.md", path):
+        if not is_detail_path(path):
             raise ValueError("詳細の保存パスが不正です。")
         if path in previous and path not in selected:
             raise ValueError("読んでいない詳細の上書きはできません。")
     changed_ids = {c["external_id"] for c in changes}
     source_by_file = {path: _sources(previous[path]) for path in selected}
     allowed_sources = (
-        changed_ids | _sources(previous["memory.md"]) | set().union(*source_by_file.values())
+        changed_ids | _sources(previous[OVERVIEW_FILE]) | set().union(*source_by_file.values())
     )
     detail_sources = _sources("\n".join(output.details.values()))
     returned_sources = detail_sources | _sources(output.overview or "")
@@ -138,9 +139,9 @@ async def generate_increment(
         raise ValueError("変更スレッドの扱い、または既存の根拠に不整合があります。")
     files = previous | output.details
     if output.overview is not None:
-        files["memory.md"] = output.overview
-    indexed = set(re.findall(r"\]\((details/[^)]+)\)", files["memory.md"]))
-    if indexed != {p for p in files if p.startswith("details/")}:
+        files[OVERVIEW_FILE] = output.overview
+    indexed = set(re.findall(rf"\]\(({DETAILS_DIRECTORY}/[^)]+)\)", files[OVERVIEW_FILE]))
+    if indexed != {p for p in files if is_detail_path(p)}:
         raise ValueError("概要の索引と詳細ファイルが一致しません。")
     validate_memory_size(files, limits=limits)
     return GeneratedMemory(files, result.usage)

@@ -45,6 +45,7 @@ from quri_desktop_backend.markdown.tools import (
 )
 from quri_desktop_backend.memory_background import MemoryAfterResponse, MemoryJobs, record_delivery
 from quri_desktop_backend.memory_source import read_repository
+from quri_desktop_backend.memory_store import MemoryRepository
 from quri_desktop_backend.memory_update import update_memory
 from quri_desktop_backend.slides.tools import (
     SLIDES_INSTRUCTIONS,
@@ -181,14 +182,13 @@ def create_local_api(
     use_case = ChatUseCase if memory_destination is None else MemoryChatUseCase
     app.state.chat_use_case = use_case(thread_repo, engine, CloudScopeResolver(cloud_get))
     if memory_destination is not None:
+        memory_repository = MemoryRepository(memory_destination, base=Path.home())
 
         async def process(thread_id, revision):
             conversations = await read_repository(thread_repo, SINGLE_USER, thread_ids=(thread_id,))
             if not jobs.current(thread_id, revision):
                 return False
-            await update_memory(
-                conversations, destination=memory_destination, base=Path.home(), model=model
-            )
+            await update_memory(conversations, repository=memory_repository, model=model)
 
             return True
 

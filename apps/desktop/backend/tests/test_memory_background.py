@@ -189,7 +189,8 @@ def test_配信済みの現在の版だけを更新し_失敗しても回答は�
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     seen = []
 
-    async def fail(conversations, **kwargs):
+    async def fail(conversations, *, repository, model):
+        assert repository.destination == tmp_path / "memory"
         seen.extend(conversations)
         raise RuntimeError("合成のモデル障害")
 

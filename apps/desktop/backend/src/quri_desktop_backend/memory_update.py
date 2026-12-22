@@ -3,25 +3,16 @@
 import fcntl
 import hashlib
 import os
-from pathlib import Path
 
-from pydantic import BaseModel, TypeAdapter
 from pydantic_ai.models import Model
 from pydantic_ai.usage import RunUsage
 
-from quri_desktop_backend.confined_path import resolve_within
 from quri_desktop_backend.memory import GeneratedMemory, MemoryLimits
 from quri_desktop_backend.memory_increment import generate_increment
-from quri_desktop_backend.memory_source import MemoryConversation
-from quri_desktop_backend.memory_store import read_memory, replace_memory
+from quri_desktop_backend.memory_models import MemoryConversation, ProcessedThread
+from quri_desktop_backend.memory_store import MemoryRepository, MemorySnapshot
 
-_STATE = ".processing.json"
 _DEFAULT_LIMITS = MemoryLimits()
-
-
-class ProcessedThread(BaseModel, frozen=True):
-    title: str
-    messages: tuple[str, ...]
 
 
 def _hash(text: str) -> str:
@@ -31,13 +22,12 @@ def _hash(text: str) -> str:
 async def update_memory(
     conversations: tuple[MemoryConversation, ...],
     *,
-    destination: Path,
-    base: Path,
+    repository: MemoryRepository,
     model: Model,
     limits: MemoryLimits = _DEFAULT_LIMITS,
 ) -> tuple[GeneratedMemory, bool]:
     """呼出側が指定したスレッドだけを処理する。未指定の過去会話は削除扱いにしない。"""
-    destination = resolve_within(destination, base)
+    destination = repository.destination
     lock = destination.with_name(f".{destination.name}.update-lock")
     descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
@@ -45,9 +35,8 @@ async def update_memory(
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise FileExistsError("別のメモリ更新が実行中です。") from None
-        previous = read_memory(destination, base=base)
-        adapter = TypeAdapter(dict[str, ProcessedThread])
-        processed = adapter.validate_json(previous.get(_STATE, "{}"))
+        previous = repository.get()
+        processed = dict(previous.processing or {})
         if len({c.external_id for c in conversations}) != len(conversations):
             raise ValueError("スレッドIDが重複しています。")
         changes = []
@@ -80,12 +69,13 @@ async def update_memory(
                 }
             )
             processed[key] = current
-        markdown = {p: t for p, t in previous.items() if p.endswith(".md")}
+        markdown = previous.markdown
         if not changes:
             return GeneratedMemory(markdown, RunUsage()), False
         generated = await generate_increment(changes, previous=markdown, model=model, limits=limits)
-        state = adapter.dump_json(processed, indent=2).decode() + "\n"
-        replace_memory(destination, generated.files | {_STATE: state}, previous=previous, base=base)
+        repository.replace(
+            MemorySnapshot.from_markdown(generated.files, processing=processed), previous=previous
+        )
         return generated, generated.files != markdown
     finally:
         os.close(descriptor)

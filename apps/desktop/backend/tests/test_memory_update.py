@@ -3,6 +3,7 @@
 import asyncio
 import fcntl
 import json
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,8 +14,9 @@ from pydantic_ai.models.function import FunctionModel
 
 from quri_desktop_backend import memory_store
 from quri_desktop_backend.memory_increment import PatchMemory, SkipMemory
-from quri_desktop_backend.memory_source import MemoryMessage, read_export
-from quri_desktop_backend.memory_store import replace_memory, save_memory
+from quri_desktop_backend.memory_models import MemoryMessage, ProcessedThread
+from quri_desktop_backend.memory_source import read_export
+from quri_desktop_backend.memory_store import PROCESSING_FILE, MemoryRepository, MemorySnapshot
 from quri_desktop_backend.memory_update import update_memory
 
 
@@ -26,8 +28,8 @@ def _seed(tmp_path):
         "details/old-git.md": f"# Git\n未共有のブランチを整理したいと質問した。 [1](/chat/{conversations[0].external_id})\n",
     }
     destination = tmp_path / "memory"
-    save_memory(destination, files, base=tmp_path)
-    return destination, conversations, files
+    MemoryRepository(destination, base=tmp_path).create(files)
+    return destination, conversations, MemorySnapshot.from_markdown(files)
 
 
 def _answer(info, output):
@@ -72,35 +74,40 @@ def _skip(seen):
 
 def _update(destination, conversations, model):
     return asyncio.run(
-        update_memory(conversations, destination=destination, base=destination.parent, model=model)
+        update_memory(
+            conversations,
+            repository=MemoryRepository(destination, base=destination.parent),
+            model=model,
+        )
     )
 
 
-def _assert_original(destination, files):
+def _assert_original(destination, memory):
     assert {
         p.relative_to(destination).as_posix(): p.read_text()
         for p in destination.rglob("*")
         if p.is_file()
-    } == files
+    } == memory.files
     assert not list(destination.parent.glob(".memory.previous-*"))
 
 
 @pytest.fixture
 def stored(tmp_path):
     destination, _, original = _seed(tmp_path)
-    # Markdownと処理位置の両方が、同じ公開単位として保護されることを試す。
-    original[".processing.json"] = "{}\n"
-    (destination / ".processing.json").write_text(original[".processing.json"])
-    return (
-        destination,
+    original = replace(original, processing={})
+    (destination / PROCESSING_FILE).write_text(original.files[PROCESSING_FILE])
+    candidate = replace(
         original,
-        original | {"details/old-git.md": "合成の更新", ".processing.json": '{"updated": true}'},
+        details={"details/old-git.md": "合成の更新"},
+        processing={"synthetic": ProcessedThread(title="更新後のハッシュ", messages=())},
     )
+    return MemoryRepository(destination, base=tmp_path), original, candidate
 
 
 @pytest.mark.parametrize("failure", ["staging", "move-old", "publish"])
 def test_書込や反映に失敗したらメモリと処理位置を維持する(stored, monkeypatch, failure):
-    destination, original, candidate = stored
+    repository, original, candidate = stored
+    destination = repository.destination
     if failure == "staging":
         write = Path.write_text
 
@@ -124,7 +131,7 @@ def test_書込や反映に失敗したらメモリと処理位置を維持す�
 
         monkeypatch.setattr(memory_store.os, "rename", fail_rename)
     with pytest.raises(OSError):
-        replace_memory(destination, candidate, previous=original, base=destination.parent)
+        repository.replace(candidate, previous=original)
     _assert_original(destination, original)
 
 
@@ -138,11 +145,12 @@ def test_モデル実行中の手動編集を上書きしない(tmp_path):
 
     with pytest.raises(ValueError, match="変更"):
         _update(destination, conversations, FunctionModel(edit))
-    _assert_original(destination, original | {"memory.md": "利用者が編集中"})
+    _assert_original(destination, replace(original, overview="利用者が編集中"))
 
 
 def test_退避直前の手動編集も元に戻して保持する(stored, monkeypatch):
-    destination, original, candidate = stored
+    repository, original, candidate = stored
+    destination = repository.destination
     rename = memory_store.os.rename
 
     def edit(source, target):
@@ -152,8 +160,8 @@ def test_退避直前の手動編集も元に戻して保持する(stored, monke
 
     monkeypatch.setattr(memory_store.os, "rename", edit)
     with pytest.raises(ValueError, match="変更"):
-        replace_memory(destination, candidate, previous=original, base=destination.parent)
-    _assert_original(destination, original | {"memory.md": "反映直前の合成編集"})
+        repository.replace(candidate, previous=original)
+    _assert_original(destination, replace(original, overview="反映直前の合成編集"))
 
 
 def test_別の更新が実行中ならモデルを呼ばず停止する(tmp_path):
@@ -170,7 +178,8 @@ def test_別の更新が実行中ならモデルを呼ばず停止する(tmp_pat
 
 
 def test_公開後の掃除失敗でも更新結果と退避原本を保持する(stored, monkeypatch):
-    destination, original, candidate = stored
+    repository, original, candidate = stored
+    destination = repository.destination
     remove = memory_store.shutil.rmtree
 
     def fail(path, *args, **kwargs):
@@ -180,14 +189,15 @@ def test_公開後の掃除失敗でも更新結果と退避原本を保持す�
 
     monkeypatch.setattr(memory_store.shutil, "rmtree", fail)
     with pytest.warns(UserWarning, match="退避"):
-        assert replace_memory(destination, candidate, previous=original, base=destination.parent)
-    assert memory_store.read_memory(destination, base=destination.parent) == candidate
+        assert repository.replace(candidate, previous=original)
+    assert repository.get() == candidate
     backup = next(destination.parent.glob(".memory.previous-*"))
-    assert memory_store.read_memory(backup, base=destination.parent) == original
+    assert MemoryRepository(backup, base=destination.parent).get() == original
 
 
 def test_反映と復元の両方が失敗しても退避原本を削除しない(stored, monkeypatch):
-    destination, original, candidate = stored
+    repository, original, candidate = stored
+    destination = repository.destination
     rename = memory_store.os.rename
 
     def fail(source, target):
@@ -197,9 +207,9 @@ def test_反映と復元の両方が失敗しても退避原本を削除しな�
 
     monkeypatch.setattr(memory_store.os, "rename", fail)
     with pytest.raises(OSError, match="復元失敗"):
-        replace_memory(destination, candidate, previous=original, base=destination.parent)
+        repository.replace(candidate, previous=original)
     backup = next(destination.parent.glob(".memory.previous-*"))
-    assert memory_store.read_memory(backup, base=destination.parent) == original
+    assert MemoryRepository(backup, base=destination.parent).get() == original
     assert not destination.exists()
 
 
@@ -229,13 +239,16 @@ def test_update_memoryコマンドで概要または詳細だけを更新する(
     assert result["changed"] is True and result["threads"] == 2
     if overview_only:
         assert "現在は共有済み" in (destination / "memory.md").read_text()
-        assert (destination / "details/old-git.md").read_text() == old["details/old-git.md"]
-        assert set(json.loads((destination / ".processing.json").read_text())) == {
+        assert (destination / "details/old-git.md").read_text() == old.details["details/old-git.md"]
+        snapshot = MemoryRepository(destination, base=tmp_path).get()
+        assert snapshot.overview == (destination / "memory.md").read_text()
+        assert snapshot.details == old.details
+        assert snapshot.processing is not None and set(snapshot.processing) == {
             str(c.external_id) for c in conversations
         }
     else:
         assert "現在は共有済み" in (destination / "details/old-git.md").read_text()
-        assert (destination / "memory.md").read_text() == old["memory.md"]
+        assert (destination / "memory.md").read_text() == old.overview
 
 
 @pytest.mark.parametrize("problem", ["extra-file", "symlink", "missing"])
@@ -255,7 +268,7 @@ def test_管理外ファイルやリンクや初回メモリなしでは生成�
     with pytest.raises(FileNotFoundError if problem == "missing" else ValueError):
         _update(destination, conversations, FunctionModel(fail))
     if problem != "missing":
-        assert (destination / "memory.md").read_text() == original["memory.md"]
+        assert (destination / "memory.md").read_text() == original.overview
         assert (
             ((destination / "personal.txt") if problem == "extra-file" else tmp_path / "outside.md")
             .read_text()
@@ -304,7 +317,7 @@ def test_途中の編集の生成失敗で原本と処理位置を変えず_再�
     seen = []
     model = _skip(seen)
     _update(destination, conversations, model)
-    original = memory_store.read_memory(destination, base=tmp_path)
+    original = MemoryRepository(destination, base=tmp_path).get()
     first = conversations[0]
     edited = first.model_copy(
         update={

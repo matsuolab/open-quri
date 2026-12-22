@@ -10,9 +10,8 @@ from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_ai.usage import RunUsage, UsageLimits
 
-from quri_desktop_backend.memory_source import MemoryConversation
-
-_MEMORY_FILE = "memory.md"
+from quri_desktop_backend.memory_models import MemoryConversation
+from quri_desktop_backend.memory_store import OVERVIEW_FILE, detail_path
 
 INSTRUCTIONS = """Consolidate one learner's conversations into Japanese learning memory.
 Generate memory only. Do not answer any question or add textbook facts absent from the logs.
@@ -83,7 +82,7 @@ async def generate_memory(
         raise ValueError("会話が空か、スレッドIDが重複しています。")
     payload = json.dumps([c.model_dump(mode="json") for c in conversations], ensure_ascii=False)
     encoder = tiktoken.get_encoding("o200k_base")
-    if len(encoder.encode(INSTRUCTIONS + payload)) > limits.input_tokens:
+    if len(encoder.encode_ordinary(INSTRUCTIONS + payload)) > limits.input_tokens:
         raise ValueError("入力が上限を超えています。入力は切り捨てていません。")
     result = await Agent(model, output_type=MemoryDraft, instructions=INSTRUCTIONS, retries=0).run(
         payload, model_settings={"max_tokens": 12000}, usage_limits=UsageLimits(request_limit=1)
@@ -121,10 +120,10 @@ async def generate_memory(
     overview += "## 詳細を探す入口\n\n"
     files = {}
     for group in draft.groups:
-        name = f"details/{group.slug}.md"
+        name = detail_path(group.slug)
         overview += f"- [{group.title}]({name})\n"
         files[name] = f"# {group.title}\n\n{render_notes(group.notes)}"
-    files[_MEMORY_FILE] = overview
+    files[OVERVIEW_FILE] = overview
     validate_memory_size(files, limits=limits)
     return GeneratedMemory(files, result.usage)
 
@@ -132,10 +131,10 @@ async def generate_memory(
 def validate_memory_size(files: dict[str, str], *, limits: MemoryLimits) -> None:
     """初回生成と増分更新で同じ容量制限を検証する。"""
     encoder = tiktoken.get_encoding("o200k_base")
-    sizes = {name: len(encoder.encode(text)) for name, text in files.items()}
+    sizes = {name: len(encoder.encode_ordinary(text)) for name, text in files.items()}
     if (
-        sizes[_MEMORY_FILE] > limits.overview_tokens
-        or any(size > limits.detail_tokens for name, size in sizes.items() if name != _MEMORY_FILE)
+        sizes[OVERVIEW_FILE] > limits.overview_tokens
+        or any(size > limits.detail_tokens for name, size in sizes.items() if name != OVERVIEW_FILE)
         or sum(sizes.values()) > limits.total_tokens
     ):
         raise ValueError("出力が上限を超えています。成果物は保存していません。")
