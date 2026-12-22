@@ -24,7 +24,7 @@ def test_無関係な詳細を送らずに既存グループへ追記する() ->
     source = str(UUID(int=3))
     previous = {
         "memory.md": "# 学習メモ\n[Git](details/git.md)\n[SQL](details/sql.md)",
-        "details/git.md": f"# Git\n未共有のときの説明 [元スレッド](/chat/{source})",
+        "details/git.md": f"# Git\n未共有のときの説明 <|endoftext|> [元スレッド](/chat/{source})",
         "details/sql.md": "# SQL\nモデルへ送る必要のない別の学習記録",
     }
     seen = []
@@ -33,11 +33,22 @@ def test_無関係な詳細を送らずに既存グループへ追記する() ->
         seen.append(str(messages))
         if not any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
             return ModelResponse(parts=[ToolCallPart("read_detail", {"path": "details/git.md"})])
-        return _patch(info, "details/git.md", f"# Git\n現在は共有済み [元スレッド](/chat/{source})")
+        return _patch(
+            info,
+            "details/git.md",
+            f"# Git\n現在は共有済み <|endoftext|> [元スレッド](/chat/{source})",
+        )
 
     result = asyncio.run(
         generate_increment(
-            [{"external_id": source, "messages": [{"role": "user", "content": "共有済みです"}]}],
+            [
+                {
+                    "external_id": source,
+                    "messages": [
+                        {"role": "user", "content": "共有済みです。<|endoftext|>という表記も含む"}
+                    ],
+                }
+            ],
             previous=previous,
             model=FunctionModel(respond),
             limits=MemoryLimits(),
@@ -49,6 +60,7 @@ def test_無関係な詳細を送らずに既存グループへ追記する() ->
     assert result.files["details/sql.md"] == previous["details/sql.md"]
     assert result.files["memory.md"] == previous["memory.md"]
     assert "現在は共有済み" in result.files["details/git.md"]
+    assert "<|endoftext|>" in result.files["details/git.md"]
 
 
 @pytest.mark.parametrize(

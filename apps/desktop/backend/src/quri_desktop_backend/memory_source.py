@@ -1,34 +1,15 @@
 """メモリ生成に渡す、表示中の会話の本文と既存の日時。"""
 
 import json
-from datetime import datetime
 from pathlib import Path
-from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, field_validator
 from quri_chat_core.domain.thread_repository import ThreadRepository
 from quri_chat_core.domain.value_objects.thread_id import ThreadId
 from quri_chat_core.domain.value_objects.user_id import UserId
 
 from quri_desktop_backend.confined_path import resolve_within
-
-
-class MemoryMessage(BaseModel, frozen=True):
-    role: Literal["user", "assistant"]
-    content: str
-    sent_at: datetime
-
-    @field_validator("sent_at", mode="before")
-    @classmethod
-    def parse_timestamp(cls, value: str | datetime) -> datetime:
-        return datetime.fromisoformat(value) if isinstance(value, str) else value
-
-
-class MemoryConversation(BaseModel, frozen=True):
-    external_id: UUID
-    title: str
-    messages: tuple[MemoryMessage, ...]
+from quri_desktop_backend.memory_models import MemoryConversation, MemoryMessage
 
 
 def read_export(path: Path, *, base: Path) -> tuple[MemoryConversation, ...]:
