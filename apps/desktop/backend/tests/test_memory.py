@@ -11,8 +11,9 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from quri_desktop_backend.memory import MemoryLimits, generate_memory
-from quri_desktop_backend.memory_source import MemoryConversation, MemoryMessage, read_export
-from quri_desktop_backend.memory_store import save_memory
+from quri_desktop_backend.memory_models import MemoryConversation, MemoryMessage
+from quri_desktop_backend.memory_source import read_export
+from quri_desktop_backend.memory_store import MemoryRepository
 
 
 def _conversation(number: int = 1, text: str = "質問") -> MemoryConversation:
@@ -43,7 +44,7 @@ def test_全会話を渡して関連質問をまとめ_索引と根拠付きの�
     source = tmp_path / "source.json"
     rows = [
         _conversation(i, text).model_dump(mode="json")
-        for i, text in [(1, "QとKは何？"), (2, "Vは何？")]
+        for i, text in [(1, "QとKは何？ <|endoftext|>という表記も質問"), (2, "Vは何？")]
     ]
     for row in rows:
         for message in row["messages"]:
@@ -54,7 +55,10 @@ def test_全会話を渡して関連質問をまとめ_索引と根拠付きの�
         "slug": "transformer",
         "title": "Transformer",
         "notes": [
-            {"text": "本人はQ・K・Vの役割を質問。理解の確認はない。", "sources": [first, second]}
+            {
+                "text": "本人はQ・K・Vと<|endoftext|>の役割を質問。理解の確認はない。",
+                "sources": [first, second],
+            }
         ],
     }
     goals = [{"text": "QKVの役割を質問している。", "sources": [first]}]
@@ -62,7 +66,7 @@ def test_全会話を渡して関連質問をまとめ_索引と根拠付きの�
         generate_memory(read_export(source, base=tmp_path), model=_model([group], received, goals))
     )
     destination = tmp_path / ".quri"
-    save_memory(destination, result.files, base=tmp_path)
+    MemoryRepository(destination, base=tmp_path).create(result.files)
 
     assert "QとKは何？" in received[0]
     assert "Vは何？" in received[0]
@@ -70,6 +74,7 @@ def test_全会話を渡して関連質問をまとめ_索引と根拠付きの�
     detail = (destination / "details/transformer.md").read_text()
     assert "QKVの役割を質問している。" in result.files["memory.md"]
     assert "本人はQ・K・V" in detail
+    assert "<|endoftext|>" in detail and "<|endoftext|>" in received[0]
     assert f"/chat/{first}" in detail
     assert f"/chat/{second}" in detail
     assert set(result.files) == {"memory.md", "details/transformer.md"}
@@ -100,7 +105,7 @@ def test_保存先が既存なら内容を変更せず失敗する(tmp_path: Pat
     destination.mkdir()
     (destination / "memory.md").write_text("既存のメモリ")
     with pytest.raises(FileExistsError):
-        save_memory(destination, {"memory.md": "上書き"}, base=tmp_path)
+        MemoryRepository(destination, base=tmp_path).create({"memory.md": "上書き"})
     assert (destination / "memory.md").read_text() == "既存のメモリ"
 
 
@@ -115,14 +120,18 @@ def test_書き込み途中の失敗では一部だけ公開しない(tmp_path: 
     monkeypatch.setattr(Path, "write_text", fail_detail)
     destination = tmp_path / ".quri"
     with pytest.raises(OSError):
-        save_memory(destination, {"memory.md": "概要", "details/group.md": "詳細"}, base=tmp_path)
+        MemoryRepository(destination, base=tmp_path).create(
+            {"memory.md": "概要", "details/group.md": "詳細"}
+        )
     assert not destination.exists()
     assert list(tmp_path.iterdir()) == []
 
 
 def test_メモリ外のファイルパスは書き込まない(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="パス"):
-        save_memory(tmp_path / ".quri", {"../../outside.md": "外への書き込み"}, base=tmp_path)
+        MemoryRepository(tmp_path / ".quri", base=tmp_path).create(
+            {"../../outside.md": "外への書き込み"}
+        )
     assert not (tmp_path / "outside.md").exists()
 
 
@@ -295,7 +304,7 @@ def test_基準ディレクトリ外の保存先には何も書き込まない(t
     home = _home_with_outside_targets(tmp_path)
 
     with pytest.raises(ValueError, match="指定できません"):
-        save_memory(home / name, {"memory.md": "概要"}, base=home)
+        MemoryRepository(home / name, base=home).create({"memory.md": "概要"})
     assert sorted(p.name for p in tmp_path.iterdir()) == ["home", "home-other"]
     assert list((tmp_path / "home-other").iterdir()) == []
 
@@ -316,3 +325,14 @@ def test_生成コマンドはホーム外の保存先を入力取得やモデ�
             )
         )
     assert not (tmp_path / "outside").exists()
+
+
+def test_タイムゾーンのない会話JSONを入力境界で拒否する(tmp_path: Path) -> None:
+    from pydantic import ValidationError
+
+    rows = [_conversation().model_dump(mode="json")]
+    rows[0]["messages"][0]["sent_at"] = "2026-01-01T00:00:00"
+    path = tmp_path / "naive.json"
+    path.write_text(json.dumps(rows))
+    with pytest.raises(ValidationError, match="timezone"):
+        read_export(path, base=tmp_path)

@@ -15,19 +15,19 @@ from pathlib import Path
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
 
-from quri_desktop_backend.confined_path import resolve_within
 from quri_desktop_backend.credentials import default_data_dir
 from quri_desktop_backend.engine import create_login_flow, credential_store, model_name
 from quri_desktop_backend.memory import generate_memory
 from quri_desktop_backend.memory_source import read_export, read_repository
-from quri_desktop_backend.memory_store import save_memory
+from quri_desktop_backend.memory_store import MemoryRepository
 from quri_desktop_backend.server import serve, web_data_dir
 
 
 async def _generate_memory(args: argparse.Namespace) -> None:
     # 入出力のパスはホーム配下に限る。モデルを呼ぶ前に保存先を確かめ、生成を無駄にしない。
     home = Path.home()
-    output = resolve_within(args.output, home)
+    repository = MemoryRepository(args.output, base=home)
+    output = repository.destination
     if output.exists():
         raise FileExistsError("保存先が存在します。新しいディレクトリを指定してください。")
     if args.from_export:
@@ -53,7 +53,7 @@ async def _generate_memory(args: argparse.Namespace) -> None:
         model_name(), provider=OpenAIChatGPTProvider(credential_source=store)
     )
     result = await generate_memory(conversations, model=model)
-    save_memory(output, result.files, base=home)
+    repository.create(result.files)
     print(
         json.dumps(
             {
