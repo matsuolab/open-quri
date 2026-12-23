@@ -214,9 +214,7 @@ class Backend:
         emit({"event": "status", "signed_in": signed_in, "model": model_name()})
 
     async def login(self, emit: Emit, params: dict[str, Any]) -> None:
-        # 押し直したら、待っているサインインを止めてやり直す（違うブラウザで開いてタブを閉じた、など）。
-        # 前のサインインが止まるのを待つ間にまた押されたら、このサインインも止める。先に自分を最後のサインインに
-        # しておかないと、続けて押したサインインがどちらも前の 1 つだけを待って、同時に進んでしまう
+        # 前を止める前に自分を最後のサインインにする（続けて押したサインインが同時に進まないように）
         current = asyncio.current_task()
         previous, self._login = self._login, current
         try:
