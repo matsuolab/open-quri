@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import re
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -131,7 +133,7 @@ def _list(folders: LocalFolders) -> list[Path]:
     return [Path(f["path"]) for f in json.loads(_tools(folders)["list_local_files"]())]
 
 
-def _read(folders: LocalFolders, path: Path | str, **kwargs: int) -> str:
+def _read(folders: LocalFolders, path: Path | str, **kwargs: int | None) -> str:
     return asyncio.run(_tools(folders)["read_local_file"](path=str(path), **kwargs))
 
 
@@ -238,18 +240,77 @@ def test_長いファイルは_上限の手前のページで止め_続きの読
     assert text.endswith("続きは start=3 で読んでください。")
 
 
-def test_上限より長い1ページは_上限で切り_次のページから続きを読ませる(
+def _follow(folders: LocalFolders, path: Path) -> list[str]:
+    """結果の最後の「続きは …」に従って、最後まで読んだ結果を順に返す"""
+    results = [_read(folders, path)]
+    while match := re.search(
+        r"続きは start=(\d+)(?:, offset=(\d+))? で読んでください。$", results[-1]
+    ):
+        assert len(results) < 10
+        start, offset = int(match[1]), int(match[2] or 0)
+        results.append(_read(folders, path, start=start, offset=offset))
+    return results
+
+
+def test_上限より長い1枚のスライドは_同じスライドの途中から続きを読める(
     folders: LocalFolders, lectures: Path
 ) -> None:
     folders.add(lectures)
     long_deck = lectures / "長い1枚.pptx"
-    _pptx(long_deck, [("題", "あ" * 60_000, ""), ("次", "い", "")])
+    _pptx(long_deck, [("題", "あ" * 60_000 + "おわり", ""), ("次", "い", "")])
 
-    text = _read(folders, long_deck)
+    results = _follow(folders, long_deck)
 
-    assert len(text) < 41_000
-    assert "スライド 1 は長いため、途中で切りました。" in text
-    assert text.endswith("続きは start=2 で読んでください。")
+    assert all(len(result) < 41_000 for result in results)
+    assert results[0].endswith("続きは start=1, offset=40000 で読んでください。")
+    assert "おわり" in results[1]
+    assert results[-1].endswith("--- スライド 2 ---\n次\nい")
+
+
+def test_上限より長い1行は_同じ行の途中から末尾まで読める(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    line = json.dumps({"items": ["x" * 10] * 4_000, "end": "末尾"}, ensure_ascii=False)
+    (lectures / "data.json").write_text(line + "\n", encoding="utf-8")
+    folders.add(lectures)
+
+    results = _follow(folders, lectures / "data.json")
+
+    assert len(results) == 2
+    bodies = [r.split("\n\n")[1].split("\t", 1)[1].split("\n")[0] for r in results]
+    assert "".join(bodies).endswith('"end": "末尾"}')
+    assert "".join(bodies) == line
+
+
+def test_大きいテキストの最初の行だけを読むとき_ファイル全体をメモリに読み込まない(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    (lectures / "大きい.log").write_text("ログの行です\n" * 2_000_000, encoding="utf-8")
+    folders.add(lectures)
+
+    tracemalloc.start()
+    try:
+        text = _read(folders, lectures / "大きい.log", end=1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert text == "「大きい.log」 全 2000000 行（行 1〜1）\n\n1\tログの行です"
+    assert peak < 4 * 1024 * 1024
+
+
+def test_ノートの本文欄がないスライドも_本文を返す(folders: LocalFolders, lectures: Path) -> None:
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    slide.shapes.title.text = "ノート欄なし"
+    placeholder = slide.notes_slide.notes_placeholder
+    placeholder._element.getparent().remove(placeholder._element)
+    deck.save(str(lectures / "ノート欄なし.pptx"))
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "ノート欄なし.pptx")
+
+    assert text.endswith("--- スライド 1 ---\nノート欄なし")
 
 
 def test_最後より後のページを指すと_ページの数を伝える(

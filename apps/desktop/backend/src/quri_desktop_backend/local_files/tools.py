@@ -58,53 +58,83 @@ class LocalFileTools:
             )
         return json.dumps(listed, ensure_ascii=False)
 
-    async def read_local_file(self, path: str, start: int = 1, end: int | None = None) -> str:
+    async def read_local_file(
+        self, path: str, start: int = 1, end: int | None = None, offset: int = 0
+    ) -> str:
         """手元のファイルのテキストを、PDF はページ、PowerPoint はスライド、テキストは行の番号を付けて返す。
 
         Args:
             path: list_local_files の path
             start: 読み始める番号（PDF はページ、PowerPoint はスライド、テキストは行。1 から）
             end: 読み終える番号（省くと最後まで。量が多いと途中で止め、続きの start を伝える）
+            offset: start のページ・スライド・行の何文字目から読むか（0 から。結果の最後に続きの offset が書かれたときだけ渡す）
         """
         resolved = self._folders.resolve(path)
         if resolved is None:
             return f"読めません: 学ぶ人が選んだフォルダの中に見つかりません。list_local_files で path を確かめてください: {path}"
-        try:
-            format_ = await asyncio.to_thread(format_of, resolved)
-            if format_ is None:
-                return f"読めません: PDF・PowerPoint・テキストのファイルではありません: {path}"
-            sections = await asyncio.to_thread(format_.sections, resolved)
-        except Exception:
-            logger.exception("手元のファイルを読めませんでした: %s", resolved)
-            return f"読めません: ファイルが壊れているか、暗号化されているか、文字コードがわかりません: {path}"
+        return await asyncio.to_thread(_read, resolved, start, end, offset)
+
+
+def _read(path: Path, start: int, end: int | None, offset: int) -> str:
+    try:
+        format_ = format_of(path)
+        if format_ is None:
+            return f"読めません: PDF・PowerPoint・テキストのファイルではありません: {path}"
+        document = format_.open(path)
         noun = format_.noun
-        if not sections:
-            return f"「{resolved.name}」 全 0 {noun}（中身がありません）"
+        if document.total == 0:
+            return f"「{path.name}」 全 0 {noun}（中身がありません）"
         first = max(start, 1)
-        last = len(sections) if end is None else min(end, len(sections))
+        skip = max(offset, 0)
+        last = document.total if end is None else min(end, document.total)
         if first > last:
             return (
-                f"読めません: 「{resolved.name}」は全 {len(sections)} {noun}です。"
-                f"start と end は 1〜{len(sections)} の間で指定してください。"
+                f"読めません: 「{path.name}」は全 {document.total} {noun}です。"
+                f"start と end は 1〜{document.total} の間で指定してください。"
             )
         blocks: list[str] = []
         used = 0
         shown = first - 1
-        for number in range(first, last + 1):
-            block = format_.render(number, sections[number - 1])
-            if blocks and used + len(block) > _MAX_CHARS:
+        # 続きを読む位置（番号, その中の文字の位置）。最後まで返せたら None
+        resume: tuple[int, int] | None = None
+        # 上限を 1 文字超えて受け取り、区切りがこの結果に収まりきるかを見分ける
+        sections = document.sections(first, skip, _MAX_CHARS + 1)
+        for number, text in zip(range(first, last + 1), sections, strict=False):
+            if len(text) > _MAX_CHARS:
+                if blocks:
+                    resume = (number, 0)
+                    break
+                # 1 つの区切りだけで上限を超えるときは、切ったところから同じ区切りの続きを読ませる
+                head = skip if number == first else 0
+                blocks.append(format_.render(number, text[:_MAX_CHARS]))
+                shown = number
+                resume = (number, head + _MAX_CHARS)
                 break
-            if len(block) > _MAX_CHARS:
-                # 1 ページだけで上限を超えるときは、そのページを切って次のページから続けさせる
-                block = f"{block[:_MAX_CHARS]}\n（{noun} {number} は長いため、途中で切りました。）"
+            block = format_.render(number, text)
+            if blocks and used + len(block) > _MAX_CHARS:
+                resume = (number, 0)
+                break
             blocks.append(block)
             used += len(block)
             shown = number
-        header = f"「{resolved.name}」 全 {len(sections)} {noun}（{noun} {first}〜{shown}）"
-        parts = [header, format_.separator.join(blocks)]
-        if shown < last:
-            parts.append(f"続きは start={shown + 1} で読んでください。")
-        return "\n\n".join(parts)
+    except Exception:
+        logger.exception("手元のファイルを読めませんでした: %s", path)
+        return f"読めません: ファイルが壊れているか、暗号化されているか、文字コードがわかりません: {path}"
+    begin = f"{noun} {first} の {skip + 1} 文字目から" if skip else f"{noun} {first}"
+    parts = [
+        f"「{path.name}」 全 {document.total} {noun}（{begin}〜{shown}）",
+        format_.separator.join(blocks),
+    ]
+    if resume is not None:
+        number, position = resume
+        if position:
+            parts.append(
+                f"{noun} {number} は長いため、ここで切りました。"
+                f"続きは start={number}, offset={position} で読んでください。"
+            )
+        else:
+            parts.append(f"続きは start={number} で読んでください。")
+    return "\n\n".join(parts)
 
 
 def _readable(path: Path) -> bool:
