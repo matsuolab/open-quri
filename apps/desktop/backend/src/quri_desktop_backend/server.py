@@ -30,10 +30,10 @@ import itertools
 import json
 import logging
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from fastapi import FastAPI
 from pydantic_ai.exceptions import UserError
@@ -50,6 +50,25 @@ Emit = Callable[[dict[str, Any]], None]
 def _emit(message: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+
+
+def _use_utf8_lf_stdio() -> None:
+    """標準出力と標準エラーを、OS によらず UTF-8 と LF で書く
+
+    Windows では、パイプにつないだときの既定が OS の文字コード（日本語を書けないことがある）と CRLF になる。
+    """
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+async def _read_lines(stream: BinaryIO) -> AsyncIterator[bytes]:
+    """メインプロセスからの要求を 1 行ずつ読む。標準入力が閉じたら止まる
+
+    別のスレッドで読み、イベントループを止めない。Windows では、Electron が渡すパイプを
+    connect_read_pipe で読むと、次の行が届くまでループ全体が止まる（パイプが非同期の読み込みに対応していない）。
+    """
+    while line := await asyncio.to_thread(stream.readline):
+        yield line
 
 
 def web_data_dir() -> Path:
@@ -269,17 +288,15 @@ async def _run(
 
 
 async def serve() -> None:
+    _use_utf8_lf_stdio()
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     backend = Backend()
     handlers = backend.handlers()
     resolvers = backend.result_resolvers()
-    loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader(limit=16 * 1024 * 1024)
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     tasks: dict[str, asyncio.Task[None]] = {}
     _emit({"event": "ready"})
     # メインプロセスが終了して標準入力が閉じたら、バックエンドも終わる
-    while line := await reader.readline():
+    async for line in _read_lines(sys.stdin.buffer):
         request = json.loads(line)
         method = request["method"]
         params = request.get("params", {})
