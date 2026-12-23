@@ -15,8 +15,25 @@ function quriStatusText(signedIn: boolean, loginUnreadable: boolean): string {
   return "ログインしていません";
 }
 
+function renderFolders(folders: string[]): void {
+  const items = folders.map((folder) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "url";
+    name.textContent = folder;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "外す";
+    remove.addEventListener("click", () => void run(remove, () => bridge.removeFolder(folder)));
+    item.append(name, remove);
+    return item;
+  });
+  element("folders").replaceChildren(...items);
+}
+
 async function refresh(): Promise<void> {
-  const { quriSignedIn, quriLoginUnreadable, chatgpt } = await bridge.status();
+  const { quriSignedIn, quriLoginUnreadable, chatgpt, folders } = await bridge.status();
+  renderFolders(folders);
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
   element("chatgpt-status").textContent = chatgpt.signed_in
@@ -81,6 +98,8 @@ element("quri-copy").addEventListener("click", () => {
 });
 const chatgptLogin = element<HTMLButtonElement>("chatgpt-login");
 chatgptLogin.addEventListener("click", () => void run(chatgptLogin, () => bridge.chatgptLogin()));
+const addFolder = element<HTMLButtonElement>("add-folder");
+addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());
 
 refresh().catch((error: Error) => {

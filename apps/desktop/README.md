@@ -44,6 +44,7 @@ Electron の main（src/main/router.ts）
 | テキスト教材 | markdown artifact（教材の種類 `markdown`） | `write_markdown_artifact`、`MarkdownArtifactPanel` |
 | スライドの 1 枚 | slide | `insert_slides`・`delete_slides`、結果の `slide_count`（枚数） |
 | 原稿 | source（スライドは Marp の Markdown） | 保存する側の `source`。API の応答では種類ごとに `markdown`（スライド・テキスト教材）か `html`（HTML教材） |
+| 手元のフォルダ（学ぶ人が選んだ、AI に読ませてよいフォルダ） | local folder | `LocalFolders`、`local_files/`、ツールの `list_local_files`・`read_local_file` |
 
 ## 起動
 
@@ -73,6 +74,13 @@ pnpm typecheck   # 型検査だけ
    （アクセストークンの期限が切れたら、更新用トークンで取り直します。取り直せないときだけログインし直します）
 2. **ChatGPT に接続**: **個人の Plus / Pro** のアカウントで「Quri Desktop (dev)」にプランの利用を許可してください。
    組織のワークスペース（Business・Enterprise・Edu）は `3p_delegated_access_policy_denied` で断られることがあります
+
+準備画面の「手元のフォルダ」で選んだフォルダにある PDF と PowerPoint（.pptx）は、AI がツール
+（`list_local_files`・`read_local_file`）で探して読みます。フォルダは OS のダイアログで選んだものだけを足せます。
+選んだフォルダの一覧はバックエンドが `local-folders.json` に保存し、その外（`..` やシンボリックリンクの先）は
+読みません。PDF はページ、PowerPoint はスライド（本文・表・ノート）ごとにテキストを返し、1 回に 40,000 文字を
+超えるとそこで止めて続きのページを AI に伝えます。図や画像の中の文字（スキャンした PDF など）は読みません。
+テキストの取り出しには pypdf（BSD-3-Clause）と python-pptx（MIT）を使います。
 
 資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
 
