@@ -16,8 +16,7 @@ from pypdf import PdfReader
 
 # テキストかどうかを見分けるために読む、ファイルの先頭の大きさ
 _SNIFF_BYTES = 8192
-# BOM のないテキストを試す文字コードの順。EUC-JP は Shift_JIS（cp932）の 1 バイト目（0x81〜0x9F）を
-# 受け付けないので先に試す。逆の順では、EUC-JP のテキストが cp932 の半角カナとして読めてしまう
+# EUC-JP を cp932 より先に試す（逆の順では、EUC-JP のテキストが cp932 の半角カナとして読めてしまう）
 _ENCODINGS = ("utf-8", "euc_jp", "cp932")
 _BOMS = (
     (codecs.BOM_UTF8, "utf-8-sig"),
