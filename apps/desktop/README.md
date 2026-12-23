@@ -75,12 +75,17 @@ pnpm typecheck   # 型検査だけ
 2. **ChatGPT に接続**: **個人の Plus / Pro** のアカウントで「Quri Desktop (dev)」にプランの利用を許可してください。
    組織のワークスペース（Business・Enterprise・Edu）は `3p_delegated_access_policy_denied` で断られることがあります
 
-準備画面の「手元のフォルダ」で選んだフォルダにある PDF と PowerPoint（.pptx）は、AI がツール
-（`list_local_files`・`read_local_file`）で探して読みます。フォルダは OS のダイアログで選んだものだけを足せます。
-選んだフォルダの一覧はバックエンドが `local-folders.json` に保存し、その外（`..` やシンボリックリンクの先）は
-読みません。PDF はページ、PowerPoint はスライド（本文・表・ノート）ごとにテキストを返し、1 回に 40,000 文字を
-超えるとそこで止めて続きのページを AI に伝えます。図や画像の中の文字（スキャンした PDF など）は読みません。
-テキストの取り出しには pypdf（BSD-3-Clause）と python-pptx（MIT）を使います。
+準備画面の「手元のフォルダ」で選んだフォルダにある PDF・PowerPoint（.pptx）・テキストのファイル（.txt・.md・
+ソースコード・設定ファイルなど）は、AI がツール（`list_local_files`・`read_local_file`）で探して読みます。
+フォルダは OS のダイアログで選んだものだけを足せます。選んだフォルダの一覧はバックエンドが `local-folders.json` に
+保存し、その外（`..` やシンボリックリンクの先）と、隠しファイル・隠しフォルダの中（`.env`・`.git` など）は読みません。
+
+- PDF はページ、PowerPoint はスライド（本文・表・ノート）、テキストは行の番号を付けて返します。1 回に 40,000 文字を
+  超えるとそこで止め、続きの番号（`start`）を AI に伝えます
+- テキストかどうかは拡張子ではなく中身で見分けます。NUL を含むものはバイナリとして読みません。文字コードは BOM
+  （UTF-8・UTF-16）を見てから、UTF-8・EUC-JP・Shift_JIS（cp932）の順に試します
+- 図や画像の中の文字（スキャンした PDF など）は読みません
+- PDF と PowerPoint のテキストの取り出しには pypdf（BSD-3-Clause）と python-pptx（MIT）を使います
 
 資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
 

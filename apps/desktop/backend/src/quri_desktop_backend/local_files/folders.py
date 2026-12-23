@@ -30,16 +30,24 @@ class LocalFolders:
         self._save([p for p in self.roots() if p != folder.resolve()])
 
     def resolve(self, path: str) -> Path | None:
-        """選んだフォルダの中にあるファイルの実体の場所。シンボリックリンクや .. で外を指すものは None"""
+        """選んだフォルダの中にあるファイルの実体の場所
+
+        シンボリックリンクや .. で外を指すものと、隠しファイル・隠しフォルダの中（.env や .git など、
+        学ぶ人が読ませるつもりのない設定や秘密が置かれやすい）を指すものは None。
+        """
         try:
             resolved = Path(path).resolve(strict=True)
         except (OSError, RuntimeError):
             return None
         if not resolved.is_file():
             return None
-        if not any(resolved.is_relative_to(root) for root in self.roots()):
-            return None
-        return resolved
+        return resolved if any(_visible_inside(resolved, root) for root in self.roots()) else None
 
     def _save(self, folders: list[Path]) -> None:
         write_private(self._path, json.dumps([str(p) for p in folders], ensure_ascii=False))
+
+
+def _visible_inside(path: Path, root: Path) -> bool:
+    return path.is_relative_to(root) and not any(
+        part.startswith(".") for part in path.relative_to(root).parts
+    )

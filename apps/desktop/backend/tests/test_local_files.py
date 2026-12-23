@@ -69,6 +69,10 @@ def _pdf(pages: list[str]) -> bytes:
     return out
 
 
+# PNG の先頭（シグネチャと IHDR）。バイナリのファイルには NUL が入る
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+
+
 def _pptx(path: Path, slides: list[tuple[str, str, str]]) -> None:
     """(題, 本文, ノート) ごとに 1 枚のスライドを作る"""
     deck = Presentation()
@@ -91,9 +95,27 @@ def lectures(tmp_path: Path) -> Path:
     )
     (folder / "配布資料.pdf").write_bytes(_pdf(["事前学習とは", "事後学習 Fine-tuning"]))
     (folder / "メモ.md").write_text("# 自分のメモ\n", encoding="utf-8")
-    (folder / "画像.png").write_bytes(b"\x89PNG")
+    (folder / "scripts").mkdir()
+    (folder / "scripts" / "train.py").write_text("print('学習')\n", encoding="utf-8")
+    # 拡張子のないテキストも、中身で見分ける
+    (folder / "Makefile").write_text("train:\n\tpython scripts/train.py\n", encoding="utf-8")
+    (folder / "画像.png").write_bytes(PNG)
     (folder / ".DS_Store").write_bytes(b"")
+    (folder / ".git").mkdir()
+    (folder / ".git" / "config").write_text("[core]\n", encoding="utf-8")
     return folder
+
+
+def _readable(lectures: Path) -> list[Path]:
+    """lectures のうち、一覧に出るファイル（隠しファイルと、テキストでないファイルは出ない）"""
+    root = lectures.resolve()
+    return [
+        root / "Makefile",
+        root / "scripts" / "train.py",
+        root / "メモ.md",
+        root / "第4回" / "評価.pptx",
+        root / "配布資料.pdf",
+    ]
 
 
 @pytest.fixture
@@ -135,15 +157,12 @@ def test_フォルダでないものは選べない(folders: LocalFolders, lectu
         folders.add(lectures / "配布資料.pdf")
 
 
-def test_一覧には_PDFとPowerPointだけを_選んだフォルダからの絶対パスで返す(
+def test_一覧には_PDFとPowerPointとテキストを_選んだフォルダからの絶対パスで返す(
     folders: LocalFolders, lectures: Path
 ) -> None:
     folders.add(lectures)
 
-    assert _list(folders) == [
-        lectures.resolve() / "第4回" / "評価.pptx",
-        lectures.resolve() / "配布資料.pdf",
-    ]
+    assert _list(folders) == _readable(lectures)
 
 
 def test_一覧には_フォルダの外を指すシンボリックリンクを出さない(
@@ -156,10 +175,7 @@ def test_一覧には_フォルダの外を指すシンボリックリンクを�
     (lectures / "外へのリンク").symlink_to(outside, target_is_directory=True)
     folders.add(lectures)
 
-    assert _list(folders) == [
-        lectures.resolve() / "第4回" / "評価.pptx",
-        lectures.resolve() / "配布資料.pdf",
-    ]
+    assert _list(folders) == _readable(lectures)
 
 
 def test_フォルダを選んでいなければ_一覧は選び方を伝える(folders: LocalFolders) -> None:
@@ -200,7 +216,7 @@ def test_スライドの表は_行ごとにセルを区切って返す(folders: 
 def test_日本語のPDFは_指定したページだけを返す(folders: LocalFolders, lectures: Path) -> None:
     folders.add(lectures)
 
-    text = _read(folders, lectures / "配布資料.pdf", start_page=2)
+    text = _read(folders, lectures / "配布資料.pdf", start=2)
 
     assert (
         text
@@ -219,7 +235,7 @@ def test_長いファイルは_上限の手前のページで止め_続きの読
 
     assert "--- スライド 2 ---" in text
     assert "--- スライド 3 ---" not in text
-    assert text.endswith("続きは start_page=3 で読んでください。")
+    assert text.endswith("続きは start=3 で読んでください。")
 
 
 def test_上限より長い1ページは_上限で切り_次のページから続きを読ませる(
@@ -233,7 +249,7 @@ def test_上限より長い1ページは_上限で切り_次のページから�
 
     assert len(text) < 41_000
     assert "スライド 1 は長いため、途中で切りました。" in text
-    assert text.endswith("続きは start_page=2 で読んでください。")
+    assert text.endswith("続きは start=2 で読んでください。")
 
 
 def test_最後より後のページを指すと_ページの数を伝える(
@@ -241,7 +257,7 @@ def test_最後より後のページを指すと_ページの数を伝える(
 ) -> None:
     folders.add(lectures)
 
-    text = _read(folders, lectures / "配布資料.pdf", start_page=5)
+    text = _read(folders, lectures / "配布資料.pdf", start=5)
 
     assert text.startswith("読めません: ")
     assert "全 2 ページ" in text
@@ -259,10 +275,45 @@ def test_選んだフォルダの外は_シンボリックリンクや_dotdot_�
         assert _read(folders, path).startswith("読めません: ")
 
 
-def test_PDFとPowerPoint以外は_読めないと返す(folders: LocalFolders, lectures: Path) -> None:
+def test_テキストは_行の番号を付けて返す(folders: LocalFolders, lectures: Path) -> None:
     folders.add(lectures)
 
-    for name in ["画像.png", "メモ.md"]:
+    text = _read(folders, lectures / "Makefile")
+
+    assert text == "「Makefile」 全 2 行（行 1〜2）\n\n1\ttrain:\n2\t\tpython scripts/train.py"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "cp932", "euc_jp"])
+def test_日本語のテキストは_文字コードを見分けて読む(
+    folders: LocalFolders, lectures: Path, encoding: str
+) -> None:
+    (lectures / "講義メモ.txt").write_bytes("第4回の宿題\r\nLoRA を試す\r\n".encode(encoding))
+    folders.add(lectures)
+
+    assert lectures.resolve() / "講義メモ.txt" in _list(folders)
+    assert _read(folders, lectures / "講義メモ.txt").endswith("1\t第4回の宿題\n2\tLoRA を試す")
+
+
+def test_長いテキストは_上限の手前の行で止め_続きの読み方を伝える(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    (lectures / "長い.txt").write_text(("あ" * 999 + "\n") * 100, encoding="utf-8")
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "長い.txt", start=11)
+
+    assert "\n11\t" in text
+    assert text.endswith("続きは start=50 で読んでください。")
+
+
+def test_テキストでないファイルは_一覧に出さず_読めないと返す(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    (lectures / "データ.bin").write_bytes(bytes(range(256)))
+    folders.add(lectures)
+
+    assert _list(folders) == _readable(lectures)
+    for name in ["画像.png", "データ.bin"]:
         assert _read(folders, lectures / name).startswith("読めません: ")
 
 
@@ -290,3 +341,19 @@ def test_メインプロセスから_フォルダを足して外すと_そのと
     ]
     assert call("folders", {}) == [{"event": "folders", "folders": [str(lectures.resolve())]}]
     assert call("remove_folder", {"path": str(lectures)}) == [{"event": "folders", "folders": []}]
+
+
+def test_空のファイルは_中身がないと返す(folders: LocalFolders, lectures: Path) -> None:
+    (lectures / "空.txt").write_bytes(b"")
+    folders.add(lectures)
+
+    assert _read(folders, lectures / "空.txt") == "「空.txt」 全 0 行（中身がありません）"
+
+
+def test_隠しファイルは_パスを指しても読めない(folders: LocalFolders, lectures: Path) -> None:
+    (lectures / ".env").write_text("OPENAI_API_KEY=sk-test\n", encoding="utf-8")
+    (lectures / "設定へのリンク.txt").symlink_to(lectures / ".env")
+    folders.add(lectures)
+
+    for path in [lectures / ".env", lectures / ".git" / "config", lectures / "設定へのリンク.txt"]:
+        assert _read(folders, path).startswith("読めません: ")
