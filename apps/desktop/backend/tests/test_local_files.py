@@ -1,0 +1,292 @@
+"""学ぶ人が選んだ手元のフォルダと、その中のファイルを AI が読むツールのテスト"""
+
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+from pptx import Presentation
+from pptx.util import Inches
+
+from quri_desktop_backend import server
+from quri_desktop_backend.local_files.folders import LocalFolders
+from quri_desktop_backend.local_files.tools import local_file_tools
+
+
+def _pdf(pages: list[str]) -> bytes:
+    """ページごとに 1 行を書いた、最小の PDF
+
+    日本語の PDF の多くと同じく、文字は Identity-H の CID で書き、ToUnicode の対応表で Unicode に戻させる
+    （フォントの本体は埋め込まない。テキストを取り出すのに要るのは対応表だけ）。
+    """
+    chars = sorted({c for text in pages for c in text})
+    cid = {c: i + 1 for i, c in enumerate(chars)}
+    to_unicode = "\n".join(
+        [
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
+            "/CMapName /Adobe-Identity-UCS def /CMapType 2 def",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange",
+            f"{len(chars)} beginbfchar",
+            *(f"<{cid[c]:04X}> <{ord(c):04X}>" for c in chars),
+            "endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+        ]
+    )
+    count = len(pages)
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids ["
+        + " ".join(f"{6 + 2 * i} 0 R" for i in range(count))
+        + f"] /Count {count} >>",
+        (
+            "<< /Type /Font /Subtype /Type0 /BaseFont /Gothic /Encoding /Identity-H "
+            "/DescendantFonts [4 0 R] /ToUnicode 5 0 R >>"
+        ),
+        (
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Gothic "
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 >>"
+        ),
+        f"<< /Length {len(to_unicode)} >>\nstream\n{to_unicode}\nendstream",
+    ]
+    for i, text in enumerate(pages):
+        codes = "".join(f"{cid[c]:04X}" for c in text)
+        stream = f"BT /F1 12 Tf 72 720 Td <{codes}> Tj ET"
+        objects.append(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {7 + 2 * i} 0 R >>"
+        )
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{offset:010d} 00000 n \n" for offset in offsets).encode()
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return out
+
+
+def _pptx(path: Path, slides: list[tuple[str, str, str]]) -> None:
+    """(題, 本文, ノート) ごとに 1 枚のスライドを作る"""
+    deck = Presentation()
+    for title, body, notes in slides:
+        slide = deck.slides.add_slide(deck.slide_layouts[5])
+        slide.shapes.title.text = title
+        slide.shapes.add_textbox(Inches(1), Inches(2), Inches(6), Inches(1)).text_frame.text = body
+        if notes:
+            slide.notes_slide.notes_text_frame.text = notes
+    deck.save(str(path))
+
+
+@pytest.fixture
+def lectures(tmp_path: Path) -> Path:
+    folder = tmp_path / "講義"
+    (folder / "第4回").mkdir(parents=True)
+    _pptx(
+        folder / "第4回" / "評価.pptx",
+        [("モデルの評価", "評価セットを作る", "ここで質問を受ける"), ("まとめ", "採点の基準", "")],
+    )
+    (folder / "配布資料.pdf").write_bytes(_pdf(["事前学習とは", "事後学習 Fine-tuning"]))
+    (folder / "メモ.md").write_text("# 自分のメモ\n", encoding="utf-8")
+    (folder / "画像.png").write_bytes(b"\x89PNG")
+    (folder / ".DS_Store").write_bytes(b"")
+    return folder
+
+
+@pytest.fixture
+def folders(tmp_path: Path) -> LocalFolders:
+    return LocalFolders(tmp_path / "data" / "local-folders.json")
+
+
+def _tools(folders: LocalFolders) -> dict:
+    return {t.__name__: t for t in local_file_tools(folders=folders)}
+
+
+def _list(folders: LocalFolders) -> list[Path]:
+    return [Path(f["path"]) for f in json.loads(_tools(folders)["list_local_files"]())]
+
+
+def _read(folders: LocalFolders, path: Path | str, **kwargs: int) -> str:
+    return asyncio.run(_tools(folders)["read_local_file"](path=str(path), **kwargs))
+
+
+def test_選んだフォルダは保存して_作り直しても読める(
+    folders: LocalFolders, lectures: Path, tmp_path: Path
+) -> None:
+    folders.add(lectures)
+    folders.add(lectures)
+
+    assert LocalFolders(tmp_path / "data" / "local-folders.json").roots() == [lectures.resolve()]
+
+
+def test_外したフォルダの中は_もう読めない(folders: LocalFolders, lectures: Path) -> None:
+    folders.add(lectures)
+    folders.remove(lectures)
+
+    assert folders.roots() == []
+    assert _read(folders, lectures / "配布資料.pdf").startswith("読めません: ")
+
+
+def test_フォルダでないものは選べない(folders: LocalFolders, lectures: Path) -> None:
+    with pytest.raises(ValueError):
+        folders.add(lectures / "配布資料.pdf")
+
+
+def test_一覧には_PDFとPowerPointだけを_選んだフォルダからの絶対パスで返す(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    folders.add(lectures)
+
+    assert _list(folders) == [
+        lectures.resolve() / "第4回" / "評価.pptx",
+        lectures.resolve() / "配布資料.pdf",
+    ]
+
+
+def test_一覧には_フォルダの外を指すシンボリックリンクを出さない(
+    folders: LocalFolders, lectures: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "外"
+    outside.mkdir()
+    (outside / "秘密.pdf").write_bytes(_pdf(["秘密"]))
+    (lectures / "秘密へのリンク.pdf").symlink_to(outside / "秘密.pdf")
+    (lectures / "外へのリンク").symlink_to(outside, target_is_directory=True)
+    folders.add(lectures)
+
+    assert _list(folders) == [
+        lectures.resolve() / "第4回" / "評価.pptx",
+        lectures.resolve() / "配布資料.pdf",
+    ]
+
+
+def test_フォルダを選んでいなければ_一覧は選び方を伝える(folders: LocalFolders) -> None:
+    assert "準備画面" in _tools(folders)["list_local_files"]()
+
+
+def test_スライドは_番号ごとに本文とノートを返す(folders: LocalFolders, lectures: Path) -> None:
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "第4回" / "評価.pptx")
+
+    assert text == (
+        "「評価.pptx」 全 2 スライド（スライド 1〜2）\n\n"
+        "--- スライド 1 ---\nモデルの評価\n評価セットを作る\n[ノート] ここで質問を受ける\n\n"
+        "--- スライド 2 ---\nまとめ\n採点の基準"
+    )
+
+
+def test_スライドの表は_行ごとにセルを区切って返す(folders: LocalFolders, lectures: Path) -> None:
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    table = slide.shapes.add_table(2, 2, Inches(1), Inches(1), Inches(4), Inches(1)).table
+    for (row, col), text in {
+        (0, 0): "手法",
+        (0, 1): "精度",
+        (1, 0): "LoRA",
+        (1, 1): "高い",
+    }.items():
+        table.cell(row, col).text = text
+    deck.save(str(lectures / "表.pptx"))
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "表.pptx")
+
+    assert text.endswith("--- スライド 1 ---\n手法 | 精度\nLoRA | 高い")
+
+
+def test_日本語のPDFは_指定したページだけを返す(folders: LocalFolders, lectures: Path) -> None:
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "配布資料.pdf", start_page=2)
+
+    assert (
+        text
+        == "「配布資料.pdf」 全 2 ページ（ページ 2〜2）\n\n--- ページ 2 ---\n事後学習 Fine-tuning"
+    )
+
+
+def test_長いファイルは_上限の手前のページで止め_続きの読み方を伝える(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    folders.add(lectures)
+    long_deck = lectures / "長い.pptx"
+    _pptx(long_deck, [(f"題{n}", "あ" * 15_000, "") for n in range(1, 5)])
+
+    text = _read(folders, long_deck)
+
+    assert "--- スライド 2 ---" in text
+    assert "--- スライド 3 ---" not in text
+    assert text.endswith("続きは start_page=3 で読んでください。")
+
+
+def test_上限より長い1ページは_上限で切り_次のページから続きを読ませる(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    folders.add(lectures)
+    long_deck = lectures / "長い1枚.pptx"
+    _pptx(long_deck, [("題", "あ" * 60_000, ""), ("次", "い", "")])
+
+    text = _read(folders, long_deck)
+
+    assert len(text) < 41_000
+    assert "スライド 1 は長いため、途中で切りました。" in text
+    assert text.endswith("続きは start_page=2 で読んでください。")
+
+
+def test_最後より後のページを指すと_ページの数を伝える(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    folders.add(lectures)
+
+    text = _read(folders, lectures / "配布資料.pdf", start_page=5)
+
+    assert text.startswith("読めません: ")
+    assert "全 2 ページ" in text
+
+
+def test_選んだフォルダの外は_シンボリックリンクや_dotdot_をたどっても読めない(
+    folders: LocalFolders, lectures: Path, tmp_path: Path
+) -> None:
+    secret = tmp_path / "secret.pdf"
+    secret.write_bytes(_pdf(["秘密"]))
+    (lectures / "link.pdf").symlink_to(secret)
+    folders.add(lectures)
+
+    for path in [secret, lectures / "link.pdf", lectures / ".." / "secret.pdf"]:
+        assert _read(folders, path).startswith("読めません: ")
+
+
+def test_PDFとPowerPoint以外は_読めないと返す(folders: LocalFolders, lectures: Path) -> None:
+    folders.add(lectures)
+
+    for name in ["画像.png", "メモ.md"]:
+        assert _read(folders, lectures / name).startswith("読めません: ")
+
+
+def test_壊れたファイルは_読めないと返す(folders: LocalFolders, lectures: Path) -> None:
+    (lectures / "壊れた.pdf").write_bytes(b"not a pdf")
+    folders.add(lectures)
+
+    assert _read(folders, lectures / "壊れた.pdf").startswith("読めません: ")
+
+
+def test_メインプロセスから_フォルダを足して外すと_そのときの一覧を返す(
+    lectures: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QURI_DESKTOP_DATA_DIR", str(tmp_path / "data"))
+    backend = server.Backend()
+    handlers = backend.handlers()
+
+    def call(method: str, params: dict) -> list[dict]:
+        emitted: list[dict] = []
+        asyncio.run(handlers[method](emitted.append, params))
+        return emitted
+
+    assert call("add_folder", {"path": str(lectures)}) == [
+        {"event": "folders", "folders": [str(lectures.resolve())]}
+    ]
+    assert call("folders", {}) == [{"event": "folders", "folders": [str(lectures.resolve())]}]
+    assert call("remove_folder", {"path": str(lectures)}) == [{"event": "folders", "folders": []}]
