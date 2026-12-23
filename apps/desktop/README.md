@@ -82,24 +82,27 @@ pnpm typecheck   # 型検査だけ
 ## テスト
 
 メインプロセスと preload の守りは、Chromium と Electron の挙動そのものに依るので、実物の Electron で確かめます。
+準備画面の操作も、画面・preload・メインプロセスを通した動きを同じ方法で確かめます。
 ビルドした本体を起動し、画面の親のページとバックエンドだけを差し替える結合テストです。
 
 ```bash
-pnpm test:integration   # ビルドしてから、実物の Electron で守りを確かめる（初回は Electron 本体を取得する）
+pnpm test:integration   # ビルドしてから、実物の Electron で守りと準備画面を確かめる（初回は Electron 本体を取得する）
 ```
 
 テストは実装の隣ではなく `integration/` に置きます。
 
 ```
 integration/
-  guards.test.ts   … テスト（describe と it）
+  guards.test.ts   … 守りのテスト（describe と it）
+  setup.test.ts    … 準備画面のテスト
   helpers/         … テストから import する TypeScript（本体の起動、手元の受け口、枠の中で動かす攻め手と結果の集め方）
   pages/           … テストが読み込ませる・起動する置き物（親のページ、file: の枠、バックエンドの代わり）
 ```
 
 テストは、ビルドした本体（`out/`）をそのまま起動します。本体の設定を写した別のメインプロセスは持たないので、
 `main.ts` や preload から守りを外すとテストが落ちます。変えるのは本体の外側だけです。learning-app のビルドの代わりに
-枠からの知らせを並べるだけのページを `app://quri` で配り、Python のバックエンドの代わりに何もしないプログラムを動かします。
+枠からの知らせを並べるだけのページを `app://quri` で配り、Python のバックエンドの代わりに、要求にすぐ「終わり」を返すだけのプログラムを動かします
+（ChatGPT へのサインインだけは待たせておき、テストが送る 1 行で進めます）。
 本体が捕まえなかった例外と受け手のない reject は、ウィンドウが開かないまま止まる代わりにすぐ終わらせます（`pages/exit-on-uncaught.cjs`）。
 
 本体の配置（`out/` の隣の `web-dist` と `backend`）は、一時のフォルダに写します（`helpers/staged-app.ts`）。
