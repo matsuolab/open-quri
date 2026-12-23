@@ -55,9 +55,11 @@ async def _next_open_url(events: list[dict[str, Any]], count: int) -> str:
     return [e["url"] for e in events if e["event"] == "open_url"][-1]
 
 
-def test_サインインを押し直すと_待っていたサインインを止めて_同じポートで新しく待つ(
+def test_retry_cancels_waiting_login_and_listens_on_same_port(
     redirect_uri: str,
 ) -> None:
+    """サインインを押し直すと、待っていたサインインを止めて、同じポートで新しく待つ"""
+
     async def scenario() -> tuple[list[BaseException | None], str, str]:
         backend = server.Backend()
         events: list[dict[str, Any]] = []
@@ -78,7 +80,9 @@ def test_サインインを押し直すと_待っていたサインインを止�
     assert first_url != second_url
 
 
-def test_続けて押し直しても_最後のサインインだけが戻り先を待つ(redirect_uri: str) -> None:
+def test_rapid_retries_leave_only_last_login_waiting(redirect_uri: str) -> None:
+    """続けて押し直しても、最後のサインインだけが戻り先を待つ"""
+
     async def scenario() -> tuple[list[BaseException | None], list[str]]:
         backend = server.Backend()
         events: list[dict[str, Any]] = []
@@ -102,9 +106,10 @@ def test_続けて押し直しても_最後のサインインだけが戻り先�
     assert len(opened) == 2
 
 
-def test_ポートをほかのアプリが使い続けていれば_そう伝える(
+def test_reports_callback_port_held_by_another_app(
     redirect_uri: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """戻り先のポートをほかのアプリが使い続けていれば、そう伝え、URL を開かせない"""
     monkeypatch.setattr(server, "_CALLBACK_PORT_WAIT", 0.2)
     port = urlparse(redirect_uri).port
     assert port is not None
