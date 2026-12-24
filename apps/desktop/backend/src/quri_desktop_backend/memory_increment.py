@@ -83,6 +83,37 @@ def _sources(text: str) -> set[str]:
     return {str(UUID(value)) for value in re.findall(r"\]\(/chat/([^)]*)\)", text)}
 
 
+def _apply_patch(
+    output: PatchMemory, previous: dict[str, str], selected: set[str], changed_ids: set[str]
+) -> dict[str, str]:
+    for path in output.details:
+        if not is_detail_path(path):
+            raise ValueError("詳細の保存パスが不正です。")
+        if path in previous and path not in selected:
+            raise ValueError("読んでいない詳細の上書きはできません。")
+    source_by_file = {path: _sources(previous[path]) for path in selected}
+    allowed_sources = (
+        changed_ids | _sources(previous[OVERVIEW_FILE]) | set().union(*source_by_file.values())
+    )
+    detail_sources = _sources("\n".join(output.details.values()))
+    returned_sources = detail_sources | _sources(output.overview or "")
+    retained_sources = (
+        set().union(*(source_by_file[p] for p in output.details if p in previous)) - changed_ids
+    )
+    handled_threads = (returned_sources & changed_ids) | set(output.skipped)
+    if not returned_sources or returned_sources - allowed_sources:
+        raise ValueError("入力にない根拠、または根拠のない更新です。")
+    if handled_threads != changed_ids or retained_sources - detail_sources:
+        raise ValueError("変更スレッドの扱い、または既存の根拠に不整合があります。")
+    files = previous | output.details
+    if output.overview is not None:
+        files[OVERVIEW_FILE] = output.overview
+    indexed = set(re.findall(rf"\]\(({DETAILS_DIRECTORY}/[^)]+)\)", files[OVERVIEW_FILE]))
+    if indexed != {p for p in files if is_detail_path(p)}:
+        raise ValueError("概要の索引と詳細ファイルが一致しません。")
+    return files
+
+
 async def generate_increment(
     changes: list[dict], *, previous: dict[str, str], model: Model, limits: MemoryLimits
 ) -> GeneratedMemory:
@@ -119,31 +150,6 @@ async def generate_increment(
     output = result.output
     if isinstance(output, SkipMemory):
         return GeneratedMemory(previous.copy(), result.usage)
-    for path in output.details:
-        if not is_detail_path(path):
-            raise ValueError("詳細の保存パスが不正です。")
-        if path in previous and path not in selected:
-            raise ValueError("読んでいない詳細の上書きはできません。")
-    changed_ids = {c["external_id"] for c in changes}
-    source_by_file = {path: _sources(previous[path]) for path in selected}
-    allowed_sources = (
-        changed_ids | _sources(previous[OVERVIEW_FILE]) | set().union(*source_by_file.values())
-    )
-    detail_sources = _sources("\n".join(output.details.values()))
-    returned_sources = detail_sources | _sources(output.overview or "")
-    retained_sources = (
-        set().union(*(source_by_file[p] for p in output.details if p in previous)) - changed_ids
-    )
-    handled_threads = (returned_sources & changed_ids) | set(output.skipped)
-    if not returned_sources or returned_sources - allowed_sources:
-        raise ValueError("入力にない根拠、または根拠のない更新です。")
-    if handled_threads != changed_ids or retained_sources - detail_sources:
-        raise ValueError("変更スレッドの扱い、または既存の根拠に不整合があります。")
-    files = previous | output.details
-    if output.overview is not None:
-        files[OVERVIEW_FILE] = output.overview
-    indexed = set(re.findall(rf"\]\(({DETAILS_DIRECTORY}/[^)]+)\)", files[OVERVIEW_FILE]))
-    if indexed != {p for p in files if is_detail_path(p)}:
-        raise ValueError("概要の索引と詳細ファイルが一致しません。")
+    files = _apply_patch(output, previous, selected, {c["external_id"] for c in changes})
     validate_memory_size(files, limits=limits)
     return GeneratedMemory(files, result.usage)
