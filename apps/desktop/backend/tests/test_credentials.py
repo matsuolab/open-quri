@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict
@@ -138,7 +139,7 @@ def test_startup_deletes_credentials_left_in_plaintext(tmp_path: Path) -> None:
         input=b"",
         check=True,
         timeout=60,
-        env={"QURI_DESKTOP_DATA_DIR": str(tmp_path)},
+        env=os.environ | {"QURI_DESKTOP_DATA_DIR": str(tmp_path)},
         capture_output=True,
     )
 
