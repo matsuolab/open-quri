@@ -23,7 +23,7 @@ tags:
   - name: materials
     description: 教材管理API。教材（material）の下にドキュメントを持つ
   - name: annotations
-    description: メモAPI。学習者が教材に書く付箋
+    description: メモAPI。学習者が教材に書く付箋を扱う
   - name: quiz
     description: 理解度チェックAPI
   - name: chat
@@ -672,7 +672,7 @@ paths:
       operationId: listMaterialAnnotations
       summary: 教材に書いた自分のメモの一覧を取得する
       description: |
-        教材閲覧ページのメモ一覧に使う。自分がその教材に書いたメモを区切らずにすべて返す。
+        教材閲覧ページでメモの一覧を表示するために使う。自分がその教材に書いたメモを、ページに分けずにすべて返す。
         並びは作成日時の新しい順で、同じ作成日時は ID の昇順。ページ順などへの並べ替えはクライアントが行う。
         ドキュメントをまたいで同じ一覧を返す。
 
@@ -736,7 +736,7 @@ paths:
       operationId: createMaterialNote
       summary: 教材に付箋を作成する
       description: |
-        教材閲覧ページで付箋の自動保存の最初の送信に使う。ID はクライアントが発行する。
+        教材閲覧ページで付箋を自動保存するとき、最初の送信に使う。ID はクライアントが発行する。
 
         同じ ID の付箋がこの教材に既にある場合は、新しく作らずに既存の付箋を 200 で返す（再送しても重複しない）。
         このとき要求の本文で上書きしないため、返った本文が送った本文と違えば、クライアントは続けて `updateNote` を送る。
@@ -760,7 +760,7 @@ paths:
               $ref: '#/components/schemas/CreateNoteRequest'
       responses:
         '200':
-          description: 同じ ID の付箋が既にあり、その付箋を返した
+          description: 同じ ID の付箋が既にあったため、その付箋を返した
           content:
             application/json:
               schema:
@@ -818,7 +818,7 @@ paths:
       operationId: updateNote
       summary: 自分の付箋の本文を更新する
       description: |
-        付箋の自動保存の 2 回目以降の送信に使う。本文を置き換え、作成日時とページ参照は変えない。
+        付箋を自動保存するとき、2 回目以降の送信に使う。本文を置き換え、作成日時とページ参照は変えない。
         同時に更新した場合は後に保存した内容が残る。教材を閲覧できなくなった後や、教材が削除された後も更新できる。
       tags:
         - annotations

@@ -1132,7 +1132,7 @@ class Annotation(RootModel[Note]):
     root: Annotated[
         Note,
         Field(
-            description="教材に書いたメモ。`kind` で種類が分かれ、種類ごとに項目が違う。今の種類は `note`（付箋）だけで、種類は今後増える。\nクライアントは知らない `kind` のメモを表示せずに無視する\n",
+            description="教材に書いたメモ。`kind` が種類を表し、項目は種類ごとに違う。今の種類は `note`（付箋）だけで、種類は今後増える。\nクライアントは、対応していない `kind` のメモを表示せずに無視する\n",
             discriminator="kind",
         ),
     ]
