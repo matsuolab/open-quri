@@ -1,0 +1,51 @@
+name: WIF test (temporary)
+
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions: {}
+
+jobs:
+  agent-sdk:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - name: Call through the Agent SDK
+        run: |
+          fetch_token() {
+            curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$RUNNER_TEMP/identity-token"
+          }
+          export ANTHROPIC_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/identity-token"
+          pip install -q claude-agent-sdk
+          pip show claude-agent-sdk | head -2
+          for model in claude-sonnet-5-6 claude-sonnet-5-5; do
+            fetch_token
+            echo "=== Agent SDK / $model ==="
+            MODEL="$model" python - <<'PY' || true
+          import os
+          import anyio
+          from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+
+
+          async def main():
+              options = ClaudeAgentOptions(model=os.environ["MODEL"], max_turns=1, allowed_tools=[])
+              async for message in query(prompt="Say OK", options=options):
+                  if isinstance(message, ResultMessage):
+                      print("is_error:", message.is_error)
+                      print("result:", message.result)
+                      print("cost:", message.total_cost_usd)
+
+
+          anyio.run(main)
+          PY
+          done
