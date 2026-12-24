@@ -173,11 +173,12 @@ def test_ローカルDBから表示中の分岐だけ取得し_空スレッド�
     from quri_chat_core.domain.value_objects.message_role import MessageRole
     from quri_chat_core.domain.value_objects.parent_ref import RootParent
     from quri_chat_core.domain.value_objects.user_id import UserId
+    from quri_chat_core.infrastructure.sqlite_thread_repository import SqliteThreadRepository
 
-    from quri_desktop_backend.local_api import SqliteThreadRepository, init_chat_db
     from quri_desktop_backend.memory_source import read_repository
+    from quri_desktop_backend.storage.database import open_database
 
-    conn = init_chat_db(tmp_path / "chat.sqlite")
+    conn = open_database(tmp_path / "db.sqlite")
     repo = SqliteThreadRepository(conn)
     user = UserId("local-user")
 
@@ -220,6 +221,57 @@ def test_生成コマンドも既存保存先なら入力取得やモデル呼�
                 Namespace(output=tmp_path / "existing", from_export=tmp_path / "missing.json")
             )
         )
+
+
+def test_generation_reads_desktop_database(tmp_path: Path, monkeypatch) -> None:
+    """生成コマンドはデスクトップ版の DB に保存した会話から根拠付きのメモリを保存する。"""
+    from argparse import Namespace
+
+    from quri_chat_core.domain.entities.message import Message
+    from quri_chat_core.domain.value_objects.message_id import MessageId
+    from quri_chat_core.domain.value_objects.message_role import MessageRole
+    from quri_chat_core.domain.value_objects.user_id import UserId
+    from quri_chat_core.infrastructure.sqlite_thread_repository import SqliteThreadRepository
+
+    from quri_desktop_backend import cli
+    from quri_desktop_backend.credentials import FileCredentialStore
+    from quri_desktop_backend.storage.database import open_database
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("QURI_DESKTOP_DATA_DIR", str(tmp_path / "app-data"))
+    data_dir = cli.web_data_dir()
+    data_dir.mkdir(parents=True)
+    conn = open_database(data_dir / "db.sqlite")
+
+    async def save():
+        repo = SqliteThreadRepository(conn)
+        thread = await repo.create_thread(UserId("local-user"), "QとKの役割")
+        await repo.add_sequence_with_messages(
+            thread.id,
+            (Message(MessageId(UUID(int=1)), MessageRole.USER, "QとKは何？", datetime.now(UTC)),),
+        )
+        return thread
+
+    try:
+        thread = asyncio.run(save())
+    finally:
+        conn.close()
+    source = str(thread.id.value)
+    received = []
+    model = _model(
+        [{"slug": "qkv", "title": "QKV", "notes": [{"text": "QとKを質問。", "sources": [source]}]}],
+        received,
+    )
+    monkeypatch.setattr(FileCredentialStore, "exists", lambda _self: True)
+    monkeypatch.setattr(cli, "OpenAIResponsesModel", lambda *_args, **_kwargs: model)
+    output = tmp_path / "memory"
+
+    asyncio.run(cli._generate_memory(Namespace(output=output, from_export=None)))
+
+    assert "QとKは何？" in received[0]
+    assert "[QKV](details/qkv.md)" in (output / "memory.md").read_text(encoding="utf-8")
+    assert f"/chat/{source}" in (output / "details/qkv.md").read_text(encoding="utf-8")
+    assert not (data_dir / "chat.sqlite").exists()
 
 
 def test_実データ書き出しに別ユーザーが混在していれば読み込まない(tmp_path: Path) -> None:
@@ -271,7 +323,7 @@ def test_相対データディレクトリでも読み取り専用で開き_存�
     monkeypatch.setattr(cli, "web_data_dir", lambda: Path("relative/local-api"))
     with pytest.raises(sqlite3.OperationalError):
         asyncio.run(cli._generate_memory(Namespace(output=tmp_path / "out", from_export=None)))
-    assert not (tmp_path / "relative/local-api/chat.sqlite").exists()
+    assert not (tmp_path / "relative/local-api/db.sqlite").exists()
 
 
 def _home_with_outside_targets(tmp_path: Path) -> Path:
