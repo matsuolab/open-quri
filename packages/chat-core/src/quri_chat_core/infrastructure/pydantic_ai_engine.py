@@ -3,10 +3,8 @@
 import asyncio
 import json
 import logging
-import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
-from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -209,30 +207,6 @@ _LANGUAGE_RULE = (
 _BASE_SYSTEM_PROMPT = _ANSWER_RULES + _LANGUAGE_RULE
 
 
-_BLOCK_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-_CITED_BLOCK = rf"(?:`{_BLOCK_UUID}`|{_BLOCK_UUID})"
-_SOURCE_LABEL = r"(?:(?:講義資料[:：] *)?block_id|資料|Course material|blocks?)(?:[:：] *| +)"
-_HISTORY_SOURCE = (
-    rf"(?:{_SOURCE_LABEL})?{_CITED_BLOCK}(?:[,、] *{_CITED_BLOCK})*"
-    r"(?:†(?:L\d+(?:-L\d+)?|\ufe0e))?"
-)
-# 隣り合う出典はまとめて除き、Markdown のリンクと参照定義は残す
-_HISTORY_CITATION = re.compile(
-    rf"【{_HISTORY_SOURCE}】|(?<!\])(?:\[{_HISTORY_SOURCE}\])+(?![(:\[])"
-    rf"|(?<!!)\[(?P<label>資料)\]\({_BLOCK_UUID}\)",
-    re.IGNORECASE,
-)
-
-
-def _history_for_model(history: tuple[Message, ...]) -> tuple[Message, ...]:
-    return tuple(
-        replace(msg, content=_HISTORY_CITATION.sub(r"\g<label>", msg.content))
-        if msg.role == MessageRole.ASSISTANT
-        else msg
-        for msg in history
-    )
-
-
 def _select_cited_blocks(
     collected_blocks: list[RetrievedBlock],
     used_block_ids: set[UUID] | None,
@@ -390,7 +364,6 @@ class PydanticAIChatEngine:
             capabilities=list(self._capabilities),
         )
 
-        history = _history_for_model(history)
         pydantic_history = self._convert_history(history)
 
         logger.info(

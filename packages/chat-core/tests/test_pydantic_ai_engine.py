@@ -309,9 +309,14 @@ class TestFiguresEnabled:
         text = "".join(event.content for event in events if isinstance(event, TextDelta))
         assert text == answer.replace(json.dumps(figure), json.dumps(fixed))
 
-    async def _review_prompt(self, question: str, history: tuple[Message, ...]) -> str:
+    async def test_続きの質問では直前のやりとりも見直しに渡す(self) -> None:
         figure = {"kind": "steps", "caption": "手順。", "items": [{"label": "a"}, {"label": "b"}]}
         answer = f"描き直しました。\n\n```quri-figure\n{json.dumps(figure)}\n```\n"
+        previous_answer = "学習曲線です。\n\n```quri-figure\n{}\n```"
+        history = (
+            _make_message(MessageRole.USER, "学習曲線を図にして"),
+            _make_message(MessageRole.ASSISTANT, previous_answer),
+        )
         prompts: list[str] = []
 
         async def stream_answer(  # pragma: no cover
@@ -333,37 +338,13 @@ class TestFiguresEnabled:
             model=FunctionModel(function=review, stream_function=stream_answer),
             figures_enabled=True,
         )
-        _ = [event async for event in engine.stream_response(question, history)]
-        assert len(prompts) == 1
-        return prompts[0]
-
-    async def test_続きの質問では直前のやりとりも見直しに渡す(self) -> None:
-        previous_answer = "学習曲線です。\n\n```quri-figure\n{}\n```"
-        history = (
-            _make_message(MessageRole.USER, "学習曲線を図にして"),
-            _make_message(MessageRole.ASSISTANT, previous_answer),
-        )
         question = "さっきの図を対数の軸で描き直して"
+        _ = [event async for event in engine.stream_response(question, history)]
 
-        prompt = await self._review_prompt(question, history)
-
-        assert "学習曲線を図にして" in prompt
-        assert previous_answer in prompt
-        assert question in prompt
-
-    async def test_図の見直しには直前の回答から出典表記だけを除いて渡す(self) -> None:
-        block_id = str(uuid4())
-        question = f"【{uuid4()}】の学習曲線を図にして"
-        history = (
-            _make_message(MessageRole.USER, question),
-            _make_message(MessageRole.ASSISTANT, f"学習曲線【{block_id}】です。"),
-        )
-
-        prompt = await self._review_prompt("さっきの図を描き直して", history)
-
-        assert question in prompt
-        assert block_id not in prompt
-        assert "学習曲線です。" in prompt
+        assert len(prompts) == 1
+        assert "学習曲線を図にして" in prompts[0]
+        assert previous_answer in prompts[0]
+        assert question in prompts[0]
 
     async def test_有効にすると図を書いている間をクライアントに合図する(self) -> None:
         figure = {"kind": "steps", "caption": "手順。", "items": [{"label": "a"}, {"label": "b"}]}
@@ -794,73 +775,6 @@ class TestConvertHistory:
         )
         result = engine._convert_history(history)
         assert result == []
-
-
-class TestHistoryForModel:
-    async def _sent_history(self, history: tuple[Message, ...]) -> list[str]:
-        sent: list[str] = []
-
-        async def capture(messages: list[ModelMessage], _info: AgentInfo) -> AsyncIterator[str]:
-            sent.extend(
-                str(part.content)
-                for message in messages
-                for part in message.parts
-                if isinstance(part, UserPromptPart | TextPart)
-            )
-            yield "回答"
-
-        engine = PydanticAIChatEngine(model=FunctionModel(stream_function=capture))
-        _ = [event async for event in engine.stream_response("続きは？", history)]
-        return sent
-
-    async def test_履歴のMarkdownの参照リンクは出典と区別する(self) -> None:
-        block_id = str(uuid4())
-        links = f"[参照][{block_id}]と[{block_id}][資料]\n\n[{block_id}]: /a\n[資料]: /b"
-        previous = f"本文[{uuid4()}][{uuid4()}]。{links}"
-        history = (
-            _make_message(MessageRole.USER, "資料を教えて"),
-            _make_message(MessageRole.ASSISTANT, previous),
-        )
-
-        sent = await self._sent_history(history)
-
-        assert sent[1] == f"本文。{links}"
-
-    @pytest.mark.parametrize(
-        ("citation", "expected"),
-        [
-            ("【{id}】", ""),
-            ("[{id}]", ""),
-            ("[block_id:{id}]", ""),
-            ("【block_id: {id}】", ""),
-            ("【資料：{id}】", ""),
-            ("【`{id}`】", ""),
-            ("【講義資料：block_id `{id}`】", ""),
-            ("[Course material: `{id}`]", ""),
-            ("[block `{id}`]", ""),
-            ("[blocks `{id}`, `{id}`]", ""),
-            ("【{id}†L1-L17】", ""),
-            ("【{id}†\ufe0e】", ""),
-            ("【{id}、{id}】", ""),
-            ("[資料]({id})", "資料"),
-        ],
-    )
-    async def test_モデルに渡す過去の回答からブロックの出典表記だけを除く(
-        self, citation: str, expected: str
-    ) -> None:
-        block_id = "899fc037-1c33-4885-8805-cddeafb2d097"
-        question = f"【{block_id}】とは？"
-        example = f"【重要】リクエスト ID は {block_id} です。[{block_id}](https://example.com)"
-        previous = f"前半{citation.format(id=block_id)}。後半【{block_id.upper()}】。{example}"
-        history = (
-            _make_message(MessageRole.USER, question),
-            _make_message(MessageRole.ASSISTANT, previous),
-        )
-
-        sent = await self._sent_history(history)
-
-        assert sent == [question, f"前半{expected}。後半。{example}", "続きは？"]
-        assert history[1].content == previous
 
 
 @pytest.mark.asyncio
