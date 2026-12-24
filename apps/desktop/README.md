@@ -33,6 +33,32 @@ Electron の main（src/main/router.ts）
 
 メインプロセスは、どの枠でもページのスクリプトより先に WebRTC（`RTCPeerConnection`）を消します（`src/preload/no-webrtc.ts`）。HTML の教材の枠の CSP では止まらず、STUN / TURN の宛先や名前に入力を載せて外へ送れるためです。
 
+## 学習メモリの初回生成
+
+デスクトップ版の保存済み会話から、短い`memory.md`とタスクグループ別の`details/*.md`を生成します。
+ChatGPTへのサインイン後、リポジトリのルートから実行します。
+
+```bash
+uv run --package quri-desktop-backend quri-desktop-backend generate-memory
+# 取得済みの1ユーザーの会話で、別の新規保存先を使う場合
+uv run --package quri-desktop-backend quri-desktop-backend generate-memory \
+  --from-export /path/to/conversations.json --output /path/to/new-memory
+```
+
+既定の保存先は`~/.quri/`です。既存ディレクトリは上書きしません。自動更新と回答時の参照は未接続です。
+`--from-export`と`--output`には、ホームディレクトリ配下のパスだけを指定できます（シンボリックリンクは解決後の場所で判定）。exportは`.json`のみ読み込みます。
+ローカルDBは読み取り専用で、現在表示中の分岐だけを取得します。
+exportは`external_id`（UUID）、`title`、`messages`を持つ会話の配列です。
+各messageには`role`（user/assistant）、`content`、`sent_at`（タイムゾーン付き日時）が必要です。
+`user_sample`または`user_id`が付く場合、全行で同じ所有者であることを検査します。
+
+各記述に元スレッドIDを残し、全会話の根拠が詳細に含まれることを検査してから保存します。
+`/chat/<UUID>`へのリンクは、対象スレッドがそのQuriに存在する場合に開けます。
+BQから取得した会話は、このコマンドではローカルDBへ取り込みません。
+
+入力・生成物の容量上限を超えた場合や生成に失敗した場合は、切り捨てず失敗とします。
+ファイル群を一時ディレクトリに書き終えてから、保存先へまとめて反映します。
+
 ## 用語
 
 画面の言葉と、コード・API の名前の対応です。
@@ -73,7 +99,10 @@ pnpm typecheck   # 型検査だけ
 1. **Quri にログイン**: OS のブラウザで WorkOS AuthKit が開きます。表示されたコードを確かめて承認してください
    （アクセストークンの期限が切れたら、更新用トークンで取り直します。取り直せないときだけログインし直します）
 2. **ChatGPT に接続**: **個人の Plus / Pro** のアカウントで「Quri Desktop」にプランの利用を許可してください。
-   組織のワークスペース（Business・Enterprise・Edu）は `3p_delegated_access_policy_denied` で断られることがあります
+   組織のワークスペース（Business・Enterprise・Edu）は `3p_delegated_access_policy_denied` で断られることがあります。
+   サインインの画面を閉じてしまったときは、ボタンを押し直すとやり直せます。待っているサインインの URL は準備画面に出るので、
+   別のブラウザで開くときはコピーして貼り付けてください。戻り先のポート（1455）をほかのアプリ（Codex など）が使っているときは、
+   そのアプリを閉じてから押し直してください
 
 資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/Quri Desktop`、Windows では
 `%APPDATA%\Quri Desktop` の下）。
@@ -115,24 +144,27 @@ Python で書く移行、表の作り直し（`ALTER TABLE` ではできない�
 ## テスト
 
 メインプロセスと preload の守りは、Chromium と Electron の挙動そのものに依るので、実物の Electron で確かめます。
+準備画面の操作も、画面・preload・メインプロセスを通した動きを同じ方法で確かめます。
 ビルドした本体を起動し、画面の親のページとバックエンドだけを差し替える結合テストです。
 
 ```bash
-pnpm test:integration   # ビルドしてから、実物の Electron で守りを確かめる（初回は Electron 本体を取得する）
+pnpm test:integration   # ビルドしてから、実物の Electron で守りと準備画面を確かめる（初回は Electron 本体を取得する）
 ```
 
 テストは実装の隣ではなく `integration/` に置きます。
 
 ```
 integration/
-  guards.test.ts   … テスト（describe と it）
+  guards.test.ts   … 守りのテスト（describe と it）
+  setup.test.ts    … 準備画面のテスト
   helpers/         … テストから import する TypeScript（本体の起動、手元の受け口、枠の中で動かす攻め手と結果の集め方）
   pages/           … テストが読み込ませる・起動する置き物（親のページ、file: の枠、バックエンドの代わり）
 ```
 
 テストは、ビルドした本体（`out/`）をそのまま起動します。本体の設定を写した別のメインプロセスは持たないので、
 `main.ts` や preload から守りを外すとテストが落ちます。変えるのは本体の外側だけです。learning-app のビルドの代わりに
-枠からの知らせを並べるだけのページを `app://quri` で配り、Python のバックエンドの代わりに何もしないプログラムを動かします。
+枠からの知らせを並べるだけのページを `app://quri` で配り、Python のバックエンドの代わりに、要求にすぐ「終わり」を返すだけのプログラムを動かします
+（ChatGPT へのサインインだけは待たせておき、テストが送る 1 行で進めます）。
 本体が捕まえなかった例外と受け手のない reject は、ウィンドウが開かないまま止まる代わりにすぐ終わらせます（`pages/exit-on-uncaught.cjs`）。
 
 本体の配置（`out/` の隣の `web-dist` と `backend`）は、一時のフォルダに写します（`helpers/staged-app.ts`）。
@@ -146,6 +178,35 @@ HTML の教材の枠は、learning-app が描くときと同じ関数（`buildFr
 テストでは、バックエンドの代わりのプログラムに検査を頼む 1 行を送らせ、開いたウィンドウの中で同じ攻め手を動かします。
 
 ウィンドウを開くので、画面のない Linux では `xvfb-run --auto-servernum pnpm test:integration` のように仮の画面の中で動かします（CI も同じ）。
+
+## 実際のアプリを操作して確かめる
+
+`pnpm verify` は、ビルドしたアプリを起動し、コマンドで画面を操作します。画面のない Linux（エージェントのクラウドの環境など）でも、
+仮の画面（`xvfb-run`）の中で動きます。アカウントも外への通信も要りません。
+
+```bash
+pnpm verify start --fresh   # ビルドして、空のデータで起動する
+pnpm verify status          # 起動中か、いまのコードか、サインイン済みかを確かめる
+pnpm verify sign-in         # 準備画面の 2 つのログインを済ませ、Quri を開く
+pnpm verify snapshot        # 画面の要素を文字で出す
+pnpm verify screenshot home # .verify/screenshots/home.png に保存する
+pnpm verify stop            # 終了する（データは残り、次の start で続きから確かめられる）
+```
+
+操作の一覧と確かめ方は [`desktop-app-verification` skill](../../.claude/skills/desktop-app-verification/SKILL.md) にあります。
+
+アプリのコードは本物のまま動かし、外のサービスだけを手元の代わり（`verify/fakes/`）に差し替えます。
+つなぎ替えは、メインプロセスとバックエンドに先に読み込ませるファイル（`verify/hooks/`）で行います。
+
+| 外のサービス | 代わり |
+|---|---|
+| クラウドの Quri の API | learning-app の開発用のモック（`src/mocks/`） |
+| WorkOS AuthKit | コードの発行・承認・更新を返す。承認は `approve quri` で行う |
+| ChatGPT のサインイン・回答のモデル | サインインの通知と、`reply` で決めた回答（なければ固定の文）を返す |
+| OS のブラウザ | 開かずに、URL を `.verify/app.log` に残す |
+
+確かめられないもの: 本物のアカウントでのログイン、staging との通信、本物のモデルの回答の質、PDF の教材の表示
+（サンプルの教材を同梱していないため）、配布用にまとめたアプリ、mac・Windows だけの挙動。
 
 ## 配布用のアプリを作る（mac・Apple Silicon）
 
