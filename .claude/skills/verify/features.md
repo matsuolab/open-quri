@@ -6,6 +6,7 @@ What the desktop app does now, how to reach each feature, and what shows that it
 
 - **Sign in to Quri**: click `#quri-login`, then `approve quri`. Works when the code appears first and the status then reads 「ログイン済み」.
 - **Connect ChatGPT**: click `#chatgpt-login`, then `approve chatgpt`. Works when the status reads 「ChatGPT のプランで接続済み」 with the model name. After `deny chatgpt`, an error appears and the button can be pressed again.
+- **Keep the ChatGPT connection**: `stop`, then `start` without `--fresh`. Works when the status still reads 「接続済み」 and no file under `.verify` contains the tokens. Without an OS key (remove the `setUsePlainTextEncryption` line in `verify/hooks/main.cjs`), the status says that connecting again is needed after a restart, and no `chatgpt-credentials.bin` is left.
 - **Connect with an OpenAI API key**: fill `#api-key` with any stand-in text and click `#api-key-connect`. Works when the status reads 「OpenAI の API キーで接続済み」, the input is empty, and a question is answered, also after a restart. `sk-verify-invalid` and `sk-verify-no-credit` each show their own reason next to the input, and nothing is saved.
 - **Change the AI connection**: click `#ai-disconnect`, then connect the other way. Works when the status names the new connection, only its `.bin` file is left in `.verify/data/electron`, and the next question uses it without a restart.
 - **Open Quri**: 「Quri を開く」 stays disabled until both are done, then opens `app://quri/`.
