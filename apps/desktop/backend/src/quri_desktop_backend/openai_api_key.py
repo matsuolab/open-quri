@@ -1,0 +1,36 @@
+"""利用者が入力した OpenAI の API キーを、保存する前に確かめる"""
+
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI
+from pydantic_ai.exceptions import UserError
+
+# Responses API が受け付ける最小の値
+_MIN_OUTPUT_TOKENS = 16
+
+
+async def check_api_key(client: AsyncOpenAI, *, model: str) -> None:
+    """回答に使うモデルに短い要求を送る。使えなければ、理由と次にすることを UserError で伝える
+
+    モデルの一覧を読むだけの確認は無料だが、残高がないことに気づけない。チャットの画面では失敗の理由を
+    伝えられないので、ここで実際に答えさせて確かめる。
+    """
+    try:
+        await client.responses.create(
+            model=model, input="ping", max_output_tokens=_MIN_OUTPUT_TOKENS, store=False
+        )
+    except APIConnectionError:
+        raise UserError(
+            "OpenAI に接続できませんでした。ネットワークを確かめて、もう一度お試しください。"
+        ) from None
+    except APIStatusError as error:
+        # OpenAI の応答にはキーの一部が入るので、元の失敗をログに出さない
+        raise UserError(_reason(error, model)) from None
+
+
+def _reason(error: APIStatusError, model: str) -> str:
+    if error.status_code == 401:
+        return "API キーが正しくないか、無効になっています。OpenAI の画面でキーを確かめてください。"
+    if error.code == "insufficient_quota":
+        return "OpenAI の API の残高がないか、利用の上限に達しています。OpenAI の画面で支払いの設定を確かめてください。"
+    if error.status_code in (403, 404):
+        return f"この API キーには {model} を使う権限がありません。OpenAI の画面で、キーの権限とプロジェクトで使えるモデルを確かめてください。"
+    return f"OpenAI で API キーを確かめられませんでした（{error.status_code}）。時間をおいてもう一度お試しください。"
