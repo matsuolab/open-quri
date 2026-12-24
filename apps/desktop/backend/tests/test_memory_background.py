@@ -8,15 +8,15 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from quri_desktop_backend.local_api import create_local_api, init_chat_db
+from quri_desktop_backend.local_api import create_local_api
 from quri_desktop_backend.memory_background import MemoryAfterResponse, MemoryJobs, record_delivery
+from quri_desktop_backend.storage.database import open_database
 
 
 def _jobs(tmp_path, process):
-    path = tmp_path / "chat.sqlite"
-    init_chat_db(path).close()
+    path = tmp_path / "db.sqlite"
+    open_database(path).close()
     jobs = MemoryJobs(path, process=process)
-    jobs.watch_threads()
     return jobs
 
 
@@ -199,7 +199,7 @@ def test_配信済みの現在の版だけを更新し_失敗しても回答は�
 
     async def changed_read(*args, **kwargs):
         conversations = await read(*args, **kwargs)
-        with closing(sqlite3.connect(tmp_path / "chat.sqlite")) as conn, conn:
+        with closing(sqlite3.connect(tmp_path / "db.sqlite")) as conn, conn:
             conn.execute("UPDATE threads SET title='取得中に変わった合成の題名'")
         return conversations
 
@@ -248,7 +248,64 @@ def test_会話更新と仕事の登録を同じトランザクションで確�
         assert conn.execute("SELECT COUNT(*) FROM memory_pending").fetchone()[0] == 0
         conn.execute("UPDATE threads SET title='合成の確定'")
     restarted = MemoryJobs(jobs.path, process=process)
-    restarted.watch_threads()
     assert not restarted.current(UUID(int=1), 1)
     restarted.delivered([(UUID(int=1), sequence_id)])
     assert restarted.current(UUID(int=1), 1)
+
+
+def test_failure_limit_survives_restart_and_resets_on_new_revision(tmp_path):
+    """同じ版は3回の失敗で止まり、再起動では増えず、新しい版で再開する。"""
+
+    async def run():
+        seen = []
+
+        async def fail(thread_id, revision):
+            seen.append(revision)
+            if len(seen) == 4:
+                _save(restarted)
+            raise ValueError("合成の容量超過")
+
+        jobs = _jobs(tmp_path, fail)
+        _save(jobs)
+        for _ in range(8):
+            jobs.start()
+            await jobs.task
+        assert seen == [1, 1, 1]
+        restarted = MemoryJobs(jobs.path, process=fail)
+        restarted.start()
+        await restarted.task
+        assert seen == [1, 1, 1]
+        _save(restarted)
+        restarted.start()
+        await restarted.task
+        assert seen == [1, 1, 1, 2]
+        for _ in range(4):
+            restarted.start()
+            await restarted.task
+        assert seen == [1, 1, 1, 2, 3, 3, 3]
+
+    asyncio.run(run())
+
+
+def test_memory_queue_migrates_existing_database_without_losing_threads(tmp_path):
+    """版1の会話を保持して版2へ移行し、ワーカー起動前から待ち行列を用意する。"""
+    from quri_desktop_backend.storage import database
+
+    path = tmp_path / "db.sqlite"
+    first = Path(database.__file__).parent / "migrations/0001_threads.sql"
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.executescript(first.read_text(encoding="utf-8") + "\nPRAGMA user_version=1;")
+        conn.execute(
+            "INSERT INTO threads (external_id, title, created_at, updated_at) VALUES (?, '合成の既存会話', '2026-01-01', '2026-01-01')",
+            (str(UUID(int=1)),),
+        )
+    with closing(open_database(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("SELECT title FROM threads").fetchone()[0] == "合成の既存会話"
+        assert conn.execute("SELECT COUNT(*) FROM memory_pending").fetchone()[0] == 0
+        conn.execute("UPDATE threads SET title='合成の変更'")
+        assert tuple(conn.execute("SELECT revision, failures FROM memory_pending").fetchone()) == (
+            1,
+            0,
+        )
+        conn.commit()

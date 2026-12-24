@@ -4,8 +4,10 @@ import asyncio
 from uuid import UUID
 
 import pytest
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RequestUsage
 
 from quri_desktop_backend.memory import MemoryLimits
 from quri_desktop_backend.memory_increment import PatchMemory, generate_increment
@@ -32,12 +34,17 @@ def test_無関係な詳細を送らずに既存グループへ追記する() ->
     def respond(messages, info):
         seen.append(str(messages))
         if not any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
-            return ModelResponse(parts=[ToolCallPart("read_detail", {"path": "details/git.md"})])
-        return _patch(
+            return ModelResponse(
+                parts=[ToolCallPart("read_detail", {"path": "details/git.md"})],
+                usage=RequestUsage(input_tokens=35000),
+            )
+        response = _patch(
             info,
             "details/git.md",
             f"# Git\n現在は共有済み <|endoftext|> [元スレッド](/chat/{source})",
         )
+        response.usage = RequestUsage(input_tokens=35000)
+        return response
 
     result = asyncio.run(
         generate_increment(
@@ -131,5 +138,24 @@ def test_概要が入力上限を超えたらモデルを呼ばず切り捨て�
                 previous={"memory.md": "長い概要" * 100},
                 model=FunctionModel(fail),
                 limits=MemoryLimits(input_tokens=20),
+            )
+        )
+
+
+def test_reported_input_over_per_request_limit_is_rejected():
+    """累計を許可しても、1回のリクエストが入力上限を超えたら停止する。"""
+
+    def respond(messages, info):
+        response = _patch(info, "details/git.md", "合成の更新")
+        response.usage = RequestUsage(input_tokens=65000)
+        return response
+
+    with pytest.raises(UsageLimitExceeded, match="per_request_input_tokens_limit"):
+        asyncio.run(
+            generate_increment(
+                [{"external_id": str(UUID(int=1))}],
+                previous={"memory.md": "[Git](details/git.md)"},
+                model=FunctionModel(respond),
+                limits=MemoryLimits(),
             )
         )

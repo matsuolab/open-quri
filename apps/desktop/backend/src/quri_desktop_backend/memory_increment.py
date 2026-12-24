@@ -112,7 +112,9 @@ async def generate_increment(
     result = await agent.run(
         payload,
         model_settings={"max_tokens": 12000},
-        usage_limits=UsageLimits(request_limit=5, input_tokens_limit=limits.input_tokens),
+        usage_limits=UsageLimits(
+            request_limit=5, per_request_input_tokens_limit=limits.input_tokens
+        ),
     )
     output = result.output
     if isinstance(output, SkipMemory):

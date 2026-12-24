@@ -24,8 +24,9 @@ Electron の main（src/main/router.ts）
    └─ そのほかの /v1/*                    → クラウドの Quri。main が WorkOS のトークンを付ける
 ```
 
-バックエンドは、`packages/chat-core` と `apps/demo-api` のチャット・スレッドの部品を、Pydantic AI の
-`openai-chatgpt` provider（Sign in with ChatGPT）で動かします。講座・講義の名前は、main にクラウドへの取得を頼みます。
+バックエンドは、`packages/chat-core` と `apps/demo-api` のチャット・スレッドの API を、Pydantic AI の
+`openai-chatgpt` provider（Sign in with ChatGPT）で動かします。会話はバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
+講座・講義の名前は、main にクラウドへの取得を頼みます。
 
 クラウドの Quri のトークンは main だけが持ち、OS の暗号化（`safeStorage`）で保存します。ChatGPT の資格情報は
 バックエンドだけが持ちます。learning-app の画面には、どちらも渡しません。ログインとサインインは OS のブラウザで行います。
@@ -91,22 +92,24 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 試験では、保存成功した回答を配信し終えた後、待機時間を設けずに更新ワーカーを起動します。
 これは比較検証用の実行条件であり、本運用の頻度・集約方法を確定するものではありません。通常起動では有効になりません。
 
-未完了のスレッドIDはローカルAPIの`chat.sqlite`内の`memory_pending`に残します。既存の表示経路・題名の変更をSQLiteトリガーで検知し、会話更新と同じトランザクションで記録します。
+未完了のスレッドIDはローカルAPIの`db.sqlite`内の`memory_pending`に残します。既存の表示経路・題名の変更をSQLiteトリガーで検知し、会話更新と同じトランザクションで記録します。
 保存完了イベントのスレッド・会話版をHTTP応答ごとに保持し、最終bodyの送信成功後だけ配信済みと記録します。
-モデルの失敗・キャンセル後は、配信済みの版に限って次のHTTP応答完了時に再試行します。再起動後も同じ扱いです。
+モデルの失敗・キャンセル後は、配信済みの版に限って次のHTTP応答完了時に再試行します。同じ版は3回の失敗で自動再試行を停止し、仕事は保持します。
+失敗回数はDBに保存するため再起動後も維持し、新しい発言・編集による版の更新でリセットします。キャンセルは失敗回数に含めません。
 別のGET・チャットの完了では、配信中の版を解禁しません。会話取得後にも版と世代番号を再確認し、生成中の追記を消しません。
 更新失敗はログへ記録し、配信済みの回答は失敗にしません。メモリを使った回答生成は行いません。
 
 ### 保護と未実装の範囲
 
 ファイルロックで同時書き込みを拒否し、プロセス終了時にはOSがロックを解放します。手動編集を検知した場合は反映しません。
+排他制御はUnixの`fcntl`を使用しており、Windows向けの増分更新は未対応です。
 管理対象外のファイルやシンボリックリンク、根拠・索引・容量が不整合な生成物は拒否します。
 反映時の例外では元のディレクトリへ戻し、復元自体に失敗した場合も退避先の原本を残します。
 ディレクトリ切替中の強制終了・OS障害時は、退避先からの手動復旧が必要になる場合があります。
 
 有効化前の会話の全体照合、削除・権限変更後の根拠の除去、定期整理、次の質問に対する鮮度制御は未実装です。
-一度有効化したDBの更新待ち記録は、ワーカーを無効にしても継続します。再試行は次のHTTP応答後で、無操作時のタイマー起動はありません。
-配信未確認の仕事は次の正常な回答まで保持します。未公開の旧試作DBの更新待ち形式は自動移行しません。既存メモリの移行方法と合わせて、運用方針の相談事項です。入力・取得量・出力の上限超過は切り捨てず失敗として残します。
+更新待ちの表とトリガーはDB移行で作成するため、ワーカーの有効・無効によらず変更を記録します。再試行は次のHTTP応答後で、無操作時のタイマー起動はありません。
+配信未確認の仕事は次の正常な回答まで保持します。未公開の旧試作DB（`chat.sqlite`）の更新待ち形式は自動移行しません。既存メモリの移行方法と合わせて、運用方針の相談事項です。入力・取得量・出力の上限超過は切り捨てず失敗として残します。
 
 ## 用語
 
@@ -147,10 +150,44 @@ pnpm typecheck   # 型検査だけ
 
 1. **Quri にログイン**: OS のブラウザで WorkOS AuthKit が開きます。表示されたコードを確かめて承認してください
    （アクセストークンの期限が切れたら、更新用トークンで取り直します。取り直せないときだけログインし直します）
-2. **ChatGPT に接続**: **個人の Plus / Pro** のアカウントで「Quri Desktop (dev)」にプランの利用を許可してください。
+2. **ChatGPT に接続**: **個人の Plus / Pro** のアカウントで「Quri Desktop」にプランの利用を許可してください。
    組織のワークスペース（Business・Enterprise・Edu）は `3p_delegated_access_policy_denied` で断られることがあります
 
 資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
+
+## DB と移行
+
+バックエンドは、会話などの手元のデータを 1 つの SQLite に保存します。場所は、アプリのデータの場所の
+`local-api/db.sqlite` です（mac では `~/Library/Application Support/Quri Desktop/local-api/db.sqlite`）。
+
+表の定義は `backend/src/quri_desktop_backend/storage/` にあります。
+
+```
+storage/
+  migrations/NNNN_<内容>.sql  … 移行。番号の順に当てる
+  migrations.sum             … 移行のファイルのハッシュの控え（sha256sum -c で確かめられる形）
+  schema.sql                 … 移行をすべて当てた後の形。今の形を一か所で読むためのもの
+  database.py                … DB を開き、まだ当てていない移行を当てる
+```
+
+バックエンドは、起動してから初めてローカルの API を使うときに DB を開き、DB の `PRAGMA user_version`
+（当てた最後の番号）より新しい移行だけを、1 つのトランザクションで当てます。表を変えるときは、次の 3 つを 1 つのコミットにします。
+
+1. `migrations/` に、次の番号で `NNNN_<内容>.sql` を足す。DDL もデータの書き換え（`UPDATE`・`INSERT … SELECT`）も
+   同じ SQL に書く。`BEGIN` と `COMMIT` は書かない（まとめて 1 つのトランザクションで当てるため）
+2. `schema.sql` を同じ形に直す
+3. `backend` で `UPDATE_MIGRATIONS_SUM=1 uv run pytest tests/test_migrations.py` を実行し、`migrations.sum` を作り直す
+
+`tests/test_migrations.py` が、番号の並び、`migrations.sum` との一致、`schema.sql` と移行を当てた DB の形の一致を確かめます。
+
+- 移行は前に進めるだけで、戻す移行は作らない。main に入った移行は書き換えず、直すときは次の番号の移行で直す
+- 並行する PR が同じ番号を足すと、`migrations.sum` が git で衝突し、番号の並びのテストも落ちる。後から入る側が番号を振り直す
+- 移行が途中で失敗したら、DB は移行の前のまま残る。ローカルの API は作られず、会話・教材への要求はエラーになる
+  （理由はバックエンドのログに出る）
+- 古いアプリで新しい版の DB を開くと、DB を書き換えずに断る。要求は同じくエラーになる
+
+Python で書く移行、表の作り直し（`ALTER TABLE` ではできない変更）の手順、移行の前の DB の控えは、まだ用意していません。
+要るときに足します。
 
 ## テスト
 
@@ -186,6 +223,34 @@ HTML の教材の枠は、learning-app が描くときと同じ関数（`buildFr
 テストでは、バックエンドの代わりのプログラムに検査を頼む 1 行を送らせ、開いたウィンドウの中で同じ攻め手を動かします。
 
 ウィンドウを開くので、画面のない Linux では `xvfb-run --auto-servernum pnpm test:integration` のように仮の画面の中で動かします（CI も同じ）。
+
+## 実際のアプリを操作して確かめる
+
+`pnpm verify` は、ビルドしたアプリを起動し、コマンドで画面を操作します。画面のない Linux（エージェントのクラウドの環境など）でも、
+仮の画面（`xvfb-run`）の中で動きます。アカウントも外への通信も要りません。
+
+```bash
+pnpm verify start --fresh   # ビルドして、空のデータで起動する
+pnpm verify sign-in         # 準備画面の 2 つのログインを済ませ、Quri を開く
+pnpm verify snapshot        # 画面の要素を文字で出す
+pnpm verify screenshot home # .verify/screenshots/home.png に保存する
+pnpm verify stop            # 終了する（データは残り、次の start で続きから確かめられる）
+```
+
+操作の一覧と確かめ方は [`desktop-app-verification` skill](../../.claude/skills/desktop-app-verification/SKILL.md) にあります。
+
+アプリのコードは本物のまま動かし、外のサービスだけを手元の代わり（`verify/fakes/`）に差し替えます。
+つなぎ替えは、メインプロセスとバックエンドに先に読み込ませるファイル（`verify/hooks/`）で行います。
+
+| 外のサービス | 代わり |
+|---|---|
+| クラウドの Quri の API | learning-app の開発用のモック（`src/mocks/`） |
+| WorkOS AuthKit | コードの発行・承認・更新を返す。承認は `approve quri` で行う |
+| ChatGPT のサインイン・回答のモデル | サインインの通知と、`reply` で決めた回答（なければ固定の文）を返す |
+| OS のブラウザ | 開かずに、URL を `.verify/app.log` に残す |
+
+確かめられないもの: 本物のアカウントでのログイン、staging との通信、本物のモデルの回答の質、PDF の教材の表示
+（サンプルの教材を同梱していないため）、配布用にまとめたアプリ、mac・Windows だけの挙動。
 
 ## 配布用のアプリを作る（mac・Apple Silicon）
 
@@ -223,7 +288,8 @@ electron-builder は依存を調べるために `pnpm` コマンドを呼ぶの�
   ヘッダーを足している（製品では配信元の CORS にアプリのオリジンを足すか、main 経由で取得する）
 - **PDF の表示部品**: material-viewer が `//unpkg.com/...` から読むため、main が app://unpkg.com を https に回している
   （製品では部品を同梱する）
-- **demo-api の利用（暫定）**: チャット・スレッド・フィードバックの API と会話の保存（SQLite）に、learning-app の
-  動作確認用の demo-api の部品を流用している。demo-api はパッケージとしてインストールできないため、バックエンドが
+- **demo-api の利用（暫定）**: チャット・スレッド・フィードバックの API（ルーター）に、learning-app の
+  動作確認用の demo-api の部品を流用している（会話の保存は、DB をデスクトップ版が持ち、
+  読み書きを `packages/chat-core` の `SqliteThreadRepository` で demo-api と共有する）。demo-api はパッケージとしてインストールできないため、バックエンドが
   パスを通して読み込み、配布用のアプリにはその部品を同梱している（製品では、この部分を demo-api から独立した
   パッケージに切り出し、demo-api とデスクトップアプリの両方から使う）

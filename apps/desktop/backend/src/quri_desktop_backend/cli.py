@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
+from quri_chat_core.infrastructure.sqlite_thread_repository import SqliteThreadRepository
 
 from quri_desktop_backend.credentials import default_data_dir
 from quri_desktop_backend.engine import create_login_flow, credential_store, model_name
@@ -41,10 +42,9 @@ async def _generate_memory(args: argparse.Namespace, *, update: bool = False) ->
     if args.from_export:
         conversations = read_export(args.from_export, base=home)
     else:
-        from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
         from src.presentation.rest.dependencies import SINGLE_USER
 
-        database = web_data_dir() / "chat.sqlite"
+        database = web_data_dir() / "db.sqlite"
         conn = sqlite3.connect(
             f"{database.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False
         )

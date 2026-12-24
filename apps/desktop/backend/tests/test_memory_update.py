@@ -338,3 +338,13 @@ def test_途中の編集の生成失敗で原本と処理位置を変えず_再�
     change = seen[-1]["changes"][0]
     assert change["revised"] is True and change["messages"][0]["content"] == "合成の訂正条件"
     assert len(seen[-1]["changes"]) == 1
+
+
+def test_finder_metadata_does_not_block_memory_updates(stored):
+    """Finderのメタデータを概要・詳細に混ぜず、更新を完了できる。"""
+    repository, original, candidate = stored
+    for directory in (repository.destination, repository.destination / "details"):
+        (directory / ".DS_Store").write_bytes(b"synthetic Finder metadata")
+    assert repository.get() == original
+    assert repository.replace(candidate, previous=original)
+    assert repository.get() == candidate
