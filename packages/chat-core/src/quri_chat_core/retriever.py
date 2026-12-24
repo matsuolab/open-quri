@@ -90,7 +90,7 @@ def build_retrieval_tool_factory(
                     return _EMPTY_RESULT_MESSAGE
                 refs = ctx.deps.add_returned_blocks(ctx.tool_call_id or "", blocks)
                 return "\n\n".join(
-                    f"[source:{ref}]\n[{b.title}]\n{b.content}"
+                    f"[quri:source:{ref}]\n[{b.title}]\n{b.content}"
                     for ref, b in zip(refs, blocks, strict=True)
                 )
             except Exception:

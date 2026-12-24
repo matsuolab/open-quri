@@ -188,7 +188,7 @@ _ANSWER_RULES = (
     "combines materials and general knowledge, 'general_knowledge' when it only uses general "
     "knowledge, and 'search_error' when material search failed. In used_source_refs, pass only "
     "the source references that support the material-grounded parts of the answer "
-    "(e.g. pass ['S1'] for [source:S1]). Pass an empty list when none apply.\n"
+    "(e.g. pass ['S1'] for [quri:source:S1]). Pass an empty list when none apply.\n"
     f"Use source references only in {_ANSWER_BASIS_TOOL_NAME}. The app displays sources below "
     "the answer. Do not include source references or citations in the answer text or append "
     "a list of sources.\n"

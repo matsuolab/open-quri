@@ -88,7 +88,7 @@ def _make_tool_factories(
         if blocks:
             refs = ctx.deps.add_returned_blocks(ctx.tool_call_id or "", blocks)
             return "\n\n".join(
-                f"[source:{ref}]\n[{b.title}]\n{b.content}"
+                f"[quri:source:{ref}]\n[{b.title}]\n{b.content}"
                 for ref, b in zip(refs, blocks, strict=True)
             )
         return "（関連する教材が見つかりませんでした）"
@@ -99,7 +99,7 @@ def _make_tool_factories(
         if blocks:
             refs = ctx.deps.add_returned_blocks(ctx.tool_call_id or "", blocks)
             return "\n\n".join(
-                f"[source:{ref}]\n[{b.title}]\n{b.content}"
+                f"[quri:source:{ref}]\n[{b.title}]\n{b.content}"
                 for ref, b in zip(refs, blocks, strict=True)
             )
         return "（関連する教材が見つかりませんでした）"
@@ -227,7 +227,7 @@ class TestBuildSystemPrompt:
 
         assert "block_id" not in prompt
         assert "used_source_refs" in prompt
-        assert "[source:S1]" in prompt
+        assert "[quri:source:S1]" in prompt
         assert "only in record_answer_basis" in prompt
         assert "The app displays sources below the answer" in prompt
         assert "Do not include source references or citations" in prompt
@@ -1061,7 +1061,7 @@ class TestStreamResponseWithToolFactories:
 
         assert [part.tool_name for part in results] == [_ANSWER_BASIS_TOOL_NAME, "keyword_search"]
         assert results[0].content == "recorded"
-        assert results[1].content == "[source:S1]\n[第1章]\nニューラルネットワークの基礎知識"
+        assert results[1].content == "[quri:source:S1]\n[第1章]\nニューラルネットワークの基礎知識"
         assert not any(isinstance(event, SourceDocument) for event in events)
 
     async def test_no_source_documents_without_answer_basis_declaration(self) -> None:

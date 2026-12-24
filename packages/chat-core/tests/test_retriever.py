@@ -72,7 +72,7 @@ class TestBuildRetrievalToolFactory:
 
         result = await tool(ctx, "ニューラルネットワークとは")
 
-        assert result == f"[source:S1]\n[{block.title}]\n{block.content}"
+        assert result == f"[quri:source:S1]\n[{block.title}]\n{block.content}"
         assert ctx.deps.collected_blocks == [block]
 
     async def test_同じ回答の検索ツールはブロックごとの参照番号を共有する(self) -> None:
@@ -86,9 +86,10 @@ class TestBuildRetrievalToolFactory:
         )(None)
         ctx = _make_ctx()
 
-        assert await keyword(ctx, "質問") == "[source:S1]\n[第1章]\n前半"
+        assert await keyword(ctx, "質問") == "[quri:source:S1]\n[第1章]\n前半"
         assert (
-            await vector(ctx, "質問") == "[source:S2]\n[第1章]\n後半\n\n[source:S1]\n[第1章]\n前半"
+            await vector(ctx, "質問")
+            == "[quri:source:S2]\n[第1章]\n後半\n\n[quri:source:S1]\n[第1章]\n前半"
         )
 
     async def test_次の回答では参照番号を振り直す(self) -> None:
@@ -101,7 +102,7 @@ class TestBuildRetrievalToolFactory:
 
         result = await tool(_make_ctx(), "次の質問")
 
-        assert result == "[source:S1]\n[第1章]\n後半"
+        assert result == "[quri:source:S1]\n[第1章]\n後半"
 
     async def test_検索ゼロ件では見つからない旨を返しブロックを蓄積しない(self) -> None:
         retriever = _FakeRetriever(blocks=[])
@@ -193,7 +194,9 @@ class TestEngineIntegration:
         tool_events = [ev for ev in events if isinstance(ev, ToolCallStarted)]
         assert [ev.tool_name for ev in tool_events] == ["vector_search"]
         outputs = [ev.output for ev in events if isinstance(ev, ToolOutputAvailable)]
-        assert outputs == [{"result": "[source:S1]\n[第1章]\nニューラルネットワークの基礎知識"}]
+        assert outputs == [
+            {"result": "[quri:source:S1]\n[第1章]\nニューラルネットワークの基礎知識"}
+        ]
         source_docs = [ev for ev in events if isinstance(ev, SourceDocument)]
         assert len(source_docs) == 1
         assert source_docs[0].title == "第1章"
