@@ -3,11 +3,13 @@
 ポートを開かないので、この PC のほかのプロセスやブラウザのページからバックエンドに触れられない。
 1 行に 1 つの JSON を読み書きする。
 
-  メインプロセス → バックエンド: {"id": "1", "method": "status" | "login" | "connect_api_key" | "disconnect" | "http" | "cancel", "params": {...}}
+  メインプロセス → バックエンド: {"id": "1", "method": "status" | "login" | "connect_api_key" | "disconnect" | "http" | "folders" | "add_folder" | "remove_folder" | "cancel", "params": {...}}
   バックエンド → メインプロセス: {"id": "1", "event": "...", ...}  （1 つの要求に複数の event を返し、最後は done か error）
 
 http は learning-app の要求（チャット・スレッド・メッセージ）をローカルの API で処理し、応答を http_start と
 http_body（base64）で少しずつ返す（SSE をそのまま流すため）。
+
+folders・add_folder・remove_folder は、AI に読ませてよい手元のフォルダの一覧を読み書きし、そのときの一覧を folders で返す。
 
 バックエンドからクラウドの Quri を読むときは、メインプロセスに頼む（クラウドのトークンはメインプロセスだけが持つ）。
   バックエンド → メインプロセス: {"event": "cloud_get", "request_id": "c1", "path": "/v1/courses/..."}
@@ -39,11 +41,11 @@ import json
 import logging
 import socket
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urlparse
 
 from fastapi import FastAPI
@@ -58,6 +60,7 @@ from quri_desktop_backend.credentials import (
 )
 from quri_desktop_backend.engine import create_login_flow, model_name
 from quri_desktop_backend.local_api import create_local_api
+from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.openai_api_key import check_api_key, parse_api_key
 
 logger = logging.getLogger(__name__)
@@ -80,15 +83,35 @@ def _emit(message: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+def _use_utf8_lf_stdio() -> None:
+    """標準出力と標準エラーを、OS によらず UTF-8 と LF で書く
+
+    Windows では、パイプにつないだときの既定が OS の文字コード（日本語を書けないことがある）と CRLF になる。
+    """
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+async def _read_lines(stream: BinaryIO) -> AsyncIterator[bytes]:
+    """メインプロセスからの要求を 1 行ずつ読む。標準入力が閉じたら止まる
+
+    別のスレッドで読み、イベントループを止めない。Windows では、Electron が渡すパイプを
+    connect_read_pipe で読むと、次の行が届くまでループ全体が止まる（パイプが非同期の読み込みに対応していない）。
+    """
+    while line := await asyncio.to_thread(stream.readline):
+        yield line
+
+
 def web_data_dir() -> Path:
     """learning-app の会話（スレッド）を保存する場所"""
     return default_data_dir() / "local-api"
 
 
 def _port_free(host: str, port: int) -> bool:
-    # サインインの戻り先を受ける HTTPServer と同じ設定で、つなげるか試す
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # HTTPServer と同じ設定で試すが、Windows の SO_REUSEADDR は使用中のポートにもつなげてしまうので付けない
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((host, port))
         except OSError:
@@ -243,6 +266,7 @@ class Backend:
             read_api_key=partial(self.secrets.read, OPENAI_API_KEY),
             write_api_key=partial(self.secrets.write, OPENAI_API_KEY),
         )
+        self.local_folders = LocalFolders(default_data_dir() / "local-folders.json")
         self._local_api: FastAPI | None = None
         self._login: asyncio.Task[Any] | None = None
         self._key_check: asyncio.Task[Any] | None = None
@@ -257,6 +281,7 @@ class Backend:
                 cloud_get=self.cloud.get,
                 slide_check=self.slide_check.check,
                 html_check=self.html_check.check,
+                local_folders=self.local_folders,
             )
         return self._local_api
 
@@ -303,6 +328,8 @@ class Backend:
 
     async def connect_api_key(self, emit: Emit, params: dict[str, Any]) -> None:
         credentials = OpenAICredentials(api_key=parse_api_key(params["api_key"]))
+        # 確かめる間に始めたサインインは、キーよりあとの操作なので止めない（承認すれば接続を替える）
+        waiting_login = self._login
         # 前に確かめ始めたキー（画面を読み込み直すと残る）が、あとから接続を入れ替えないようにする
         current = asyncio.current_task()
         previous, self._key_check = self._key_check, current
@@ -313,14 +340,29 @@ class Backend:
             if self._key_check is current:
                 self._key_check = None
         # 待っているサインインがあとから終わって、接続を入れ替えないようにする
-        await _cancel_and_wait(self._login)
+        await _cancel_and_wait(waiting_login)
         self.connection.use_api_key(credentials.api_key)
         await self.status(emit, {})
 
     async def disconnect(self, emit: Emit, params: dict[str, Any]) -> None:
         await _cancel_and_wait(self._key_check)
+        await _cancel_and_wait(self._login)
         self.connection.disconnect()
         await self.status(emit, {})
+
+    def _emit_folders(self, emit: Emit) -> None:
+        emit({"event": "folders", "folders": [str(p) for p in self.local_folders.roots()]})
+
+    async def folders(self, emit: Emit, params: dict[str, Any]) -> None:
+        self._emit_folders(emit)
+
+    async def add_folder(self, emit: Emit, params: dict[str, Any]) -> None:
+        self.local_folders.add(Path(params["path"]))
+        self._emit_folders(emit)
+
+    async def remove_folder(self, emit: Emit, params: dict[str, Any]) -> None:
+        self.local_folders.remove(Path(params["path"]))
+        self._emit_folders(emit)
 
     async def http(self, emit: Emit, params: dict[str, Any]) -> None:
         """learning-app の要求を、ローカルの API（ASGI）にそのまま流す"""
@@ -375,6 +417,9 @@ class Backend:
             "connect_api_key": self.connect_api_key,
             "disconnect": self.disconnect,
             "http": self.http,
+            "folders": self.folders,
+            "add_folder": self.add_folder,
+            "remove_folder": self.remove_folder,
         }
 
 
@@ -404,18 +449,16 @@ async def _run(
 
 
 async def serve() -> None:
+    _use_utf8_lf_stdio()
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     delete_plaintext_credentials(default_data_dir())
     backend = Backend()
     handlers = backend.handlers()
     resolvers = backend.result_resolvers()
-    loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader(limit=16 * 1024 * 1024)
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     tasks: dict[str, asyncio.Task[None]] = {}
     _emit({"event": "ready"})
     # メインプロセスが終了して標準入力が閉じたら、バックエンドも終わる
-    while line := await reader.readline():
+    async for line in _read_lines(sys.stdin.buffer):
         request = json.loads(line)
         method = request["method"]
         params = request.get("params", {})

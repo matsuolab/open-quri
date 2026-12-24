@@ -10,7 +10,7 @@ function element<T extends HTMLElement>(id: string): T {
 function quriStatusText(signedIn: boolean, loginUnreadable: boolean): string {
   if (signedIn) return "ログイン済み";
   if (loginUnreadable) {
-    return "保存したログイン情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
+    return "保存したログイン情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
   }
   return "ログインしていません";
 }
@@ -35,13 +35,40 @@ function aiStatusText({ connection, model, storage, rejected }: SetupStatus["ai"
   }
   if (rejected) return REJECTED_TEXTS[rejected];
   if (storage === "unreadable") {
-    return "保存した接続の情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
+    return "保存した接続の情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
   }
   return "接続していません";
 }
 
+function renderFolders(folders: string[]): void {
+  const items = folders.map((folder) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "url";
+    name.textContent = folder;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "外す";
+    remove.addEventListener("click", () => void run(remove, () => bridge.removeFolder(folder)));
+    item.append(name, remove);
+    return item;
+  });
+  element("folders").replaceChildren(...items);
+}
+
 async function refresh(): Promise<void> {
-  const { quriSignedIn, quriLoginUnreadable, ai } = await bridge.status();
+  element("retry").hidden = true;
+  let status: SetupStatus;
+  try {
+    status = await bridge.status();
+  } catch (error) {
+    // 状態がわからないとどのボタンも出せないので、確かめ直すボタンを出す
+    showError(error);
+    element("retry").hidden = false;
+    return;
+  }
+  const { quriSignedIn, quriLoginUnreadable, ai, folders } = status;
+  renderFolders(folders);
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
   element("ai-status").textContent = aiStatusText(ai);
@@ -60,6 +87,19 @@ function showError(error: unknown, id = "error"): void {
     /^Error invoking remote method '[^']+': (Error: )?/,
     "",
   );
+}
+
+async function run(button: HTMLButtonElement, action: () => Promise<void>): Promise<void> {
+  button.disabled = true;
+  element("error").textContent = "";
+  try {
+    await action();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+    await refresh();
+  }
 }
 
 // 待つ間もボタンを押せるままにし、押し直したらやり直す。画面を戻すのは最後に始めたログインが終わったときだけ
@@ -135,7 +175,8 @@ async function disconnectAi(): Promise<void> {
   element("error").textContent = "";
   try {
     await bridge.disconnectAi();
-    // 解除すると、バックエンドは確かめている API キーも止める。止まった知らせを失敗として残さない
+    // 解除すると、バックエンドは確かめている API キーと待っているサインインも止める。止まった知らせを失敗として残さない
+    element("error").textContent = "";
     element("api-key-error").textContent = "";
     await refresh();
   } catch (error) {
@@ -162,8 +203,13 @@ element("api-key-form").addEventListener("submit", (event) => {
   void connectApiKey();
 });
 element("ai-disconnect").addEventListener("click", () => void disconnectAi());
+const addFolder = element<HTMLButtonElement>("add-folder");
+addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());
 
-refresh().catch((error: Error) => {
-  element("error").textContent = error.message;
+element("retry").addEventListener("click", () => {
+  element("error").textContent = "";
+  void refresh();
 });
+
+void refresh();

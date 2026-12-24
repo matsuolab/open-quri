@@ -7,6 +7,8 @@ if (process.isMainFrame && location.protocol === "file:") {
     quriLogin: () => ipcRenderer.invoke("setup:quri-login"),
     copyQuriLoginUrl: () => ipcRenderer.invoke("setup:quri-copy-url"),
     chatgptLogin: () => ipcRenderer.invoke("setup:chatgpt-login"),
+    addFolder: () => ipcRenderer.invoke("setup:add-folder"),
+    removeFolder: (path) => ipcRenderer.invoke("setup:remove-folder", path),
     copyChatgptLoginUrl: () => ipcRenderer.invoke("setup:chatgpt-copy-url"),
     connectApiKey: (apiKey) => ipcRenderer.invoke("setup:connect-api-key", apiKey),
     disconnectAi: () => ipcRenderer.invoke("setup:disconnect-ai"),

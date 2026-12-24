@@ -120,6 +120,15 @@ describe("準備画面の API キーでの接続", () => {
     return connectRequests(running)[before];
   }
 
+  /** 「接続を解除」を押し、バックエンドに届いた要求の ID を返す */
+  async function pressDisconnect(running: RunningApp): Promise<string> {
+    const disconnectRequests = () =>
+      (running.receivedByBackend() as { id: string; method: string }[]).filter(({ method }) => method === "disconnect");
+    await running.page.click("#ai-disconnect");
+    await expect.poll(() => disconnectRequests().length).toBe(1);
+    return disconnectRequests()[0].id;
+  }
+
   it("確かめる間は押せず、使えなければ理由を見せて直させ、使えれば入力を消して接続済みにする", async () => {
     const running = opened();
     const { page } = running;
@@ -145,9 +154,25 @@ describe("準備画面の API キーでの接続", () => {
     expect(await page.isVisible("#ai-connect")).toBe(false);
 
     running.answerStatus({ event: "status", connection: null, model: "test-model" });
-    await page.click("#ai-disconnect");
+    await running.sendFromBackend({ id: await pressDisconnect(running), event: "done" });
     await page.waitForSelector("#ai-connect:visible");
     expect(await page.textContent("#ai-status")).toBe("接続していません");
+  });
+
+  it("サインインを待たせたまま解除しても、サインインが止まった知らせを失敗として見せない", async () => {
+    const running = opened();
+    const { page } = running;
+    const login = await pressSignIn(running);
+    const connecting = await submitKey(running, "sk-right");
+    running.answerStatus({ event: "status", connection: "api_key", model: "test-model" });
+    await running.sendFromBackend({ id: connecting.id, event: "done" });
+
+    const disconnecting = await pressDisconnect(running);
+    await running.sendFromBackend({ id: login, event: "cancelled" });
+    await expect.poll(() => page.textContent("#error")).toBe("cancelled");
+    await running.sendFromBackend({ id: disconnecting, event: "done" });
+
+    await expect.poll(() => page.textContent("#error")).toBe("");
   });
 
   it("バックエンドが預けた API キーを、読み出しに応じて返す", async () => {

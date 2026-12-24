@@ -13,7 +13,7 @@ import {
 } from "electron";
 import path from "node:path";
 import { aiStatus } from "./ai-status";
-import { Backend } from "./backend";
+import { Backend, type Reply } from "./backend";
 import { ChatgptLogin } from "./chatgpt-login";
 import { Checker } from "./checker";
 import * as cloudAuth from "./cloud-auth";
@@ -90,34 +90,32 @@ async function runCheck(
   method: string,
   request_id: string,
   source: string,
+  reply: Reply,
 ): Promise<void> {
   try {
     const report = await checker.check(source);
-    backend.write({ method, params: { request_id, ok: true, report } });
+    reply(method, { request_id, ok: true, report });
   } catch (error) {
     console.error(`[${method}]`, error);
-    backend.write({ method, params: { request_id, ok: false } });
+    reply(method, { request_id, ok: false });
   }
 }
 
 function startBackend(): void {
   backend = new Backend({
-    onCloudGet: ({ request_id, path: apiPath }) =>
-      void cloudGet(apiPath).then((result) =>
-        backend.write({ method: "cloud_result", params: { request_id, ...result } }),
-      ),
-    onSlideCheck: ({ request_id, markdown }) =>
-      void runCheck(slideChecker, "slide_check_result", request_id, markdown),
-    onHtmlCheck: ({ request_id, html }) =>
-      void runCheck(htmlChecker, "html_check_result", request_id, html),
+    onCloudGet: ({ request_id, path: apiPath }, reply) =>
+      void cloudGet(apiPath).then((result) => reply("cloud_result", { request_id, ...result })),
+    onSlideCheck: ({ request_id, markdown }, reply) =>
+      void runCheck(slideChecker, "slide_check_result", request_id, markdown, reply),
+    onHtmlCheck: ({ request_id, html }, reply) =>
+      void runCheck(htmlChecker, "html_check_result", request_id, html, reply),
     onOpenUrl: (url) => chatgptLogin.open(url),
-    onSecretLoad: ({ request_id, name }) =>
-      backend.write({ method: "secret_result", params: { request_id, value: secretOf(name).load() } }),
+    onSecretLoad: ({ request_id, name }, reply) =>
+      reply("secret_result", { request_id, value: secretOf(name).load() }),
     onSecretSave: ({ name, value }) =>
       value === null ? secretOf(name).delete() : secretOf(name).save(value),
     // 質問に答えようとして AI への接続が無効だと分かったら、準備画面で接続し直してもらう
     onConnectionRequired: () => setTimeout(showSetup, 0),
-    onExit: (code) => console.error(`[backend] 終了しました (code=${code})`),
   });
 }
 
@@ -161,12 +159,14 @@ function assertFromSetupPage(event: IpcMainInvokeEvent): void {
 ipcMain.handle("setup:status", async (event): Promise<SetupStatus> => {
   assertFromSetupPage(event);
   const status = await backend.call("status");
+  const folders = await backend.call("folders");
   return {
     // AuthKit に届かないだけのときは、ログイン済みとして扱う（ログインし直しを求めない）
     quriSignedIn: (await cloudAuth.accessToken()).kind !== "login_required",
     quriLoginUnreadable: cloudAuth.storedLoginUnreadable(),
     // 保管の状態は、バックエンドが status に答えるために秘密を読み込んだあとに決まる
     ai: aiStatus(status, { chatgpt: chatgptCredentials.storage(), api_key: openaiApiKey.storage() }),
+    folders: Array.isArray(folders?.folders) ? folders.folders.map(String) : [],
   };
 });
 
@@ -215,6 +215,23 @@ ipcMain.handle("setup:connect-api-key", async (event, apiKey: string) => {
 ipcMain.handle("setup:disconnect-ai", async (event) => {
   assertFromSetupPage(event);
   await backend.call("disconnect");
+});
+
+// フォルダは OS のダイアログで学ぶ人が選んだものだけを足す（準備画面から任意のパスを渡させない）
+ipcMain.handle("setup:add-folder", async (event) => {
+  assertFromSetupPage(event);
+  if (!mainWindow) return;
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: "AI に読ませるフォルダを選ぶ",
+    properties: ["openDirectory"],
+  });
+  const [folder] = picked.filePaths;
+  if (!picked.canceled && folder) await backend.call("add_folder", { path: folder });
+});
+
+ipcMain.handle("setup:remove-folder", async (event, folder: unknown) => {
+  assertFromSetupPage(event);
+  if (typeof folder === "string") await backend.call("remove_folder", { path: folder });
 });
 
 ipcMain.handle("setup:open-app", async (event) => {

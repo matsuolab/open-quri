@@ -1,16 +1,13 @@
 """ローカルで処理する API（チャット・スレッド・メッセージ）を、ポートを開かずに処理する
 
-open-quri の demo-api のルーター（learning-app の契約どおりのチャット・スレッド・フィードバック）をそのまま使い、
-回答のモデルだけを、利用者の接続（ChatGPT のプランか OpenAI の API キー）に差し替える。会話は、デスクトップ版の SQLite
-（data_dir の db.sqlite）に保存する。
+learning-app の契約どおりのチャット・スレッド・フィードバックの API（chat/）を、利用者の接続（ChatGPT のプランか
+OpenAI の API キー）のモデルと組み合わせる。会話は、デスクトップ版の SQLite（data_dir の db.sqlite）に保存する。
 Electron のメインプロセスが app:// で受けた要求を標準入出力で渡し、この FastAPI に ASGI で直接流す。
 
 講座・講義の名前（回答の前提として AI に伝える）はクラウドの Quri にあるため、メインプロセスにクラウドへの GET を
 頼んで取得する（クラウドのトークンはメインプロセスだけが持つ）。教材検索は、クラウドに検索の API がまだないので使わない。
 """
 
-import os
-import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import partial
 from pathlib import Path
@@ -28,7 +25,6 @@ from quri_chat_core.domain.errors import ScopeResolutionError
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.domain.value_objects.scope import LectureScope, Scope
 from quri_chat_core.infrastructure.pydantic_ai_engine import PydanticAIChatEngine
-from quri_chat_core.infrastructure.sqlite_thread_repository import SqliteThreadRepository
 
 from quri_desktop_backend.artifacts import (
     HTML,
@@ -38,7 +34,14 @@ from quri_desktop_backend.artifacts import (
     ArtifactRepository,
     artifacts_router,
 )
+from quri_desktop_backend.chat.messages_api import router as messages_router
+from quri_desktop_backend.chat.sqlite_thread_repository import SqliteThreadRepository
+from quri_desktop_backend.chat.stream_api import router as chat_router
+from quri_desktop_backend.chat.threads_api import router as threads_router
+from quri_desktop_backend.chat.use_case import ChatUseCase
 from quri_desktop_backend.html.tools import HTML_INSTRUCTIONS, VISIBLE_HTML_TOOLS, html_tools
+from quri_desktop_backend.local_files.folders import LocalFolders
+from quri_desktop_backend.local_files.tools import LOCAL_FILES_INSTRUCTIONS, local_file_tools
 from quri_desktop_backend.markdown.tools import (
     MARKDOWN_INSTRUCTIONS,
     VISIBLE_MARKDOWN_TOOLS,
@@ -52,25 +55,12 @@ from quri_desktop_backend.slides.tools import (
 )
 from quri_desktop_backend.storage.database import open_database
 
-# demo-api はパッケージとしてインストールできない（uv の package = false、モジュール名 src）ため、
-# 検証ではパスを通して読み込む。配布用のアプリでは同梱した場所を QURI_DESKTOP_DEMO_API_DIR で受け取る
-_DEMO_API_DIR = Path(
-    os.environ.get("QURI_DESKTOP_DEMO_API_DIR") or Path(__file__).resolve().parents[4] / "demo-api"
-)
-if str(_DEMO_API_DIR) not in sys.path:
-    sys.path.insert(0, str(_DEMO_API_DIR))
-
-from src.application.chat import ChatUseCase
-from src.presentation.rest.messages import router as messages_router
-from src.presentation.rest.threads import router as threads_router
-from src.presentation.streaming.chat import router as chat_router
-
 # メインプロセスにクラウドへの GET を頼む関数。パスを渡すと JSON（見つからなければ None）を返す
 CloudGet = Callable[[str], Awaitable[dict[str, Any] | None]]
 
 
 class CloudScopeResolver:
-    """講座・講義の slug を、クラウドの Quri の名前に解決する（demo-api の ScopeResolver）"""
+    """講座・講義の slug を、クラウドの Quri の名前に解決する（chat の ScopeResolver）"""
 
     def __init__(self, cloud_get: CloudGet) -> None:
         self._cloud_get = cloud_get
@@ -108,6 +98,7 @@ def create_chat_engine(
     html_artifact_repo: ArtifactRepository,
     html_check: Check,
     markdown_artifact_repo: ArtifactRepository,
+    local_folders: LocalFolders,
 ) -> PydanticAIChatEngine:
     return PydanticAIChatEngine(
         model=model,
@@ -116,9 +107,13 @@ def create_chat_engine(
             *slide_tools(repo=slide_artifact_repo, check=slide_check),
             *html_tools(repo=html_artifact_repo, check=html_check),
             *markdown_tools(repo=markdown_artifact_repo),
+            *local_file_tools(folders=local_folders),
         ],
         visible_tool_names=(*VISIBLE_SLIDE_TOOLS, *VISIBLE_HTML_TOOLS, *VISIBLE_MARKDOWN_TOOLS),
-        extra_instructions=f"{SLIDES_INSTRUCTIONS}\n{HTML_INSTRUCTIONS}\n{MARKDOWN_INSTRUCTIONS}",
+        extra_instructions=(
+            f"{SLIDES_INSTRUCTIONS}\n{HTML_INSTRUCTIONS}\n{MARKDOWN_INSTRUCTIONS}\n"
+            f"{LOCAL_FILES_INSTRUCTIONS}"
+        ),
         # スライドとテキスト教材の図の種類の書き方。Web 版の回答の図と同じものを、使う種類だけ読み込ませる
         figure_kinds_enabled=True,
     )
@@ -165,6 +160,7 @@ def create_local_api(
     cloud_get: CloudGet,
     slide_check: Check,
     html_check: Check,
+    local_folders: LocalFolders,
 ) -> FastAPI:
     data_dir.mkdir(parents=True, exist_ok=True)
     thread_repo = SqliteThreadRepository(open_database(data_dir / "db.sqlite"))
@@ -179,6 +175,7 @@ def create_local_api(
             html_artifact_repo=artifact_reader.of(HTML),
             html_check=html_check,
             markdown_artifact_repo=artifact_reader.of(MARKDOWN),
+            local_folders=local_folders,
         ),
         on_answer_failure,
     )
