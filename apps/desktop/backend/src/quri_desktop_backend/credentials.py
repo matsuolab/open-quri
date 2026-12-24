@@ -54,6 +54,9 @@ def load_or_create_host_id(data_dir: Path) -> str:
 def delete_plaintext_credentials(data_dir: Path) -> None:
     """以前の版が暗号化せずに保存した資格情報を消す（利用者は一度だけ接続し直す）"""
     (data_dir / "chatgpt-credentials.json").unlink(missing_ok=True)
+    # 書いている途中で落ちたときに残った一時ファイル
+    for unfinished in data_dir.glob(".chatgpt-credentials.json.*"):
+        unfinished.unlink(missing_ok=True)
 
 
 class ChatGPTCredentialStore:

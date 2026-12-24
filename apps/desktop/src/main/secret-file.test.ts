@@ -73,6 +73,19 @@ describe("SecretFile", () => {
     expect(new SecretFile(file, working).load()).toBe(FIRST);
   });
 
+  // 鍵が変わると、復号はふつう失敗するが、まれに失敗せずでたらめな文字を返す
+  it.each([
+    ["でたらめな文字", "\u0003\ufffd~x"],
+    ["空の文字", ""],
+    ["ほかの形の JSON", "1"],
+  ])("復号が失敗せずに%sを返しても、読めなかったものとして扱う", (_name, decrypted) => {
+    new SecretFile(file, working).save(FIRST);
+    const secret = new SecretFile(file, { ...working, decryptString: () => decrypted });
+
+    expect(secret.load()).toBeNull();
+    expect(secret.storage()).toBe("unreadable");
+  });
+
   it("消すと、手元にもファイルにも残らない", () => {
     const secret = new SecretFile(file, working);
     secret.save(FIRST);
