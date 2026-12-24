@@ -29,9 +29,15 @@ class AIConnection:
         self._chatgpt = chatgpt
         self._read_api_key = read_api_key
         self._write_api_key = write_api_key
-        # 更新用トークンは 1 回しか使えない。同時に取り直さないよう、取り直しを順に行う provider を 1 つだけ持つ
-        self._chatgpt_model = OpenAIResponsesModel(
-            model_name, provider=OpenAIChatGPTProvider(credential_source=chatgpt)
+        self._chatgpt_model = self._create_chatgpt_model()
+
+    def _create_chatgpt_model(self) -> Model:
+        """1 回のサインインの間は同じものを使う（1 回しか使えない更新用トークンの取り直しを、順に行わせるため）
+
+        provider は資格情報を一度しか読まない。サインインし直したときに作り直さないと、前のアカウントで答え続ける。
+        """
+        return OpenAIResponsesModel(
+            self._model_name, provider=OpenAIChatGPTProvider(credential_source=self._chatgpt)
         )
 
     async def kind(self) -> ConnectionKind | None:
@@ -56,6 +62,7 @@ class AIConnection:
 
     async def use_chatgpt(self, credentials: OpenAIChatGPTCredentials) -> None:
         await self._chatgpt.save(credentials)
+        self._chatgpt_model = self._create_chatgpt_model()
         # プランの利用を許可しなかったときは、使えている API キーを残す
         if credentials.plan_usage_granted:
             self._write_api_key(None)

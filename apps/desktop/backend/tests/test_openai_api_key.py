@@ -17,7 +17,7 @@ _KEY = "sk-test-1234"
 def _check(respond: Callable[[httpx2.Request], httpx2.Response], api_key: str = _KEY) -> None:
     async def run() -> None:
         async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http_client:
-            client = AsyncOpenAI(api_key=api_key, http_client=http_client, max_retries=0)
+            client = AsyncOpenAI(api_key=api_key, http_client=http_client)
             await check_api_key(client, model="gpt-test")
 
     asyncio.run(run())
@@ -70,10 +70,14 @@ def test_explains_why_key_cannot_be_used(status: int, code: str, message: str) -
 
 
 def test_explains_connection_failure() -> None:
-    """OpenAI に届かないときは、キーのせいにしない"""
+    """OpenAI に届かないときは、キーのせいにせず、繰り返して待たせずに伝える"""
+    attempts: list[httpx2.Request] = []
 
     def fail(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(request)
         raise httpx2.ConnectError("offline", request=request)
 
     with pytest.raises(UserError, match="OpenAI に接続できませんでした"):
         _check(fail)
+
+    assert len(attempts) == 1

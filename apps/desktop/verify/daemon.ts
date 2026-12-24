@@ -72,7 +72,7 @@ async function launch(): Promise<Running> {
   // バックエンドが起動して準備画面が状態を出す（か、エラーを出す）まで待ち、すぐに操作できるようにする
   await page.waitForFunction(
     () =>
-      !document.querySelector("#chatgpt-status")?.textContent?.startsWith("確認") ||
+      !document.querySelector("#ai-status")?.textContent?.startsWith("確認") ||
       document.querySelector("#error")?.textContent,
     undefined,
     { timeout: SETUP_TIMEOUT_MS },
@@ -153,8 +153,8 @@ const commands: Record<string, Command> = {
   },
   state: async ({ page }) => {
     if (page.url().startsWith("app://quri/")) return `サインイン済み: ${page.url()}`;
-    const statuses = await page.locator("#quri-status, #chatgpt-status").allTextContents();
-    return `準備画面: Quri は「${statuses[0]}」、ChatGPT は「${statuses[1]}」`;
+    const statuses = await page.locator("#quri-status, #ai-status").allTextContents();
+    return `準備画面: Quri は「${statuses[0]}」、AI は「${statuses[1]}」`;
   },
   snapshot: ({ page }) => describe(page),
   screenshot: async ({ page }, [name = "screen"]) => {

@@ -3,13 +3,15 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from openai import AsyncOpenAI
-from pydantic_ai.exceptions import UserError
+from pydantic_ai import Agent
+from pydantic_ai.exceptions import ModelHTTPError, UserError
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTOAuthFlow
 
@@ -179,3 +181,88 @@ def test_disconnect_removes_api_key(main_process: FakeMainProcess) -> None:
 
     assert asyncio.run(scenario())["connection"] is None
     assert main_process.stored == {}
+
+
+@pytest.fixture
+def sign_in(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Awaitable[None]]:
+    """渡した資格情報で、ChatGPT へのサインインを終わらせる"""
+
+    async def port_is_free(_uri: str) -> None:
+        return None
+
+    monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
+
+    async def finish_with(backend: server.Backend, credentials: OpenAIChatGPTCredentials) -> None:
+        async def finish(_flow: OpenAIChatGPTOAuthFlow) -> OpenAIChatGPTCredentials:
+            return credentials
+
+        monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", finish)
+        await backend.login(lambda _event: None, {})
+
+    return finish_with
+
+
+@pytest.mark.parametrize("between", ["disconnect", "connect_api_key"])
+def test_next_chatgpt_sign_in_does_not_answer_with_previous_account(
+    main_process: FakeMainProcess,
+    checked_keys: list[str],
+    sign_in: Callable[..., Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+    between: str,
+) -> None:
+    """接続を替えてから別のアカウントでサインインすると、起動し直さなくても新しいアカウントで答える"""
+    used: list[str] = []
+
+    async def refuse(
+        _transport: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
+        used.append(request.headers["authorization"])
+        return httpx2.Response(400, json={"error": {"message": "ここまで届けばよい"}})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", refuse)
+    backend = main_process.backend
+
+    async def ask() -> None:
+        with pytest.raises(ModelHTTPError):
+            await Agent(await backend.connection.model()).run("質問")
+
+    async def scenario() -> None:
+        await sign_in(backend, CREDENTIALS)
+        await ask()
+        await _last_event(getattr(backend, between), api_key="sk-test-1")
+        await sign_in(backend, replace(CREDENTIALS, access_token="access-2"))
+        await ask()
+
+    asyncio.run(asyncio.wait_for(scenario(), 10))
+
+    assert used == ["Bearer access-1", "Bearer access-2"]
+
+
+@pytest.mark.parametrize("finished_first", ["disconnect", "chatgpt"])
+def test_slow_key_check_does_not_replace_what_user_did_meanwhile(
+    main_process: FakeMainProcess,
+    sign_in: Callable[..., Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+    finished_first: str,
+) -> None:
+    """キーを確かめる間に解除やサインインを済ませたら、あとから料金のかかるキーに替えない"""
+    checking = asyncio.Event()
+
+    async def never_answers(_client: AsyncOpenAI, *, model: str) -> None:
+        checking.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(server, "check_api_key", never_answers)
+    backend = main_process.backend
+
+    async def scenario() -> bool:
+        connecting = asyncio.create_task(_last_event(backend.connect_api_key, api_key="sk-1"))
+        await checking.wait()
+        if finished_first == "disconnect":
+            await _last_event(backend.disconnect)
+        else:
+            await sign_in(backend, CREDENTIALS)
+        return connecting.cancelled()
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10))
+    assert "openai-api-key" not in main_process.stored

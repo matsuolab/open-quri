@@ -5,7 +5,7 @@ from pydantic_ai.exceptions import UserError
 
 # Responses API が受け付ける最小の値
 _MIN_OUTPUT_TOKENS = 16
-# SDK の既定（10 分）では、つながりにくいときに画面が確かめている表示のまま止まって見える
+# SDK の既定（10 分を 3 回まで）では、つながりにくいときに画面が確かめている表示のまま止まって見える
 _TIMEOUT_SECONDS = 30
 
 
@@ -27,7 +27,7 @@ async def check_api_key(client: AsyncOpenAI, *, model: str) -> None:
     伝えられないので、ここで実際に答えさせて確かめる。
     """
     try:
-        await client.with_options(timeout=_TIMEOUT_SECONDS).responses.create(
+        await client.with_options(timeout=_TIMEOUT_SECONDS, max_retries=0).responses.create(
             model=model, input="ping", max_output_tokens=_MIN_OUTPUT_TOKENS, store=False
         )
     except APIConnectionError:

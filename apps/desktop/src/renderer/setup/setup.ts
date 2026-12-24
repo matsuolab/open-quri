@@ -38,6 +38,11 @@ async function refresh(): Promise<void> {
   element("quri-login").hidden = quriSignedIn;
   element("ai-status").textContent = aiStatusText(ai);
   element("ai-connect").hidden = ai.connection !== null;
+  // 次に接続を替えるときに、前に入れたキーと断られた理由を残さない
+  if (ai.connection) {
+    element<HTMLInputElement>("api-key").value = "";
+    element("api-key-error").textContent = "";
+  }
   element("ai-disconnect").hidden = ai.connection === null;
   element<HTMLButtonElement>("open-app").disabled = !(quriSignedIn && ai.connection);
 }
@@ -100,14 +105,12 @@ bridge.onChatgptUrl((url) => {
 });
 
 async function connectApiKey(): Promise<void> {
-  const input = element<HTMLInputElement>("api-key");
   const button = element<HTMLButtonElement>("api-key-connect");
   element("api-key-error").textContent = "";
   button.disabled = true;
   button.textContent = "確認しています…";
   try {
-    await bridge.connectApiKey(input.value);
-    input.value = "";
+    await bridge.connectApiKey(element<HTMLInputElement>("api-key").value);
     // 接続できると、バックエンドは待っているサインインを止める。止まった知らせを失敗として残さない
     element("error").textContent = "";
     await refresh();
@@ -124,6 +127,8 @@ async function disconnectAi(): Promise<void> {
   element("error").textContent = "";
   try {
     await bridge.disconnectAi();
+    // 解除すると、バックエンドは確かめている API キーも止める。止まった知らせを失敗として残さない
+    element("api-key-error").textContent = "";
     await refresh();
   } catch (error) {
     showError(error);

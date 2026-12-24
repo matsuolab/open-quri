@@ -239,6 +239,7 @@ class Backend:
         )
         self._local_api: FastAPI | None = None
         self._login: asyncio.Task[Any] | None = None
+        self._key_check: asyncio.Task[Any] | None = None
 
     def local_api(self) -> FastAPI:
         # 初めて使うときに作る（AI に接続する前でも、メインプロセスとのやり取りは始められるように）
@@ -277,6 +278,8 @@ class Backend:
             # ブラウザはメインプロセスが OS のものを開く（埋め込みの画面ではサインインさせない）
             emit({"event": "open_url", "url": flow.authorization_url()})
             credentials = await flow.exchange_code_from_callback()
+            # 確かめている API キーがあとから終わって、接続を入れ替えないようにする
+            await _cancel_and_wait(self._key_check)
             await self.connection.use_chatgpt(credentials)
             await self.status(emit, {})
         finally:
@@ -285,13 +288,19 @@ class Backend:
 
     async def connect_api_key(self, emit: Emit, params: dict[str, Any]) -> None:
         credentials = OpenAICredentials(api_key=parse_api_key(params["api_key"]))
-        await check_api_key(build_async_openai_client(credentials), model=model_name())
+        current = self._key_check = asyncio.current_task()
+        try:
+            await check_api_key(build_async_openai_client(credentials), model=model_name())
+        finally:
+            if self._key_check is current:
+                self._key_check = None
         # 待っているサインインがあとから終わって、接続を入れ替えないようにする
         await _cancel_and_wait(self._login)
         self.connection.use_api_key(credentials.api_key)
         await self.status(emit, {})
 
     async def disconnect(self, emit: Emit, params: dict[str, Any]) -> None:
+        await _cancel_and_wait(self._key_check)
         self.connection.disconnect()
         await self.status(emit, {})
 
