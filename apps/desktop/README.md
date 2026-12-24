@@ -27,8 +27,8 @@ Electron の main（src/main/router.ts）
 バックエンドは、`packages/chat-core` と `apps/demo-api` のチャット・スレッドの部品を、Pydantic AI の
 `openai-chatgpt` provider（Sign in with ChatGPT）で動かします。講座・講義の名前は、main にクラウドへの取得を頼みます。
 
-クラウドの Quri のトークンは main だけが持ち、OS の暗号化（`safeStorage`）で保存します。ChatGPT の資格情報は
-バックエンドだけが持ちます。learning-app の画面には、どちらも渡しません。ログインとサインインは OS のブラウザで行います。
+クラウドの Quri のトークンは main だけが持ちます。ChatGPT の資格情報はバックエンドが使い、main が預かって保存します
+（標準入出力で受け渡し、バックエンドはファイルに書きません）。どちらも OS の鍵で暗号化して保存し（`safeStorage`）、learning-app の画面には渡しません。ログインとサインインは OS のブラウザで行います。
 
 メインプロセスは、どの枠でもページのスクリプトより先に WebRTC（`RTCPeerConnection`）を消します（`src/preload/no-webrtc.ts`）。HTML の教材の枠の CSP では止まらず、STUN / TURN の宛先や名前に入力を載せて外へ送れるためです。
 
@@ -77,7 +77,15 @@ pnpm typecheck   # 型検査だけ
    別のブラウザで開くときはコピーして貼り付けてください。戻り先のポート（1455）をほかのアプリ（Codex など）が使っているときは、
    そのアプリを閉じてから押し直してください
 
-資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
+ログイン情報と ChatGPT の資格情報は、OS の鍵で暗号化して、OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
+
+- 鍵は、mac ではキーチェーンの「Quri Desktop Safe Storage」、Windows では DPAPI（OS のユーザーに結び付いた鍵）で守られます。
+  Windows では、同じユーザーで動くほかのプログラムからは守れません
+- mac でキーチェーンの確認が出たら「常に許可」を選びます。署名が変わると同じアプリと見なされないので、署名なしのビルドでは
+  作り直すたびに確認が出ることがあります
+- 鍵を使えないとき（キーチェーンの使用を許可しなかったときなど）は、暗号化せずに保存することはしません。ChatGPT の資格情報は
+  アプリを閉じるまでメモリにだけ持ち、次に起動したときに接続し直しが要ることを準備画面に出します
+- 以前の版が暗号化せずに保存した ChatGPT の資格情報（`chatgpt-credentials.json`）は、起動したときに消します。一度だけ接続し直してください
 
 ## テスト
 

@@ -15,13 +15,23 @@ function quriStatusText(signedIn: boolean, loginUnreadable: boolean): string {
   return "ログインしていません";
 }
 
+function chatgptStatusText({ signed_in, model, storage }: SetupStatus["chatgpt"]): string {
+  if (signed_in) {
+    const connected = `接続済み（モデル ${model}）`;
+    if (storage !== "unsaved") return connected;
+    return `${connected}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
+  }
+  if (storage === "unreadable") {
+    return "保存した接続の情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
+  }
+  return "接続していません";
+}
+
 async function refresh(): Promise<void> {
   const { quriSignedIn, quriLoginUnreadable, chatgpt } = await bridge.status();
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
-  element("chatgpt-status").textContent = chatgpt.signed_in
-    ? `接続済み（モデル ${chatgpt.model}）`
-    : "接続していません";
+  element("chatgpt-status").textContent = chatgptStatusText(chatgpt);
   element("chatgpt-login").hidden = chatgpt.signed_in;
   element<HTMLButtonElement>("open-app").disabled = !(quriSignedIn && chatgpt.signed_in);
 }

@@ -19,7 +19,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModel
-from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
+from pydantic_ai.providers.openai_chatgpt import (
+    OpenAIChatGPTCredentialSource,
+    OpenAIChatGPTProvider,
+)
 from pydantic_ai.usage import UsageLimits
 from quri_chat_core.domain.errors import ScopeResolutionError
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
@@ -34,7 +37,7 @@ from quri_desktop_backend.artifacts import (
     ArtifactRepository,
     artifacts_router,
 )
-from quri_desktop_backend.engine import credential_store, model_name
+from quri_desktop_backend.engine import model_name
 from quri_desktop_backend.html.tools import HTML_INSTRUCTIONS, VISIBLE_HTML_TOOLS, html_tools
 from quri_desktop_backend.markdown.tools import (
     MARKDOWN_INSTRUCTIONS,
@@ -123,14 +126,19 @@ def create_chat_engine(
 
 
 def create_local_api(
-    *, data_dir: Path, cloud_get: CloudGet, slide_check: Check, html_check: Check
+    *,
+    data_dir: Path,
+    credential_source: OpenAIChatGPTCredentialSource,
+    cloud_get: CloudGet,
+    slide_check: Check,
+    html_check: Check,
 ) -> FastAPI:
     data_dir.mkdir(parents=True, exist_ok=True)
     thread_repo = SqliteThreadRepository(init_chat_db(data_dir / "chat.sqlite"))
     # 読む API はすべての種類を読み、AI のツールは種類ごとに読み書きする
     artifact_reader = ArtifactReader(data_dir / "artifacts")
     model = OpenAIResponsesModel(
-        model_name(), provider=OpenAIChatGPTProvider(credential_source=credential_store())
+        model_name(), provider=OpenAIChatGPTProvider(credential_source=credential_source)
     )
     engine = create_chat_engine(
         model,
