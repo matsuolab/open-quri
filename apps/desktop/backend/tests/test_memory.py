@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -37,6 +40,32 @@ def _model(groups: list[dict], received: list[str] | None = None, goals=()) -> F
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, draft)])
 
     return FunctionModel(respond)
+
+
+def test_read_export_uses_utf8_with_ascii_locale(tmp_path: Path) -> None:
+    """既定文字コードがASCIIでも、日本語のUTF-8会話JSONを読み込める。"""
+    rows = [_conversation(text="条件付き確率の質問").model_dump(mode="json")]
+    source = tmp_path / "source.json"
+    source.write_bytes(json.dumps(rows, ensure_ascii=False).encode("utf-8"))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import json, sys; from pathlib import Path; "
+                "from quri_desktop_backend.memory_source import read_export; "
+                "rows = read_export(Path(sys.argv[1]), base=Path(sys.argv[2])); "
+                "print(json.dumps([row.model_dump(mode='json') for row in rows]))"
+            ),
+            str(source),
+            str(tmp_path),
+        ],
+        env=os.environ | {"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode("utf-8")
+    assert json.loads(result.stdout) == rows
 
 
 def test_全会話を渡して関連質問をまとめ_索引と根拠付きの詳細を保存する(tmp_path: Path) -> None:
