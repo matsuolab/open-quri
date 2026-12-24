@@ -79,8 +79,8 @@ head commit, without being asked:
   findings even when the quality gate passes; it can pass with open issues.
 - Resolve every finding the PR introduced: fix it, or, when that Skill's
   criteria allow ignoring it, change its status in SonarQube Cloud with the
-  reason. Then check again. Ask the user only about the ones that Skill leaves
-  to them.
+  reason, or request the change from a developer who has a token. Then check
+  again. Ask the user only about the ones that Skill leaves to them.
 - Report the PR as ready only when CI passes and no finding is left except
   those, and list them with the reason.
 

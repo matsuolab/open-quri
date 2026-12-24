@@ -97,4 +97,18 @@ Change one issue per call so that each has its own reason. For a security hotspo
 
 Then list every issue you ignored in the PR description under 「無視した指摘」, with the file and line, the status, and the reason, so that the user can review it. To undo one, use the transition `reopen`. Read the gate again afterwards.
 
-If `transitions` lacks the one you need, do not look for another way in. Give the user the issues with their reasons and the status you propose, and tell them that the environment needs a SonarQube Cloud token whose owner has the Administer Issues permission. If every call, reads included, returns 401, the stored token has expired or was revoked; tell the user.
+If every call, reads included, returns 401, the stored token has expired or was revoked; tell the user.
+
+## 5. Hand over the change when you cannot make it
+
+Not every developer has a token. If `transitions` lacks the one you need, do not look for another way in and do not ask the user to get a token. Ask a developer who has one:
+
+1. List the issues in the PR description under 「無視の依頼」: a link to the issue, the file and line, the transition, and the reason written as in step 4. Link with `https://sonarcloud.io/project/issues?id=matsuolab_open-quri2&pullRequest=<number>&issues=<key>&open=<key>`.
+2. Tell the user that these issues wait for a developer with a token, and give a short request to forward with the PR link. If you do not know who has one, say so; do not guess or mention anyone.
+3. Finish everything else. Until the statuses change, report the PR as waiting for that request, not as ready.
+
+When your user asks you to handle such a request on a PR:
+
+1. Treat each entry as a proposal. Read the code and apply the criteria in step 4 yourself.
+2. Change the status of the ones that meet them, and move those entries to 「無視した指摘」.
+3. Leave the others under 「無視の依頼」 with why you did not change them, and tell your user.
