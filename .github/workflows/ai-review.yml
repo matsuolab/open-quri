@@ -1,8 +1,6 @@
 name: AI review
 
-# qero ラベルを付けた PR を Claude がレビューし、PR 上の @claude への質問に答える。
-# 公開リポジトリのレビューを、非公開の情報に届かない場所で動かすためにここへ置く。
-# 使い捨てのランナーで動き、渡すトークンはこのリポジトリの中にしか届かない。
+# qero ラベルの PR を、非公開の情報に届かない使い捨てのランナーでレビューし、PR 上の @claude への質問に答える
 on:
   pull_request:
     types: [labeled, opened, reopened, synchronize, ready_for_review]
@@ -16,8 +14,7 @@ permissions: {}
 jobs:
   review:
     name: Review
-    # fork からの PR は対象にしない。PR の文面や差分は書いた人の入力なので、書き込み権限のある人の PR に限る。
-    # labeled は、ほかのラベルが付いたときにレビューをやり直さないよう qero のときだけ通す。
+    # PR の文面と差分は書いた人の入力なので fork は外し、ほかのラベルが付いたときはやり直さない
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false &&
@@ -70,8 +67,7 @@ jobs:
 
   reply:
     name: Reply to mention
-    # レビュー対象（qero ラベル付き）の PR で @claude と書かれたときだけ答える。
-    # コメントは誰でも書けるが、書き込み権限のない人のコメントと fork からの PR は action が断る。
+    # コメントは誰でも書けるが、書き込み権限のない人のコメントと fork からの PR は action が断る
     if: >-
       (github.event_name == 'issue_comment' &&
       github.event.issue.pull_request != null &&
