@@ -12,8 +12,10 @@ from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 
 AnswerType = Literal["grounded", "mixed", "general_knowledge", "search_error"]
 
-# モデルに見せる参照番号の接頭辞。本文に紛れても、数式や製品名の `S1` と区別できるようにする
-SOURCE_REF_PREFIX = "quri:source:"
+# モデルには `quri:source:QS1` の形で見せる。モデルが名前空間を省いて `QS1` と書いても、
+# 数式や製品名（`S1`、Amazon S3 など）と区別できるようにする
+SOURCE_REF_NAMESPACE = "quri:source:"
+SOURCE_REF_LABEL = "QS"
 
 RejectionReason = Literal["not_returned", "not_visible"]
 
@@ -52,16 +54,18 @@ class AgentRunState:
         self.collected_blocks.extend(blocks)
         self.returned_blocks.setdefault(tool_call_id, []).extend(blocks)
         return [
-            self._source_refs.setdefault(b.block_id, f"S{len(self._source_refs) + 1}")
+            self._source_refs.setdefault(
+                b.block_id, f"{SOURCE_REF_LABEL}{len(self._source_refs) + 1}"
+            )
             for b in blocks
         ]
 
     def resolve_source_ref(self, ref: str) -> UUID | None:
         """申告時点までに返した参照番号をブロック ID に戻す。返していなければ None
 
-        接頭辞は省かれていても受け付ける。
+        名前空間は省かれていても受け付ける。
         """
-        ref = ref.removeprefix(SOURCE_REF_PREFIX)
+        ref = ref.removeprefix(SOURCE_REF_NAMESPACE)
         for block_id, source_ref in self._source_refs.items():
             if source_ref == ref:
                 return block_id

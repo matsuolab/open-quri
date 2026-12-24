@@ -80,7 +80,7 @@ uv run uvicorn "src.main:create_app" --factory --reload --host 127.0.0.1 --port 
 - `[answer basis]`: AI が `record_answer_basis` で申告した回答の種類（answer_type）と、根拠に申告した
   チャンクの数・引用に採った数・外した数。外した ID は全桁と理由を出します
   - `検索で返っていない ID`（`not_returned`）: 申告の時点までに、その会話の検索で返っていない。
-    AI が書いた参照番号（`S6` など）のまま出します
+    AI が書いた参照番号（`QS6` など）のまま出します
   - `表示可（visible）でない ID`（`not_visible`）: 返ってはいるが、受講者に出さない教材
   - AI が申告せずに答えたときは `申告なし` と出し、引用も出しません
 - `[versions]`: 回答に使ったモデルと、システムプロンプトの版（全文の SHA-256 の先頭 12 文字）

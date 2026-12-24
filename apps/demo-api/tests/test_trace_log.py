@@ -37,7 +37,7 @@ from src.infrastructure.trace_log import (
 )
 
 CITED_ID = UUID("c51d5265-0000-4000-8000-000000000001")
-UNRETURNED_ID = "S2"
+UNRETURNED_ID = "QS2"
 THREAD_ID = ThreadId(value=UUID("aaaaaaaa-0000-4000-8000-000000000001"))
 SEQUENCE_ID = SequenceId(value=UUID("bbbbbbbb-0000-4000-8000-000000000001"))
 INDEX_MODIFIED_AT = datetime(2026, 12, 10, 0, 0, tzinfo=UTC)

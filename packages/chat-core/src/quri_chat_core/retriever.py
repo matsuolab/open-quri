@@ -17,7 +17,7 @@ from pydantic_ai import RunContext
 from quri_chat_core.domain.retrieval import RetrievedBlock
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.infrastructure.agent_run_state import (
-    SOURCE_REF_PREFIX,
+    SOURCE_REF_NAMESPACE,
     AgentRunState,
     RetrievalTool,
     RetrievalToolFactory,
@@ -91,7 +91,7 @@ def build_retrieval_tool_factory(
                     return _EMPTY_RESULT_MESSAGE
                 refs = ctx.deps.add_returned_blocks(ctx.tool_call_id or "", blocks)
                 return "\n\n".join(
-                    f"[{SOURCE_REF_PREFIX}{ref}]\n[{b.title}]\n{b.content}"
+                    f"[{SOURCE_REF_NAMESPACE}{ref}]\n[{b.title}]\n{b.content}"
                     for ref, b in zip(refs, blocks, strict=True)
                 )
             except Exception:
