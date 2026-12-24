@@ -4,6 +4,7 @@ What the desktop app does now, how to reach each feature, and what shows that it
 
 ## Setup screen
 
+- **Read what is sent to the AI**: 「AI に送られるもの」 is shown above the ChatGPT step in every sign-in state. Clicking 「OpenAI の公式の説明」 works when `.verify/app.log` gets an `[opened]` line with the `help.openai.com` URL and the setup screen stays.
 - **Sign in to Quri**: click `#quri-login`, then `approve quri`. Works when the code appears first and the status then reads 「ログイン済み」.
 - **Connect ChatGPT**: click `#chatgpt-login`, then `approve chatgpt`. Works when the status reads 「接続済み」 with the model name. After `deny chatgpt`, an error appears and the button can be pressed again.
 - **Open Quri**: 「Quri を開く」 stays disabled until both are done, then opens `app://quri/`.
