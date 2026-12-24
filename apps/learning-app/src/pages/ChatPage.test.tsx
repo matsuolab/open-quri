@@ -400,26 +400,33 @@ describe('ChatPage', () => {
     expect(useChatStore.getState().threads.get('thread-edit-props')!.editingMessageId).toBeNull()
   })
 
-  it('onEditSubmit sends parent {type: sequence} with the edited message references', async () => {
-    useChatStore.getState().setMessages('thread-edit-submit', [
-      {
-        id: 'u-1',
-        role: 'user',
-        content: 'original question',
-        timestamp: 1000,
-        sequenceId: 'seq-1',
-        parentSequenceId: 'seq-parent',
-        references: [{ type: 'material', materialId: 'mat-1', label: 'Material 1' }],
-      },
-      {
-        id: 'a-1',
-        role: 'assistant',
-        content: 'original answer',
-        timestamp: 2000,
-        sequenceId: 'seq-1',
-        parentSequenceId: 'seq-parent',
-      },
-    ])
+  it('履歴を開き直して質問を編集すると、論文と教材の参照を再送する', async () => {
+    const references = [
+      { type: 'material', material_id: 'mat-1' },
+      { type: 'paper', paper_id: '550e8400-e29b-41d4-a716-446655440021' },
+    ]
+    mockApiGet.mockImplementation(async (url: string) => {
+      if (url === '/v1/users/me/courses') return mockResponse([])
+      if (url !== '/v1/threads/{thread_id}') return mockResponse(null)
+      return mockResponse({
+        id: 'thread-edit-submit',
+        title: '質問',
+        current_leaf_sequence_id: 'seq-1',
+        messages: [
+          {
+            id: 'u-1',
+            role: 'user',
+            content: 'original question',
+            sent_at: '2026-01-01T00:00:00Z',
+            feedback: null,
+            citations: [],
+            references,
+            sequence_id: 'seq-1',
+            parent_sequence_id: 'seq-parent',
+          },
+        ],
+      })
+    })
 
     let resolveChat!: (response: Response) => void
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
@@ -465,7 +472,7 @@ describe('ChatPage', () => {
     expect(body.thread_id).toBe('thread-edit-submit')
     expect(body.parent).toEqual({ type: 'sequence', sequence_id: 'seq-parent' })
     // label は表示用のクライアント状態で、契約（ContextReference）に無いため送らない
-    expect(body.references).toEqual([{ type: 'material', material_id: 'mat-1' }])
+    expect(body.references).toEqual(references)
 
     const encoder = new TextEncoder()
     resolveChat(
@@ -507,7 +514,7 @@ describe('ChatPage', () => {
       message_id: 'u-1',
       sequence_id: 'seq-1',
       message_length: 'edited question'.length,
-      attached_material_count: 1,
+      attached_material_count: 2,
     })
   })
 

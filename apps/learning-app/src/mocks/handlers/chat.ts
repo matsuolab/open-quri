@@ -3,6 +3,7 @@ import type { ChatStreamEvent } from '@quri/contracts/sse'
 import type { components } from '@quri/contracts/types'
 import { getMockResponse } from '../data/sample-responses'
 
+type ContextReference = components['schemas']['ContextReference']
 type UpdateThreadRequest = components['schemas']['UpdateThreadRequest']
 
 interface ChatRequestBody {
@@ -12,13 +13,7 @@ interface ChatRequestBody {
   request_token: string
   scope?: { type: string; course_slug?: string; lecture_slug?: string; label?: string } | null
   // 契約（context.yaml の ContextReference）に合わせ label は受け取らない
-  references?: Array<{
-    type: string
-    material_id?: string
-    document_id?: string | null
-    probing_result_id?: string
-    paper_id?: string
-  }>
+  references?: ContextReference[]
 }
 
 // --- インメモリ state ---
@@ -33,13 +28,7 @@ interface StoredMessage {
   sibling_count?: number | null
   sibling_ids?: string[]
   // 契約（context.yaml の ContextReference）に合わせ label は保存しない
-  references: Array<{
-    type: string
-    material_id?: string
-    document_id?: string | null
-    probing_result_id?: string
-    paper_id?: string
-  }>
+  references: ContextReference[]
   trace_steps: []
   citations: Array<{
     source_type: string
