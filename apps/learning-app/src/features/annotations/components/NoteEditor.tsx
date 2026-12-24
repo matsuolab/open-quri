@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { countNoteBodyChars, NOTE_BODY_MAX_CHARS } from '../lib/noteBody'
 import type { NoteSaveStatus } from '../types'
 
-// plaintext は改行で区切った段落ごとに方向を決める（dir="auto" だけでは欄全体が 1 方向になる）
+// plaintext では、改行で区切った段落ごとに文字の方向が決まる（dir="auto" だけでは欄全体が同じ方向になる）
 const NOTE_TEXT_CLASSES =
   'col-start-1 row-start-1 w-full min-w-0 whitespace-pre-wrap break-words text-base leading-normal text-foreground [unicode-bidi:plaintext] md:text-sm'
 
@@ -19,7 +19,7 @@ const FAILURE_MESSAGE_KEYS: Partial<Record<NoteSaveStatus, MessageKey>> = {
 }
 
 export type NoteEditorProps = {
-  /** 入力欄の読み上げ名 */
+  /** スクリーンリーダーが読み上げる入力欄の名前 */
   label: string
   value: string
   saveStatus: NoteSaveStatus
@@ -34,7 +34,7 @@ export type NoteEditorProps = {
   onBlur: FocusEventHandler<HTMLTextAreaElement>
 }
 
-/** 付箋 1 件ぶんの枠。本文はプレーンな文字の欄で、保存できなかった理由と上限の超過を欄の下に出して読み上げさせる */
+/** 付箋 1 件のカード。本文はプレーンテキストの入力欄にする。保存できなかった理由と字数の超過は欄の下に表示し、スクリーンリーダーにも伝える */
 export function NoteEditor({
   label,
   value,
@@ -59,7 +59,7 @@ export function NoteEditor({
 
   return (
     <div className="rounded-xl border border-border bg-card px-4 py-3 transition-[color,box-shadow] has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50">
-      {/* 不可視の写しの高さに textarea を合わせて伸ばす（field-sizing 未対応のブラウザでも切れない） */}
+      {/* 同じ本文を入れた見えない要素を重ね、その高さに textarea を合わせる（field-sizing に対応していないブラウザでも本文が切れない） */}
       <div className="grid">
         <div aria-hidden dir="auto" lang="" className={cn(NOTE_TEXT_CLASSES, 'invisible')}>
           {`${value || placeholder || ''} `}
@@ -79,7 +79,7 @@ export function NoteEditor({
           onBlur={onBlur}
           onKeyDown={(e) => {
             if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.keyCode === 229) return
-            // デスクトップでは教材ページを閉じる Esc を止めて欄を離れる（モバイルのオーバーレイは Radix が先にパネルを閉じる）
+            // デスクトップでは、Esc で教材ページが閉じないようにして、欄からフォーカスを外す（モバイルのオーバーレイでは、先に Radix がパネルを閉じる）
             e.preventDefault()
             e.currentTarget.blur()
           }}
@@ -93,7 +93,7 @@ export function NoteEditor({
         {message && <CircleAlert aria-hidden className="size-3.5 shrink-0 translate-y-0.5" />}
         <span>
           <output id={statusId}>{message}</output>
-          {/* 超過字数は 1 字ごとに変わるので、読み上げる領域の外に置いて欄の説明からだけ読めるようにする */}
+          {/* 超過した字数は 1 字ごとに変わる。そのたびに読み上げないよう output の外に置き、欄の aria-describedby からだけ参照する */}
           {overBy > 0 && <span id={overById}>{t('material_note_over_by', { over: overBy })}</span>}
         </span>
       </p>

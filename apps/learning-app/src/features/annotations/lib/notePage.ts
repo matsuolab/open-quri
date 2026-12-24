@@ -6,7 +6,7 @@ export type NotePageChip =
   | { kind: 'jumpable'; pageNumber: number }
   | { kind: 'unavailable'; pageNumber: number }
 
-/** 記入元のドキュメントは問わず、今のドキュメントの同じ番号のページへ移動できるかで決める（範囲外を丸めない） */
+/** どのドキュメントで書いた付箋でも、今のドキュメントで同じ番号のページへ移動できるかどうかで決める（範囲外の番号を最終ページに置き換えない） */
 export function resolveNotePageChip(
   page: NotePageRef | null,
   viewer: AnnotationViewer

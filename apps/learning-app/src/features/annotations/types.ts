@@ -1,4 +1,4 @@
-/** メモ（annotations）のうち付箋（note）の表示用の型。UI では一覧とタブを「メモ」、1 件ずつの書き込みを「付箋」と呼ぶ */
+/** メモ（annotations）のうち、付箋（note）を表示するための型。UI では一覧とタブを「メモ」、1 件ずつの書き込みを「付箋」と呼ぶ */
 
 /** 付箋の保存の状態。自動で送り直すのは unreachable（通信エラー・サーバー障害・401）だけ。cannot_create は作成の 403・404、forbidden は更新と削除の 403 */
 export type NoteSaveStatus =

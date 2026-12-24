@@ -44,7 +44,7 @@ export function ImmersiveLayout({
   const isDesktop = useIsDesktop()
 
   useEffect(() => {
-    // モバイルの Radix は document の捕捉で Esc を処理するため、その前に変換中の Esc を止める。変換の取り消しはブラウザに任せる。
+    // モバイルの Radix は document のキャプチャフェーズで Esc を処理するため、IME の変換中の Esc はその前に伝播を止める。変換はブラウザが取り消す。
     const handleComposingEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && (e.isComposing || e.keyCode === 229)) e.stopPropagation()
     }

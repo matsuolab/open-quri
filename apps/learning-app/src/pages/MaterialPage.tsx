@@ -51,7 +51,7 @@ function MaterialWorkspace({
     },
   })
 
-  // 閉じると欄も消えて blur が来ないため、欄を離れたときの処理をここで行う
+  // パネルを閉じると欄が消え、blur が発生しない。そのため、欄を離れたときの処理をここで行う
   const handleToggleSidePanel = () => {
     if (chatOpen) notes.leaveAll()
     toggleChat()
@@ -63,7 +63,7 @@ function MaterialWorkspace({
       ...analyticsContext,
       page_number: pageNumber,
     })
-    // 1024px 未満ではパネルが教材に重なるので、閉じて移動先のページを見せる
+    // 1024px 未満ではパネルが教材に重なるため、パネルを閉じて移動先のページを表示する
     if (!isDesktop) handleToggleSidePanel()
   }
 

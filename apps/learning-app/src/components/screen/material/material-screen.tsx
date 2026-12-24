@@ -67,7 +67,7 @@ export type MaterialScreenProps = MaterialChatProps & {
   /** チャット項目クリック */
   onChatClick?: (chat: ChatHistoryItem) => void
   onRenameChat?: (chat: ChatHistoryItem, title: string) => void | Promise<void>
-  /** メモタブの内容。渡すとサイドパネルにチャットとメモの切り替えを出す */
+  /** メモタブの内容。渡すと、サイドパネルにチャットとメモを切り替えるタブを表示する */
   annotationsPanel?: ReactNode
   /** メモタブを開いたときに呼ぶ。内容が未取得でもメモタブを表示する */
   onAnnotationsTabOpen?: () => void
@@ -86,7 +86,7 @@ export type MaterialChatPanelProps = MaterialChatProps & {
   /** チャット項目クリック */
   onChatClick?: (chat: ChatHistoryItem) => void
   onRenameChat?: (chat: ChatHistoryItem, title: string) => void | Promise<void>
-  /** ヘッダーを外側（チャットとメモの切り替え）が持つときに出さない */
+  /** 外側（チャットとメモを切り替えるパネル）にヘッダーがあるときは true にして、チャットのヘッダーを表示しない */
   hideHeader?: boolean
 }
 
@@ -252,7 +252,7 @@ type MaterialSidePanelProps = Omit<MaterialChatPanelProps, 'hideHeader' | 'onClo
   onClose: () => void
 }
 
-/** チャットとメモを切り替えるサイドパネル。切り替えても両方を残し、書きかけやスクロール位置を失わない */
+/** チャットとメモを切り替えるサイドパネル。切り替えても両方をマウントしたままにして、書きかけの文章とスクロール位置を残す */
 function MaterialSidePanel({
   annotationsPanel,
   tab,
@@ -270,10 +270,10 @@ function MaterialSidePanel({
       }}
       className="flex h-full w-full flex-col"
     >
-      {/* 両脇を同じ伸び方にして、切り替えをパネルの中央に置き、閉じるボタンと重ねない */}
+      {/* 左右の余白を同じ比率で伸ばして、タブをパネルの中央に置き、閉じるボタンと重ならないようにする */}
       <div className="flex items-center gap-2 px-4 pt-3">
         <div className="flex-1" />
-        {/* 中身の幅の枠では flex-1 で伸ばせないので、等幅の 2 列で長いほうの文字幅にそろえる */}
+        {/* 枠の幅は中身で決まるため、タブを flex-1 では伸ばせない。等幅の 2 列にして、長いほうの文字の幅にそろえる */}
         <TabsList
           aria-label={t('material_side_panel_tabs_aria')}
           className="tap-target-y grid grid-cols-2 items-stretch rounded-full max-lg:h-auto"
@@ -344,7 +344,7 @@ export function MaterialScreen({
 }: MaterialScreenProps) {
   const t = useTranslation()
   const [panelOpen, setPanelOpen] = useState(chatPanelOpen)
-  // パネルは閉じると中身ごと消えるため、開き直しても同じタブを出せるよう画面側で持つ
+  // パネルを閉じると中身もアンマウントされる。開き直したときに同じタブを表示できるよう、選んだタブはこの画面の state に置く
   const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab>('chat')
 
   const handleTogglePanel = () => {

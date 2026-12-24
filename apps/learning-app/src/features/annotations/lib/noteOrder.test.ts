@@ -34,8 +34,8 @@ describe('sortNotes', () => {
     expect(ids(sortNotes([p5new, p2, p5old], 'page', viewer))).toEqual(['p2', 'p5-old', 'p5-new'])
   })
 
-  it('ページ順で、範囲外のページの付箋は記録したページ番号の位置に置く', () => {
-    // 末尾送りや最終ページへの丸めでは、p12 と p30 の並びや other-doc の位置が変わる
+  it('ページ順で、範囲外のページの付箋は、記録したページ番号の位置に並べる', () => {
+    // 末尾に送ったり、最終ページの番号に置き換えたりすると、p12 と p30 の並びや other-doc の位置が変わる
     expect(ids(sortNotes([otherDoc, p30, p12, p2], 'page', viewer))).toEqual([
       'p2',
       'p12',
@@ -44,7 +44,7 @@ describe('sortNotes', () => {
     ])
   })
 
-  it('ページ順で、ページ参照のない付箋・別ドキュメント・削除されたドキュメントの付箋は末尾に作成日時の順で置く', () => {
+  it('ページ順で、ページ参照のない付箋・別ドキュメント・削除されたドキュメントの付箋は末尾に作成日時の順で並べる', () => {
     expect(ids(sortNotes([noPage, otherDoc, p2, deletedDoc], 'page', viewer))).toEqual([
       'p2',
       'other-doc',
@@ -61,7 +61,7 @@ describe('sortNotes', () => {
     ])
   })
 
-  it('作成日時は文字列でなく時刻として比べる（時差の表記が混ざっても正しく並ぶ）', () => {
+  it('作成日時は文字列ではなく時刻として比べる（時差の表記が混ざっても正しく並ぶ）', () => {
     // 文字列として比べると、時差の表記のせいで逆の順になる組み合わせ
     const later = note('later', '2026-11-01T00:00:00.500Z', null)
     const earlier = note('earlier', '2026-11-01T08:00:00+09:00', null)

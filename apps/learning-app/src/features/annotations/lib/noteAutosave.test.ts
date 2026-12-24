@@ -6,7 +6,7 @@ type Call =
   | { op: 'update'; id: string; body: string }
   | { op: 'delete'; id: string }
 
-/** 送信を記録し、テストが結果を返すまで終わらない送り手 */
+/** 送信を記録する NoteSender。テストが結果を返すまで送信は終わらない */
 function createFakeSender() {
   const calls: Call[] = []
   const pending: Array<(result: NoteSendResult) => void> = []
@@ -41,7 +41,7 @@ function setup() {
     intervalMs: 3000,
     onDeleted,
   })
-  /** 書き換えて、止まるのを待たずに送らせる */
+  /** 本文を書き換え、入力が止まるのを待たずに送信させる */
   const editAndFlush = async (...args: Parameters<typeof autosave.edit>) => {
     autosave.edit(...args)
     autosave.flushAll()
@@ -78,7 +78,7 @@ describe('noteAutosave の新しい付箋', () => {
     expect(calls).toEqual([{ op: 'create', id: 'n1', body: 'あ' }])
   })
 
-  it('空白（半角・全角スペース・改行）だけの間は作成を送らず、そのまま欄を離れたら送らずに捨てる', async () => {
+  it('空白（半角・全角スペース・改行）だけの間は作成を送らず、そのまま欄を離れたら何も送らずに付箋を破棄する', async () => {
     const { autosave, calls } = setup()
     autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
 
@@ -97,10 +97,10 @@ describe('noteAutosave の新しい付箋', () => {
 })
 
 describe('noteAutosave の保存のタイミング', () => {
-  it('打ち続けていても 3 秒おきに保存する', async () => {
+  it('入力が続いていても 3 秒おきに保存する', async () => {
     const { autosave, calls, settle } = setup()
     let body = ''
-    // 0.5 秒おきに 1 字ずつ打ち、1 秒の停止が来ないようにする
+    // 0.5 秒おきに 1 字ずつ入力し、入力が 1 秒間止まらないようにする
     const typeFor = async (ms: number) => {
       for (let elapsed = 0; elapsed < ms; elapsed += 500) {
         body += 'a'
@@ -117,7 +117,7 @@ describe('noteAutosave の保存のタイミング', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('flushAll は送っていない変更をすべてすぐ送る', async () => {
+  it('flushAll は未送信の変更をすべて、すぐに送る', async () => {
     const { autosave, calls } = setup()
     autosave.edit('n1', '変更1', existing('n1', '元1'))
     autosave.edit('n2', '変更2', existing('n2', '元2'))
@@ -143,7 +143,7 @@ describe('noteAutosave の保存のタイミング', () => {
     expect(autosave.hasUnsaved()).toBe(false)
   })
 
-  it('送信中に変わった分は、前の送信が終わってから送る（同時に 2 つ送らない）', async () => {
+  it('送信中に加えた変更は、前の送信が終わってから送る（同時に 2 つ送らない）', async () => {
     const { autosave, editAndFlush, calls, settle, inFlightCount } = setup()
     await editAndFlush('n1', '1', existing('n1', ''))
 
@@ -176,7 +176,7 @@ describe('noteAutosave の保存のタイミング', () => {
 })
 
 describe('noteAutosave の失敗', () => {
-  it('通信エラー・サーバー障害は「保存できていません」にして、数秒おきに送り直す', async () => {
+  it('通信エラー・サーバー障害では「保存できていません」の状態にして、数秒おきに送り直す', async () => {
     const { autosave, editAndFlush, calls, settle } = setup()
     await editAndFlush('n1', '変更', existing('n1', '元'))
 
@@ -191,7 +191,7 @@ describe('noteAutosave の失敗', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('通信エラーの送り直しの間も「保存できていません」のままにする', async () => {
+  it('通信エラーで送り直している間も「保存できていません」の状態のままにする', async () => {
     const { autosave, editAndFlush, settle, inFlightCount } = setup()
     await editAndFlush('n1', '変更', existing('n1', '元'))
     await settle({ ok: false, failure: 'unreachable' })
@@ -202,15 +202,15 @@ describe('noteAutosave の失敗', () => {
     expect(autosave.getSnapshot().get('n1')?.saveStatus).toBe('unreachable')
   })
 
-  it.each(['返事が来る前', '返事が来ないと分かった後'])(
-    '更新を送った後、%sに元の本文へ戻しても、今の本文を更新する',
+  it.each(['応答を受け取る前', '応答を受け取れないと分かった後'])(
+    '更新を送った後、%sに元の本文へ戻しても、今の本文で更新を送る',
     async (when) => {
       const { autosave, editAndFlush, calls, settle } = setup()
       await editAndFlush('n1', '変更', existing('n1', '元'))
 
-      if (when === '返事が来る前') autosave.edit('n1', '元')
+      if (when === '応答を受け取る前') autosave.edit('n1', '元')
       await settle({ ok: false, failure: 'unreachable', outcomeUnknown: true })
-      if (when === '返事が来ないと分かった後') autosave.edit('n1', '元')
+      if (when === '応答を受け取れないと分かった後') autosave.edit('n1', '元')
       await vi.advanceTimersByTimeAsync(3000)
 
       expect(calls).toEqual([
@@ -223,7 +223,7 @@ describe('noteAutosave の失敗', () => {
   )
 
   it.each(['応答の前', '応答の後'])(
-    '更新が認証で断られたとき、%sに元の本文へ戻せば未保存の変更は無い',
+    '更新が認証エラーになったとき、%sに元の本文へ戻せば、未保存の変更はなくなる',
     async (when) => {
       const { autosave, editAndFlush, calls, settle } = setup()
       await editAndFlush('n1', '変更', existing('n1', '元'))
@@ -239,7 +239,7 @@ describe('noteAutosave の失敗', () => {
   )
 
   it.each(['deleted', 'forbidden', 'invalid'] as const)(
-    '更新が %s で断られたら送り直さず、入力は残す',
+    '更新が %s で失敗したら送り直さず、入力を残す',
     async (failure) => {
       const { autosave, editAndFlush, calls, settle } = setup()
       await editAndFlush('n1', '変更', existing('n1', '元'))
@@ -255,7 +255,7 @@ describe('noteAutosave の失敗', () => {
   )
 
   it.each(['cannot_create', 'limit_reached'] as const)(
-    '作成が %s で断られたら送り直さず、入力は残す',
+    '作成が %s で失敗したら送り直さず、入力を残す',
     async (failure) => {
       const { autosave, editAndFlush, calls, settle } = setup()
       autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
@@ -273,7 +273,7 @@ describe('noteAutosave の失敗', () => {
     }
   )
 
-  it('内容が不正（422）で断られた後に書き直すと、また送る', async () => {
+  it('内容が不正（422）で失敗した後に書き直すと、もう一度送る', async () => {
     const { autosave, editAndFlush, calls, settle } = setup()
     await editAndFlush('n1', '不正', existing('n1', '元'))
     await settle({ ok: false, failure: 'invalid' })
@@ -289,7 +289,7 @@ describe('noteAutosave の失敗', () => {
 })
 
 describe('noteAutosave の削除', () => {
-  it('欄にカーソルがある間は空にしても消さず、離れたときに空なら削除を送る', async () => {
+  it('欄にカーソルがある間は空にしても削除せず、離れたときに空なら削除を送る', async () => {
     const { autosave, calls, settle, onDeleted } = setup()
     autosave.edit('n1', '', existing('n1', '元'))
     await vi.advanceTimersByTimeAsync(10000)
@@ -320,7 +320,7 @@ describe('noteAutosave の削除', () => {
     ])
   })
 
-  it('更新の送信中に空欄を離れてから書き直すと、削除せずに書き直した本文を送る', async () => {
+  it('更新の送信中に本文を空にして欄を離れ、その後に書き直すと、削除せずに書き直した本文を送る', async () => {
     const { autosave, calls, settle } = setup()
     autosave.edit('n1', '更新中の本文', existing('n1', '元'))
     autosave.blur('n1')
@@ -338,7 +338,7 @@ describe('noteAutosave の削除', () => {
     ])
   })
 
-  it('作成されていない付箋の削除は送らずに一覧から消す', async () => {
+  it('まだ作成していない付箋の削除は、何も送らずに一覧から消す', async () => {
     const { autosave, editAndFlush, calls, settle, onDeleted } = setup()
     autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
     await editAndFlush('n1', '書きかけ')
@@ -353,7 +353,7 @@ describe('noteAutosave の削除', () => {
   })
 
   it.each(['削除を確定する', '空にして欄を離れる'])(
-    '作成の返事が来ず、%sと、同じ ID の削除が終わるまで未保存として扱う',
+    '作成の応答を受け取れなかった付箋は、%sと、同じ ID の削除が終わるまで未保存として扱う',
     async (action) => {
       const { autosave, calls, editAndFlush, settle } = setup()
       autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
@@ -378,7 +378,7 @@ describe('noteAutosave の削除', () => {
     }
   )
 
-  it('作成の返事を失った後の再送が断られても、最初に送った ID で削除する', async () => {
+  it('作成の応答を受け取れず、その後の送り直しが拒否されても、最初に送った ID で削除する', async () => {
     const { autosave, calls, editAndFlush, settle } = setup()
     autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
     await editAndFlush('n1', '書きかけ')
@@ -404,7 +404,7 @@ describe('noteAutosave の削除', () => {
     expect(calls).toEqual([])
   })
 
-  it('空にして離れた削除が送れない間に書き直したら、削除をやめて書き直した本文を保存する', async () => {
+  it('空にして離れたときの削除を送れない間に書き直したら、削除を取りやめて、書き直した本文を保存する', async () => {
     const { autosave, calls, settle } = setup()
     autosave.edit('n1', '', existing('n1', '元'))
     autosave.blur('n1')
@@ -420,7 +420,7 @@ describe('noteAutosave の削除', () => {
     ])
   })
 
-  it('確認で選んだ削除は、送れない間に書き換えても取りやめない', async () => {
+  it('確認で「削除」を選んだ付箋は、送れない間に書き換えても削除を取りやめない', async () => {
     const { autosave, calls, settle } = setup()
     autosave.requestDelete('n1', existing('n1', '元'))
     await vi.advanceTimersByTimeAsync(0)
@@ -435,7 +435,7 @@ describe('noteAutosave の削除', () => {
     ])
   })
 
-  it('確認で選んだ削除が通信エラーなら、削除中のまま残して数秒おきに送り直す', async () => {
+  it('確認で「削除」を選んだ後に通信エラーになったら、削除中のまま残して数秒おきに送り直す', async () => {
     const { autosave, calls, settle } = setup()
     autosave.requestDelete('n1', existing('n1', '元'))
     await vi.advanceTimersByTimeAsync(0)
@@ -454,7 +454,7 @@ describe('noteAutosave の削除', () => {
 })
 
 describe('noteAutosave の未保存の判定', () => {
-  it('送信中・送っていない変更・失敗が残っている間は未保存とする', async () => {
+  it('送信中の付箋、未送信の変更、保存の失敗がある間は未保存とみなす', async () => {
     const { autosave, settle } = setup()
     expect(autosave.hasUnsaved()).toBe(false)
 
@@ -470,7 +470,7 @@ describe('noteAutosave の未保存の判定', () => {
 })
 
 describe('noteAutosave の作成の結果', () => {
-  it('同じ ID の付箋が既にあった（本文は上書きされない）ときは、サーバーの本文との違いを次の周期で更新する', async () => {
+  it('同じ ID の付箋が既にあった（本文は上書きされない）ときは、本文がサーバーと違えば、次の周期で更新を送る', async () => {
     const { autosave, editAndFlush, calls, settle } = setup()
     autosave.startNew('n1', PAGE, '2026-11-27T00:00:00Z')
     await editAndFlush('n1', '新しい本文')
@@ -487,7 +487,7 @@ describe('noteAutosave の作成の結果', () => {
 })
 
 describe('noteAutosave で画面を離れる', () => {
-  it('leaveAll は全部の欄を離れたのと同じく、空の作成済み付箋は消し、ほかはすぐ送る', async () => {
+  it('leaveAll はすべての欄を離れたときと同じく、作成済みの空の付箋を削除し、ほかの付箋はすぐに送る', async () => {
     const { autosave, calls } = setup()
     autosave.edit('n1', '', existing('n1', '元1'))
     autosave.edit('n2', '変更2', existing('n2', '元2'))
@@ -518,13 +518,13 @@ describe('noteAutosave で画面を離れる', () => {
 })
 
 describe('noteAutosave を止める', () => {
-  it('画面が外れても、送信中に追記して離れた本文は先行送信の成功後に送る', async () => {
+  it('送信中に追記して画面を離れても、追記した本文を前の送信が成功した後に送る', async () => {
     const { autosave, calls, settle } = setup()
     autosave.edit('n1', '最初の変更', existing('n1', '元'))
     autosave.flushAll()
     autosave.edit('n1', '最初の変更と追記')
 
-    // useMaterialNotes のアンマウントと同じ順序で、送信を促してから停止する
+    // useMaterialNotes のアンマウントと同じ順序で、leaveAll を呼んでから停止する
     autosave.leaveAll()
     autosave.stop()
     expect(calls).toEqual([{ op: 'update', id: 'n1', body: '最初の変更' }])
@@ -540,7 +540,7 @@ describe('noteAutosave を止める', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('stop の後は新しいきっかけでは送らず、start で再開すると次のきっかけから送る', async () => {
+  it('stop の後は新しい送信を始めず、start で再開すると次に保存するときから送る', async () => {
     const { autosave, calls } = setup()
     autosave.edit('n1', '変更', existing('n1', '元'))
 

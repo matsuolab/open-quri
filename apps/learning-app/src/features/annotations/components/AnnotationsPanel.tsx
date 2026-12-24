@@ -27,20 +27,20 @@ export type AnnotationsPanelProps = {
   /** Notebook では使わない（常に新着順） */
   sortOrder: NoteSortOrder
   onSortOrderChange: (order: NoteSortOrder) => void
-  /** 空の付箋を一覧へ足し、その ID を返す。パネルはそのカードへフォーカスを移す */
+  /** 空の付箋を一覧に追加し、その ID を返す。パネルはそのカードへフォーカスを移す */
   onCreateNote: () => string
   onNoteChange: (id: string, body: string) => void
   onNoteBlur: (id: string) => void
   /** 削除の確認で「削除」を選んだときだけ呼ぶ */
   onNoteDelete: (id: string) => void
   onPageJump: (pageNumber: number) => void
-  /** 一覧の読み込み中。空状態と取り違えないように出し分ける */
+  /** 一覧の読み込み中。メモがないときの案内と区別して表示する */
   loading?: boolean
   /** 一覧を読み込めなかった */
   loadFailed?: boolean
 }
 
-/** サイドバーの「メモ」タブ。教材ごとの自分の付箋を一覧し、どの欄もクリックすればそのまま書ける（保存は呼び出し側） */
+/** サイドパネルの「メモ」タブ。教材ごとの自分の付箋を一覧で表示し、どの欄もクリックするとそのまま書ける（保存は呼び出し側が行う） */
 export function AnnotationsPanel({
   viewer,
   notes,
@@ -112,7 +112,7 @@ export function AnnotationsPanel({
             </p>
           </div>
         )}
-        {/* 読み込めなくても、この画面で書いた付箋は自動保存が持っているので出す */}
+        {/* 一覧を読み込めなくても、この画面で書いた付箋は notes に入っているので表示する */}
         {sortedNotes.length > 0 && (
           <ul className="space-y-3">
             {sortedNotes.map((note) => {
@@ -166,7 +166,7 @@ export function AnnotationsPanel({
         <DialogContent
           showCloseButton={false}
           onCloseAutoFocus={(e) => {
-            // 取り消し・Esc では開いた削除ボタンへ戻す。削除を確定したときは、消えるカードでなく作成ボタンへ移す
+            // 「キャンセル」や Esc で閉じたら、押した削除ボタンへフォーカスを戻す。削除したときはカードが消えるため、作成ボタンへ移す
             e.preventDefault()
             const trigger = deleteTriggerRef.current
             const target = trigger?.isConnected ? trigger : createButtonRef.current

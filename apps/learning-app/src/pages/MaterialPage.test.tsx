@@ -57,7 +57,7 @@ vi.mock('@/features/chat/hooks/useChatStream', () => ({
   }),
 }))
 
-// ページ表示からの移動（goToPage）を記録し、移動できたかどうかをテストから決める
+// ページ表示からの移動（goToPage）を記録し、移動できたかどうかをテストから指定する
 const viewerHandle = vi.hoisted(() => ({
   goToPage: (() => true) as (page: number) => boolean,
   calls: [] as number[],
@@ -65,7 +65,7 @@ const viewerHandle = vi.hoisted(() => ({
 
 vi.mock('@quri/material-viewer', async () => {
   const React = await import('react')
-  // パッケージ全体は pdf.js を読み込み jsdom で落ちるため、種別の判定だけ実物を使う
+  // パッケージ全体を読み込むと pdf.js が jsdom でエラーになるため、種別の判定だけ実際の実装を使う
   const { detectMaterialType } =
     await import('../../../../packages/material-viewer/src/detectMaterialType')
   // 実物と同じく initialPage を mount 時に確定させ、教材切替テストで key による remount の有無を確かめられるようにする
@@ -91,7 +91,7 @@ vi.mock('@quri/material-viewer', async () => {
       },
     }))
     if (isNotebook) {
-      // 実物の Notebook ビューアも、表示中のセルの番号を onPageChange で知らせる
+      // 実際の Notebook ビューアも、表示中のセルの番号を onPageChange で通知する
       return React.createElement(
         'div',
         { 'data-testid': 'notebook-viewer' },
@@ -1263,7 +1263,7 @@ describe('MaterialPage の付箋', () => {
   const jsonResponse = (body: unknown, status = 201) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-  /** 戻り先（コースのページ）を履歴に積んで開く */
+  /** 戻り先（コースのページ）を履歴に入れてから開く */
   function renderWithHistory() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
@@ -1283,7 +1283,7 @@ describe('MaterialPage の付箋', () => {
     )
   }
 
-  // jsdom ではリサイズの境界が pointerdown を握り、タブのクリックが届かないため、キーボードで切り替える
+  // jsdom では要素の座標がすべて 0 なので、どこを押してもリサイズの境界を押したと判定され、タブに mousedown が届かない。そのためキーボードで切り替える
   async function openNotesTab() {
     const user = userEvent.setup()
     const chatTab = await screen.findByRole('tab', { name: 'チャット' })
@@ -1292,7 +1292,7 @@ describe('MaterialPage の付箋', () => {
     return user
   }
 
-  // 同じ理由で、欄はクリックでなくフォーカスしてから打つ
+  // 同じ理由で、欄はクリックせず、フォーカスしてから入力する
   async function typeInto(
     user: ReturnType<typeof userEvent.setup>,
     field: HTMLTextAreaElement,
@@ -1337,7 +1337,7 @@ describe('MaterialPage の付箋', () => {
     routeGet(notesMaterial, [savedNote])
   })
 
-  it('PDF の教材ではサイドパネルを「メモ」に切り替えて、自分の付箋を読める', async () => {
+  it('PDF の教材ではサイドパネルを「メモ」に切り替えると、自分の付箋を読める', async () => {
     renderMaterialPage()
 
     await openNotesTab()
@@ -1345,7 +1345,7 @@ describe('MaterialPage の付箋', () => {
     expect(await screen.findByRole('textbox', { name: '付箋' })).toHaveValue('3 ページの気づき')
   })
 
-  it('メモの一覧はタブを初めて開くときだけ取りに行い、切り替えても書きかけを残す', async () => {
+  it('メモの一覧はタブを初めて開くときだけ取得し、タブを切り替えても書きかけを残す', async () => {
     const save = Promise.withResolvers<Response>()
     vi.spyOn(globalThis, 'fetch').mockReturnValue(save.promise)
     renderMaterialPage()
@@ -1377,7 +1377,7 @@ describe('MaterialPage の付箋', () => {
     })
   })
 
-  it('ドキュメントのわからない教材（旧サーバー）では「メモ」を出さず、メモの一覧も取りに行かない', async () => {
+  it('ドキュメントがわからない教材（古いサーバー）では「メモ」タブを表示せず、メモの一覧も取得しない', async () => {
     routeGet(mockMaterial, [])
     renderMaterialPage()
 
@@ -1390,7 +1390,7 @@ describe('MaterialPage の付箋', () => {
     )
   })
 
-  it('非公開の教材（エラー表示）では、メモの一覧を取りに行かない', async () => {
+  it('非公開の教材（エラー表示）では、メモの一覧を取得しない', async () => {
     routeGet({ ...notesMaterial, visible: false }, [savedNote])
     renderMaterialPage()
 
@@ -1402,7 +1402,7 @@ describe('MaterialPage の付箋', () => {
     )
   })
 
-  it('URL が .pdf で終わる外部リンクでも、メモのタブを出さず一覧を取得しない', async () => {
+  it('URL が .pdf で終わる外部リンクでも、「メモ」タブを表示せず、一覧も取得しない', async () => {
     const url = 'https://example.com/external.pdf'
     routeGet(
       {
@@ -1425,7 +1425,7 @@ describe('MaterialPage の付箋', () => {
     )
   })
 
-  it('ページ表示を押すとビューアがそのページへ移り、note_page_jump を送る', async () => {
+  it('ページ表示を押すとビューアがそのページへ移動し、note_page_jump を送る', async () => {
     renderMaterialPage()
     fireEvent.click(await screen.findByText('load'))
     const user = await openNotesTab()
@@ -1453,7 +1453,7 @@ describe('MaterialPage の付箋', () => {
     expect(mockTrackEvent).not.toHaveBeenCalledWith('note_page_jump', expect.anything())
   })
 
-  it('幅 1024px 未満では、ページ表示で移動するとメモの一覧を閉じてそのページを見せる', async () => {
+  it('幅 1024px 未満では、ページ表示で移動するとメモの一覧を閉じて、移動先のページを表示する', async () => {
     stubMatchMedia(false)
     renderMaterialPage()
     fireEvent.click(await screen.findByText('load'))
@@ -1517,7 +1517,7 @@ describe('MaterialPage の付箋', () => {
     })
   })
 
-  it('空欄にした付箋は DELETE の送信中だけ書き換えられず、失敗後は書き直せる', async () => {
+  it('空にした付箋は、DELETE の送信中だけ書き換えられず、失敗した後は書き直せる', async () => {
     const deletion = Promise.withResolvers<Response>()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(deletion.promise)
     renderMaterialPage()
@@ -1544,22 +1544,25 @@ describe('MaterialPage の付箋', () => {
   it.each([
     ['デスクトップ', true, { isComposing: true }],
     ['モバイル', false, { keyCode: 229 }],
-  ] as const)('%sで IME 変換中の Esc で付箋欄を離れない', async (_device, desktop, ime) => {
-    stubMatchMedia(desktop)
-    renderWithHistory()
-    await openNotesTab()
-    const field = await screen.findByRole('textbox', { name: '付箋' })
-    field.focus()
+  ] as const)(
+    '%sで IME の変換中に Esc を押しても、付箋の欄を離れない',
+    async (_device, desktop, ime) => {
+      stubMatchMedia(desktop)
+      renderWithHistory()
+      await openNotesTab()
+      const field = await screen.findByRole('textbox', { name: '付箋' })
+      field.focus()
 
-    const canCancelComposition = fireEvent.keyDown(field, { key: 'Escape', ...ime })
+      const canCancelComposition = fireEvent.keyDown(field, { key: 'Escape', ...ime })
 
-    expect(canCancelComposition).toBe(true)
-    expect(field).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: '付箋' })).toBe(field)
-    expect(screen.queryByText('コースのページ')).not.toBeInTheDocument()
-  })
+      expect(canCancelComposition).toBe(true)
+      expect(field).toHaveFocus()
+      expect(screen.getByRole('textbox', { name: '付箋' })).toBe(field)
+      expect(screen.queryByText('コースのページ')).not.toBeInTheDocument()
+    }
+  )
 
-  it('PDF の現在ページが未通知のときに作った付箋はページなしで保存する', async () => {
+  it('PDF の現在ページが通知される前に作った付箋は、ページなしで保存する', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(jsonResponse({ ...savedNote, page: null, body: '開いた直後の気づき' }))
@@ -1574,7 +1577,7 @@ describe('MaterialPage の付箋', () => {
     await expectCreatedWithoutPage(fetchSpy, 'pdf')
   })
 
-  it('Notebook の教材は、ドキュメントが無くビューアがセルの番号を知らせても、ページなしで付箋を保存する', async () => {
+  it('Notebook の教材は、ドキュメントがなく、ビューアがセルの番号を通知しても、ページなしで付箋を保存する', async () => {
     routeGet({ ...mockMaterial, content_url: 'https://example.com/lecture.ipynb' }, [])
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -1589,7 +1592,7 @@ describe('MaterialPage の付箋', () => {
     await expectCreatedWithoutPage(fetchSpy, 'notebook')
   })
 
-  it('パネルを閉じると、入力が止まるのを待たずに送っていない変更をすぐ送る', async () => {
+  it('パネルを閉じると、入力が止まるのを待たずに、未送信の変更をすぐに送る', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response(null, { status: 204 }))
@@ -1619,7 +1622,7 @@ describe('MaterialPage の付箋', () => {
     expect(await screen.findByText('コースのページ')).toBeInTheDocument()
   })
 
-  it('教材を閉じる操作では保存の待機中を表示し、連打と Esc を受け付けない', async () => {
+  it('教材を閉じるときは保存中であることを表示し、連打と Esc を受け付けない', async () => {
     const save = Promise.withResolvers<Response>()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(save.promise)
     renderWithHistory()
@@ -1640,7 +1643,7 @@ describe('MaterialPage の付箋', () => {
     expect(await screen.findByText('コースのページ')).toBeInTheDocument()
   })
 
-  it('保存できていない変更があると、戻る前に確認を出し、「とどまる」なら戻らない', async () => {
+  it('保存できていない変更があると、戻る前に確認を表示し、「とどまる」なら戻らない', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ detail: 'invalid' }, 422))
     renderWithHistory()
     const user = await openNotesTab()

@@ -7,7 +7,7 @@ type NotePageChipProps = {
   onJump: (pageNumber: number) => void
 }
 
-/** 付箋の記入時ページ。押せるときだけボタンにし、範囲外は理由つきの文字で残す */
+/** 付箋の記入時ページ。移動できるときだけボタンにし、範囲外のページは理由を添えた文字で表示する */
 export function NotePageChip({ chip, onJump }: Readonly<NotePageChipProps>) {
   const t = useTranslation()
   const page = chip.pageNumber
@@ -26,7 +26,7 @@ export function NotePageChip({ chip, onJump }: Readonly<NotePageChipProps>) {
       </Badge>
     )
   }
-  // 当たり判定だけを広げ（モバイルで 44px）、見た目のバッジは小さいままにする
+  // 押せる範囲だけを広げ（モバイルで 44px）、バッジの見た目は小さいままにする
   return (
     <button
       type="button"

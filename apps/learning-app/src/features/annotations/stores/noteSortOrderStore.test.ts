@@ -24,7 +24,7 @@ describe('noteSortOrderStore', () => {
     expect(useNoteSortOrderStore.getState().sortOrder).toBe('page')
   })
 
-  it('保存値が知らない並び順なら既定の新着順のまま', async () => {
+  it('保存されている値が未知の並び順なら、既定の新着順を使う', async () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ state: { sortOrder: 'oldest' }, version: 0 })
@@ -35,7 +35,7 @@ describe('noteSortOrderStore', () => {
     expect(useNoteSortOrderStore.getState().sortOrder).toBe('newest')
   })
 
-  it('保存に失敗しても、並び順の切り替えは続ける', () => {
+  it('保存に失敗しても、並び順は切り替わる', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('quota exceeded', 'QuotaExceededError')
     })

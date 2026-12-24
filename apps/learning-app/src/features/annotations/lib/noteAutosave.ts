@@ -3,12 +3,12 @@ import { isNoteBodyBlank, NOTE_BODY_MAX_CHARS, countNoteBodyChars } from './note
 
 export type NoteSaveFailure = Exclude<NoteSaveStatus, 'idle'>
 
-/** 作成の成功では、サーバーに残った本文と作成日時を返す（同じ ID が既にあれば本文は上書きされない） */
+/** 作成に成功したら、サーバーにある本文と作成日時を返す（同じ ID の付箋が既にあれば、本文は上書きされない） */
 export type NoteSendResult =
   | { ok: true; body?: string; createdAt?: string }
   | { ok: false; failure: NoteSaveFailure; outcomeUnknown?: true }
 
-/** HTTP の結果を保存の失敗に読み替えるのは送り手の責務（404 の削除は成功として返す） */
+/** 付箋をサーバーへ送る処理。HTTP の応答から失敗の種類を決めるのは、これを実装する側の責務（削除の 404 は成功として返す） */
 export type NoteSender = {
   create: (note: {
     id: string
@@ -19,7 +19,7 @@ export type NoteSender = {
   delete: (id: string) => Promise<NoteSendResult>
 }
 
-/** 自動保存が受け持つ前の、サーバーにある付箋 */
+/** サーバーに保存済みの付箋 */
 export type SavedNote = Pick<NoteView, 'id' | 'body' | 'page' | 'createdAt'>
 
 type Entry = Omit<NoteView, 'isDeleting'> & {
@@ -31,12 +31,12 @@ type Entry = Omit<NoteView, 'isDeleting'> & {
       }
     | { kind: 'saved'; confirmedBody: string | null }
   wantDeleted: boolean
-  /** 削除の確認で選んだ削除。欄を空にして離れた削除と違い、書き直しても取りやめない */
+  /** 削除の確認で選んだ削除。欄を空にして離れた削除と違い、書き直しても削除を取りやめない */
   deleteConfirmed: boolean
   inFlight: 'save' | 'delete' | null
-  /** 送り直さない失敗の後。422 だけは書き直すと解ける */
+  /** 自動で送り直さない失敗が起き、送信を止めている。422 のときだけ、書き直すとまた送れる */
   frozen: boolean
-  /** 送信中に保存のきっかけが来た */
+  /** 送信中に、次の送信も必要になった */
   sendRequested: boolean
   idleTimer: ReturnType<typeof setTimeout> | null
   intervalTimer: ReturnType<typeof setTimeout> | null
@@ -44,9 +44,9 @@ type Entry = Omit<NoteView, 'isDeleting'> & {
 
 type Options = {
   sender: NoteSender
-  /** 入力が止まってから保存するまで */
+  /** 入力が止まってから保存するまでの時間 */
   idleMs: number
-  /** 打ち続けていても保存する間隔。通信エラーの送り直しもこの間隔 */
+  /** 入力が続いている間に保存する間隔。通信エラーの後もこの間隔で送り直す */
   intervalMs: number
   onUpdated?: (id: string, body: string) => void
   onDeleted?: (id: string) => void
@@ -55,7 +55,7 @@ type Options = {
 const isSendableBody = (body: string) =>
   !isNoteBodyBlank(body) && countNoteBodyChars(body) <= NOTE_BODY_MAX_CHARS
 
-/** 送るべき変更が残っているか（送り直さない失敗の後は残っていない扱い） */
+/** 送る変更が残っているか（送信を止めている付箋では、変更があっても false） */
 function hasPendingWork(entry: Entry) {
   if (entry.frozen) return false
   if (entry.wantDeleted) return entry.persistence.kind !== 'local'
@@ -71,11 +71,11 @@ function isUnsaved(entry: Entry) {
   return persistence.kind === 'create-unknown' || !isNoteBodyBlank(entry.body)
 }
 
-/** 付箋の自動保存。入力の停止・一定間隔・欄を離れるなどのきっかけで、同じ付箋への送信は 1 つずつ順に送り、別の付箋の送信は待たない */
+/** 付箋を自動で保存する。入力が止まったとき、入力中の一定間隔ごと、欄を離れたときなどに送る。同じ付箋への送信は 1 つずつ順に行い、別の付箋の送信は待たない */
 export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDeleted }: Options) {
   const entries = new Map<string, Entry>()
   const listeners = new Set<() => void>()
-  /** 画面から外れた後は、離れるときまでに予約した送信だけを続ける */
+  /** 画面から外れた後は true。離れるときまでに予約した送信だけを続ける */
   let stopped = false
   let snapshot = new Map<string, NoteView>()
 
@@ -124,7 +124,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       entry.body !== entry.persistence.confirmedBody
     )
       return
-    // 認証で送信が断られても、確認済みの本文に戻っていれば送る変更が無い
+    // 認証エラーで保存できなかった後でも、サーバーに保存済みの本文に戻っていれば、送る変更はない
     if (entry.saveStatus === 'unreachable') entry.saveStatus = 'idle'
     if (entry.saveStatus === 'idle') drop(entry)
   }
@@ -182,7 +182,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
     if (!hasPendingWork(entry)) return
     clearTimers(entry)
     entry.inFlight = entry.wantDeleted ? 'delete' : 'save'
-    // 送信の開始では失敗の状態を消さない（送り直すたびに失敗の表示が出入りしないように）
+    // 送信を始めても失敗の状態は消さない（送り直すたびに、失敗の表示が消えたり出たりしないように）
     publish()
 
     if (entry.wantDeleted) {
@@ -256,7 +256,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
     entries.get(id) ?? (saved && track(saved, { kind: 'saved', confirmedBody: saved.body }))
 
   return {
-    /** 「付箋を作成」で足した空の付箋。ID はクライアントが発行し、最初の保存で作る。作成できたら `onCreated` を呼ぶ */
+    /** 「付箋を作成」で追加した空の付箋を登録する。ID はクライアントが発行し、最初の保存でサーバーに作成する。作成できたら `onCreated` を呼ぶ */
     startNew(
       id: string,
       page: NewNotePageRef | null,
@@ -267,7 +267,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       publish()
     },
 
-    /** `saved` は、まだ受け持っていない付箋を初めて書き換えるときのサーバーの値 */
+    /** `saved` は、まだ自動保存に登録していない付箋を初めて書き換えるときに渡す、サーバーの値 */
     edit(id: string, body: string, saved?: SavedNote) {
       const entry = entryOf(id, saved)
       if (!entry) return
@@ -304,13 +304,13 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       publish()
     },
 
-    /** 欄を離れた。空なら消し（確認なし）、そうでなければ送っていない変更をすぐ送る */
+    /** 欄を離れたときに呼ぶ。空なら確認なしで削除し、そうでなければ未送信の変更をすぐに送る */
     blur(id: string) {
       const entry = entries.get(id)
       if (entry) leave(entry)
     },
 
-    /** パネルを閉じる・画面を離れるとき。全部の欄を離れたのと同じ扱いにする */
+    /** パネルを閉じるときと画面を離れるときに呼ぶ。すべての欄を離れたときと同じ処理をする */
     leaveAll() {
       entries.forEach(leave)
     },
@@ -319,9 +319,9 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       entries.forEach((entry) => send(entry))
     },
 
-    /** 削除の確認で「削除」を選んだ。送り直さない失敗の後でも送る */
+    /** 削除の確認で「削除」を選んだときに呼ぶ。失敗して送信を止めている付箋でも送る */
     requestDelete(id: string, saved?: SavedNote) {
-      // 確認を出している間に別のタブで消え、一覧の再取得で無くなっていれば、消す物が無い
+      // 確認を表示している間に別のタブで削除され、一覧の再取得で付箋がなくなっていれば、何もしない
       const entry = entryOf(id, saved)
       if (!entry) return
       entry.wantDeleted = true
@@ -330,7 +330,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       send(entry)
     },
 
-    /** 送信中のもの（とその後に続けて送るもの）が全部終わったら解決する */
+    /** 送信中のものと、その後に続けて送るものがすべて終わったら解決する */
     whenSettled(): Promise<void> {
       return new Promise((resolve) => {
         settledWaiters.add(resolve)
@@ -353,7 +353,7 @@ export function createNoteAutosave({ sender, idleMs, intervalMs, onUpdated, onDe
       }
     },
 
-    /** 画面から外れた。StrictMode の付け外しでも使えるよう、start で再開できる */
+    /** 画面から外れたときに呼ぶ。StrictMode でマウントし直されても使えるよう、start で再開できる */
     stop() {
       stopped = true
       entries.forEach(clearTimers)

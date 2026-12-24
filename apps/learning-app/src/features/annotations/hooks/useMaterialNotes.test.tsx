@@ -26,7 +26,7 @@ const PDF_VIEWER: AnnotationViewer = { kind: 'pdf', documentId: PDF_DOCUMENT, pa
 const ID_1 = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
 const ID_2 = '7c9e6679-7425-40de-944b-e07fc1f90ae8'
 
-// テストでは周期を縮める（1 秒・3 秒のときの動きは noteAutosave の単体テストで同じ値で確かめている）
+// テストでは周期を短くする（1 秒・3 秒のときの動作は noteAutosave の単体テストで確かめている）
 const TIMING = { idleMs: 50, intervalMs: 150 }
 
 const server = setupServer(...annotationsHandlers, ...materialsHandlers)
@@ -66,7 +66,7 @@ type HarnessProps = {
   label?: string
 }
 
-/** 教材閲覧ページの代わりに、フックの結果をそのままパネルへ渡す */
+/** 教材閲覧ページの代わりに、フックの戻り値をそのままパネルへ渡す */
 function Harness({ onNoteCreated, label = 'tab' }: HarnessProps) {
   const notes = useMaterialNotes({
     materialId: PDF_MATERIAL,
@@ -96,7 +96,7 @@ function renderHarness(props: HarnessProps = {}, client?: QueryClient) {
   )
 }
 
-/** 「付箋を作成」で足したカードの欄（作成直後にフォーカスが入る） */
+/** 「付箋を作成」で追加したカードの欄（作成直後にフォーカスが移る） */
 async function createNote(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '付箋を作成' }))
   return document.activeElement as HTMLTextAreaElement
@@ -119,7 +119,7 @@ afterEach(() => {
 afterAll(() => server.close())
 
 describe('useMaterialNotes の一覧', () => {
-  it('開いた教材の付箋だけを出し、別の教材の付箋は出さない', async () => {
+  it('開いた教材の付箋だけを表示し、別の教材の付箋は表示しない', async () => {
     await seed(PDF_MATERIAL, ID_1, 'この教材の付箋', 2)
     await seed(OTHER_PDF_MATERIAL, ID_2, '別の教材の付箋', 2)
 
@@ -129,7 +129,7 @@ describe('useMaterialNotes の一覧', () => {
     expect(noteFields()[0]).toHaveValue('この教材の付箋')
   })
 
-  it('一覧を読み込めなかったときは、空状態でなく理由を出す', async () => {
+  it('一覧を読み込めなかったときは、メモがないときの案内ではなく、読み込めなかったことを表示する', async () => {
     server.use(
       http.get('/v1/materials/:materialId/annotations', () =>
         HttpResponse.json({ detail: 'error' }, { status: 503 })
@@ -146,7 +146,7 @@ describe('useMaterialNotes の一覧', () => {
 })
 
 describe('useMaterialNotes で書く', () => {
-  it('新しい付箋の欄に書くと止まったところで作成し、続けて書くと同じ付箋を更新する（2 つ目を作らず、作成は一度だけ知らせ、欄を離れてもカードは残る）', async () => {
+  it('新しい付箋の欄に書くと、入力が止まったときに作成し、続けて書くと同じ付箋を更新する（2 つ目は作らず、作成の通知は一度だけで、欄を離れてもカードは残る）', async () => {
     const user = userEvent.setup()
     const onNoteCreated = vi.fn()
     renderHarness({ onNoteCreated })
@@ -186,7 +186,7 @@ describe('useMaterialNotes で書く', () => {
     await waitFor(async () => expect((await serverNotes(PDF_MATERIAL))[0].body).toBe('直した本文'))
   })
 
-  it('作成と更新を一覧のキャッシュにも反映し、取り直さずに開き直しても保存した内容が出る', async () => {
+  it('作成と更新を一覧のキャッシュにも反映し、開き直すと再取得しなくても保存した内容を表示する', async () => {
     await seed(PDF_MATERIAL, ID_1, '元の本文', 2)
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
     const user = userEvent.setup()
@@ -207,7 +207,7 @@ describe('useMaterialNotes で書く', () => {
     expect(count('GET')).toBe(1)
   })
 
-  it('改行や記号・HTML のような文字列も、書いたとおりの文字で保存して出す', async () => {
+  it('改行・記号・HTML のような文字列も、書いたとおりに保存して表示する', async () => {
     const user = userEvent.setup()
     const text = '# 見出し\n<b>文字</b>\nhttps://example.com'
     const { unmount } = renderHarness()
@@ -222,7 +222,7 @@ describe('useMaterialNotes で書く', () => {
     await waitFor(() => expect(noteFields()[0]).toHaveValue(text))
   })
 
-  it('内容を変えずに欄に入って出ても、送らない', async () => {
+  it('内容を変えずに欄に入って離れても、何も送らない', async () => {
     await seed(PDF_MATERIAL, ID_1, '元の本文', 2)
     const user = userEvent.setup()
     renderHarness()
@@ -235,7 +235,7 @@ describe('useMaterialNotes で書く', () => {
     expect(count('PATCH')).toBe(0)
   })
 
-  it('本文を全部消しても欄にいる間は付箋を消さず、離れたときに空なら消す（確認なし）', async () => {
+  it('本文をすべて消しても欄にいる間は付箋を削除せず、離れたときに空なら確認なしで削除する', async () => {
     await seed(PDF_MATERIAL, ID_1, '消す付箋', 2)
     const user = userEvent.setup()
     renderHarness()
@@ -279,9 +279,9 @@ describe('useMaterialNotes で書く', () => {
 })
 
 describe('useMaterialNotes の保存の失敗', () => {
-  it('通信エラーなら「保存できていません」と出し、送れるようになったら自動で保存する', async () => {
+  it('通信エラーなら「保存できていません」と表示し、送れるようになったら自動で保存する', async () => {
     await seed(PDF_MATERIAL, ID_1, '元', 2)
-    // 1 回だけの失敗だと、3 秒おき（テストでは 150ms）の送り直しが表示の確認より先に成功することがある
+    // 失敗が 1 回だけだと、表示を確かめる前に、3 秒おき（テストでは 150ms）の送り直しが成功することがある
     let offline = true
     server.use(http.patch('/v1/notes/:noteId', () => (offline ? HttpResponse.error() : undefined)))
     const user = userEvent.setup()
@@ -299,7 +299,7 @@ describe('useMaterialNotes の保存の失敗', () => {
     await waitFor(() => expect(screen.queryByText(/保存できていません/)).toBeNull())
   })
 
-  it('別のタブで消された付箋（404）は送り直さず、消されたことを出して入力を残す', async () => {
+  it('別のタブで削除された付箋（404）は送り直さず、削除されたことを表示して入力を残す', async () => {
     await seed(PDF_MATERIAL, ID_1, '元', 2)
     const user = userEvent.setup()
     renderHarness()
@@ -315,7 +315,7 @@ describe('useMaterialNotes の保存の失敗', () => {
     expect(noteFields()[0]).toHaveValue('元に書き足す')
   })
 
-  it('作成が件数の上限（409）で断られたら送り直さず、理由を出して入力を残す', async () => {
+  it('件数の上限（409）で作成できなければ送り直さず、理由を表示して入力を残す', async () => {
     server.use(
       http.post('/v1/materials/:materialId/notes', () =>
         HttpResponse.json(
@@ -357,7 +357,7 @@ describe('useMaterialNotes の削除', () => {
 })
 
 describe('useMaterialNotes の並び順', () => {
-  it('並び順は端末に覚えた値を使い、切り替えると覚え直す', async () => {
+  it('並び順は端末に保存した値を使い、切り替えると保存し直す', async () => {
     useNoteSortOrderStore.setState({ sortOrder: 'page' })
     await seed(PDF_MATERIAL, ID_1, '5 ページの付箋', 5)
     await seed(PDF_MATERIAL, ID_2, '2 ページの付箋', 2)
@@ -378,7 +378,7 @@ describe('useMaterialNotes の並び順', () => {
 })
 
 describe('useMaterialNotes で離れる', () => {
-  it('作成の応答を失った付箋を消すとき、同じ ID の削除が終わるまで離脱を確認する', async () => {
+  it('作成の応答を受け取れなかった付箋を削除するとき、同じ ID の削除が終わるまでは、ページを離れる前に確認を表示する', async () => {
     let createdId: string | undefined
     let deletedId: string | undefined
     let finishDelete!: () => void
@@ -421,7 +421,7 @@ describe('useMaterialNotes で離れる', () => {
     expect(afterDelete.defaultPrevented).toBe(false)
   })
 
-  it('保存できていない変更がある間は、ページを離れる前にブラウザの確認を出す', async () => {
+  it('保存できていない変更がある間は、ページを離れる前にブラウザの確認を表示する', async () => {
     await seed(PDF_MATERIAL, ID_1, '元', 2)
     server.use(http.patch('/v1/notes/:noteId', () => HttpResponse.error()))
     const user = userEvent.setup()
@@ -439,7 +439,7 @@ describe('useMaterialNotes で離れる', () => {
     expect(unload()).toBe(true)
   })
 
-  it('アプリ内の確認で離れると決めた後は、ブラウザの確認を重ねて出さない', async () => {
+  it('アプリ内の確認で離れると決めた後は、ブラウザの確認を重ねて表示しない', async () => {
     await seed(PDF_MATERIAL, ID_1, '元', 2)
     server.use(http.patch('/v1/notes/:noteId', () => HttpResponse.error()))
     const user = userEvent.setup()
@@ -454,7 +454,7 @@ describe('useMaterialNotes で離れる', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 
-  it('離れる前に送っていない変更をすぐ送り、保存できれば離れてよいと返す', async () => {
+  it('離れる前に未送信の変更をすぐに送り、保存できれば離れてよいと返す', async () => {
     await seed(PDF_MATERIAL, ID_1, '元', 2)
     const user = userEvent.setup()
     renderHarness()
@@ -506,7 +506,7 @@ describe('useMaterialNotes の同時編集', () => {
     expect(noteFields()).toHaveLength(2)
   })
 
-  it('保存より前に読んだ一覧が後から返っても、保存した付箋を一覧に残す', async () => {
+  it('保存の前に始めた一覧の取得が後から完了しても、保存した付箋を一覧に残す', async () => {
     const user = userEvent.setup()
     const client = new QueryClient()
     renderHarness({}, client)

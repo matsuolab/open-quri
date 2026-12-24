@@ -663,7 +663,7 @@ function WithAnnotationsStory({
   )
 }
 
-/** サイドパネルの上端でチャットとメモを切り替える。切り替えても入力は残り、履歴・新規チャットはチャットのときだけ出る */
+/** サイドパネルの上端でチャットとメモを切り替える。切り替えても入力は残る。チャット履歴と新規チャットのボタンは、チャットの表示中だけ出る */
 export const WithAnnotations: Story = {
   render: () => <WithAnnotationsStory />,
   play: async ({ canvas }) => {
@@ -672,7 +672,7 @@ export const WithAnnotations: Story = {
   },
 }
 
-/** モバイル幅（1024px 未満）では、チャットと同じく教材に重なる overlay の中でメモへ切り替える。切り替えの2つのタブは同じ幅にそろえる */
+/** モバイル幅（1024px 未満）では、チャットと同じく、教材に重なるオーバーレイの中でメモに切り替える。2 つのタブは同じ幅にそろえる */
 export const WithAnnotationsMobile: Story = {
   globals: { viewport: { value: 'iphoneSE' } },
   render: () => <WithAnnotationsStory />,
@@ -695,7 +695,7 @@ export const WithAnnotationsMobile: Story = {
   },
 }
 
-/** 長い会話でも、メモと切り替えるチャットの入力欄がタブの下端からはみ出さない */
+/** 会話が長くても、「チャット」タブの入力欄がパネルの下端からはみ出さない */
 export const WithAnnotationsLongChat: Story = {
   render: () => (
     <WithAnnotationsStory
@@ -714,7 +714,7 @@ export const WithAnnotationsLongChat: Story = {
   },
 }
 
-/** Notebook の教材では、ページがないので切り替えのすぐ下に付箋を作成するボタンが来る */
+/** Notebook の教材にはページがないため並び順のプルダウンを表示せず、タブのすぐ下に「付箋を作成」ボタンを置く */
 export const WithAnnotationsNotebook: Story = {
   render: () => <WithAnnotationsStory notebook />,
   play: async ({ canvas }) => {
@@ -724,7 +724,7 @@ export const WithAnnotationsNotebook: Story = {
   },
 }
 
-/** 教材を閉じる前に付箋を保存する間、閉じるボタンの隣に待機中の表示を出す */
+/** 教材を閉じる前に付箋を保存している間、閉じるボタンの隣に保存中であることを表示する */
 export const ClosingWhileSavingAnnotations: Story = {
   render: () => <WithAnnotationsStory closePending />,
   play: async ({ canvas }) => {

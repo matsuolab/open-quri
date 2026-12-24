@@ -10,14 +10,14 @@ function renderDialog() {
 }
 
 describe('LeaveNotesDialog', () => {
-  it('保存できていない付箋があることと、移ると失われることを出す', () => {
+  it('保存できていない付箋があることと、移動すると内容が失われることを表示する', () => {
     renderDialog()
 
     const dialog = screen.getByRole('dialog', { name: '保存できていない付箋があります' })
     expect(dialog).toHaveTextContent('このまま移動すると、保存できていない内容は失われます。')
   })
 
-  it('Esc では離れない', async () => {
+  it('Esc では画面を移動しない', async () => {
     const user = userEvent.setup()
     const { onLeave, onStay } = renderDialog()
 

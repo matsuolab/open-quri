@@ -13,5 +13,5 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** 通信が途切れたまま、または保存が断られたまま閉じようとしたとき。とどまれば付箋の入力は残っている */
+/** 通信が切れているとき、またはサーバーが保存を受け付けなかったときに、教材を閉じようとした場合。「とどまる」を選べば付箋の入力は残る */
 export const Default: Story = {}

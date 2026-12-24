@@ -12,7 +12,7 @@ function retryableFailure(status: number) {
   return status >= 500 ? outcomeUnknown : null
 }
 
-/** 起きないはずの応答（契約外、またはクライアントの不具合でしか起きない契約上のエラー）。送り直さずに止め、原因を残す */
+/** 起きないはずの応答（契約外、またはクライアントの不具合でしか起きない契約上のエラー）。送り直さず、原因を調べられるようログに残す */
 function unexpected(
   operation: 'create' | 'update' | 'delete',
   noteId: string,
@@ -25,7 +25,7 @@ function unexpected(
     : failed('invalid')
 }
 
-/** 通信が途切れて応答を読めなくても、サーバーへの書き込みが済んでいることがある */
+/** 通信が切れて応答を読めなくても、サーバーでは書き込みが済んでいることがある */
 async function sendOrUnreachable(send: () => Promise<NoteSendResult>): Promise<NoteSendResult> {
   try {
     return await send()
@@ -34,7 +34,7 @@ async function sendOrUnreachable(send: () => Promise<NoteSendResult>): Promise<N
   }
 }
 
-/** 教材の付箋の作成・更新・削除を送り、HTTP の結果を保存の状態に読み替える */
+/** 教材の付箋の作成・更新・削除を送り、HTTP の応答を保存の状態に変換する */
 export function createNoteSender(client: Client<paths>, materialId: string): NoteSender {
   return {
     create: ({ id, body, page }) =>
@@ -81,7 +81,7 @@ export function createNoteSender(client: Client<paths>, materialId: string): Not
           params: { path: { note_id: id } },
         })
         const { status } = response
-        // 別のタブなどで先に消えていても、消したいという結果は同じ
+        // 別のタブなどで先に削除されていても、付箋がなくなるという結果は同じ
         if (response.ok || status === 404) return { ok: true }
         const retryable = retryableFailure(status)
         if (retryable) return retryable

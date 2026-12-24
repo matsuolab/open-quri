@@ -8,7 +8,7 @@ interface NoteSortOrderState {
   setSortOrder: (sortOrder: NoteSortOrder) => void
 }
 
-/** localStorage が使えない環境があるので、読み書きと削除の失敗を握る。 */
+/** localStorage を使えない環境があるため、読み書きと削除の失敗は無視する。 */
 const safeLocalStorage: StateStorage = {
   getItem: (name) => {
     try {
@@ -33,7 +33,7 @@ const safeLocalStorage: StateStorage = {
   },
 }
 
-/** メモの並び順は端末に覚え、教材をまたいで同じにする（Story の決定。アカウントには保存しない） */
+/** メモの並び順は端末に保存し、どの教材でも同じ並び順を使う（Story の決定。アカウントには保存しない） */
 export const useNoteSortOrderStore = create<NoteSortOrderState>()(
   persist(
     (set) => ({

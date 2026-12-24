@@ -9,7 +9,7 @@ const pdf = (pageCount: number | null): AnnotationViewer => ({
 })
 
 describe('resolveNotePageChip', () => {
-  it('ページ参照のない付箋にはページ表示を出さない', () => {
+  it('ページ参照のない付箋ではページ表示を出さない', () => {
     expect(resolveNotePageChip(null, pdf(12))).toEqual({ kind: 'none' })
   })
 
@@ -20,7 +20,7 @@ describe('resolveNotePageChip', () => {
     })
   })
 
-  it('範囲外のページは最終ページへ丸めず、押せない表示にする', () => {
+  it('範囲外のページは、最終ページの番号に置き換えず、押せない表示にする', () => {
     expect(resolveNotePageChip({ documentId: 'doc-ja', pageNumber: 30 }, pdf(12))).toEqual({
       kind: 'unavailable',
       pageNumber: 30,
@@ -34,7 +34,7 @@ describe('resolveNotePageChip', () => {
     })
   })
 
-  it('PDF の総ページ数を読み込んでいる間は、範囲外と決めつけず押せないだけの表示にする', () => {
+  it('PDF の総ページ数を読み込んでいる間は、範囲外とは判定せず、押せない表示にする', () => {
     expect(resolveNotePageChip({ documentId: 'doc-ja', pageNumber: 3 }, pdf(null))).toEqual({
       kind: 'pending',
       pageNumber: 3,

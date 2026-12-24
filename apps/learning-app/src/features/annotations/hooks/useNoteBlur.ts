@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
 import { isNoteBodyBlank } from '../lib/noteBody'
 
-// 右クリックのメニューや要素のドラッグが始まると、mouseup は届かない
+// 右クリックのメニューが開いたり、要素のドラッグが始まったりすると、mouseup は発生しない
 const RELEASE_EVENTS = ['mouseup', 'contextmenu', 'dragend'] as const
 
-/** 欄の blur を、付箋を離れた操作に読み替える。空の付箋は離れると消えるので、消してよい時まで知らせるのを待つ */
+/** 欄の blur から、付箋を離れたかどうかを判断して onNoteBlur を呼ぶ。空の付箋は離れると削除されるため、削除してよいときまで呼ぶのを待つ */
 export function useNoteBlur(onNoteBlur: (id: string) => void) {
   const mouseDownRef = useRef(false)
   const leavingIdRef = useRef<string | null>(null)
@@ -31,13 +31,13 @@ export function useNoteBlur(onNoteBlur: (id: string) => void) {
         onNoteBlur(id)
         return
       }
-      // 別のタブやアプリへ切り替えたときの blur では、欄が activeElement のまま残る。戻れば続きを書ける
+      // 別のタブやアプリへ切り替えたときの blur では、欄が activeElement のまま変わらない。戻れば続きを書けるので、離れたとみなさない
       if (document.activeElement === field) return
       if (!mouseDownRef.current) {
         onNoteBlur(id)
         return
       }
-      // 押している間にカードを消すと、下の付箋がずれてクリックが外れる。click が届いた後に知らせる
+      // ボタンを押している間にカードを消すと、下の付箋の位置がずれてクリックが当たらない。click が処理された後に onNoteBlur を呼ぶ
       leavingIdRef.current = id
       const waiting = new AbortController()
       const leaveAfterClick = () => {
@@ -54,7 +54,7 @@ export function useNoteBlur(onNoteBlur: (id: string) => void) {
     [onNoteBlur]
   )
 
-  /** 空のまま離れたので、このクリックの後に消える付箋か */
+  /** 空のまま離れたため、このクリックの後に消える付箋かどうか */
   const isLeaving = useCallback((id: string) => leavingIdRef.current === id, [])
 
   return { handleBlur, isLeaving }

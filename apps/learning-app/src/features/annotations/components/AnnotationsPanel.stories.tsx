@@ -37,14 +37,14 @@ const SAMPLE_NOTES: NoteView[] = [
   sampleNote('n-exam', 'この章は試験に出そう。あとで読み返す。', 3, '2026-11-24T09:00:00Z'),
 ]
 
-/** 教材閲覧ページのサイドバーの「メモ」タブ。どの付箋も本文をクリックすればそのまま書け、一番上の「付箋を作成」でカードを足す */
+/** 教材閲覧ページのサイドパネルの「メモ」タブ。どの付箋も本文をクリックするとそのまま書ける。新しい付箋は一番上の「付箋を作成」で追加する */
 const meta = {
   title: 'Components/annotations/AnnotationsPanel',
   component: AnnotationsPanel,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
   decorators: [
-    // 教材閲覧ページの右のサイドバーと同じ幅で見せる（上端のタブは Screens/MaterialScreen）
+    // 教材閲覧ページの右のサイドパネルと同じ幅で表示する（上端のタブは Screens/MaterialScreen）
     (Story) => (
       <div className="flex h-dvh justify-end bg-background">
         <div className="flex w-full flex-col border-border lg:w-90 lg:border-s">
@@ -72,7 +72,7 @@ type Story = StoryObj<typeof meta>
 /** PDF の教材のメモの一覧（既定の新着順）。「p.12」などのページ表示を押すと、ビューアがそのページへ移動する */
 export const Default: Story = {}
 
-/** ページ順ではページ番号の順に並び、ページのない付箋や別の言語のドキュメントで書いた付箋は末尾に並ぶ */
+/** ページ順では、ページ番号の順に並ぶ。ページのない付箋と、別の言語のドキュメントで書いた付箋は末尾になる */
 export const PageOrder: Story = {
   args: {
     sortOrder: 'page',
@@ -90,22 +90,22 @@ export const PageOrder: Story = {
   },
 }
 
-/** まだメモがない教材。付箋を作成するボタンの下に、書き始めを促す案内が出る */
+/** まだメモがない教材。「付箋を作成」ボタンの下に、付箋の書き方の案内を表示する */
 export const Empty: Story = {
   args: { notes: [] },
 }
 
-/** 教材を開いた直後でメモを読み込んでいる間。空状態を出さず、メモがないと誤解させない */
+/** 教材を開いた直後で、メモを読み込んでいる間。メモがないと誤解されないよう、メモがないときの案内は表示しない */
 export const Loading: Story = {
   args: { notes: [], loading: true },
 }
 
-/** メモを読み込めなかったとき。空状態を出さず、メモが消えたと誤解させない（付箋の作成は使える） */
+/** メモを読み込めなかったとき。メモが消えたと誤解されないよう、メモがないときの案内は表示しない（付箋の作成はできる） */
 export const LoadFailed: Story = {
   args: { notes: [], loadFailed: true },
 }
 
-/** 保存できなかったときの理由。通信やサーバーの不調は自動で送り直し、それ以外（件数の上限に達した教材での作成を含む）は理由を出して入力を残す（コピーできる） */
+/** 保存できなかったときの理由。通信エラーとサーバー障害では自動で送り直す。それ以外（件数の上限に達した教材での作成を含む）では、理由を表示して入力を残す（コピーできる） */
 export const SaveFailures: Story = {
   args: {
     notes: [
@@ -155,7 +155,7 @@ export const SaveFailures: Story = {
   },
 }
 
-/** 本文は 10000 字まで。超えると超過した字数が出て、超えている間は保存しない（本文は切り捨てない） */
+/** 本文は 10000 字まで。超えると超過した字数を表示し、超えている間は保存しない（本文は切り捨てない） */
 export const TooLong: Story = {
   args: {
     notes: [
@@ -174,7 +174,7 @@ export const TooLong: Story = {
   },
 }
 
-/** 本文は装飾のないプレーンな文字。記号・HTML のような文字列・URL も、改行も、書いたとおりに出る */
+/** 本文は装飾のないプレーンテキスト。記号、HTML のような文字列、URL、改行を、書いたとおりに表示する */
 export const PlainText: Story = {
   args: {
     notes: [
@@ -188,7 +188,7 @@ export const PlainText: Story = {
   },
 }
 
-/** 記録したページが今の PDF にない（差し替えでページが減った等）付箋は、ページ番号を丸めず押せない表示で残す */
+/** 記録したページが今の PDF にない（差し替えでページが減ったなど）付箋。最終ページの番号に置き換えず、記録した番号を押せない状態で表示する */
 export const OutOfRangePage: Story = {
   args: {
     notes: [
@@ -205,7 +205,7 @@ export const OutOfRangePage: Story = {
       within(card).getByRole('button', { name: '付箋を削除' }),
       card,
     ].map((element) => element.getBoundingClientRect())
-    // 本文の下の行で、長いページ表示が折り返しても削除と重ならず、カードからはみ出さない
+    // ページ表示が長くて折り返しても、削除ボタンと重ならず、カードからもはみ出さない
     await expect(labelBox.top).toBeGreaterThanOrEqual(bodyBox.bottom)
     await expect(deleteBox.top).toBeGreaterThanOrEqual(bodyBox.bottom)
     await expect(labelBox.right).toBeLessThanOrEqual(deleteBox.left)
@@ -213,7 +213,7 @@ export const OutOfRangePage: Story = {
   },
 }
 
-/** ページ表示を押すと、そのページへの移動を求める。入力欄の強調は本文の欄にいるときだけで、チップや削除を押しただけでは出ない */
+/** ページ表示を押すと、そのページ番号で onPageJump を呼ぶ。カードの枠を強調するのは本文の欄にフォーカスがあるときだけで、ページ表示や削除ボタンを押しても強調しない */
 export const PageJump: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
@@ -228,7 +228,7 @@ export const PageJump: Story = {
   },
 }
 
-/** Notebook の教材。ページがないので、ページ表示も並び順のプルダウンも出ない（新着順） */
+/** Notebook の教材。ページがないため、ページ表示も並び順のプルダウンも表示しない（新着順で並ぶ） */
 export const Notebook: Story = {
   args: {
     viewer: { kind: 'notebook' },
@@ -253,7 +253,7 @@ export const Notebook: Story = {
   },
 }
 
-/** 本文は行ごとに、書いた言語の方向で出る（アラビア語の段落は右から左、日本語の段落は左から右） */
+/** 本文は行ごとに、書いた言語の方向で表示する（アラビア語の段落は右から左、日本語の段落は左から右） */
 export const MixedDirection: Story = {
   args: {
     notes: [
@@ -267,7 +267,7 @@ export const MixedDirection: Story = {
   },
 }
 
-/** 削除は確認を挟む。「削除」を選んだときだけ付箋が消え、「キャンセル」なら残る */
+/** 付箋を削除する前に確認を表示する。「削除」を選んだときだけ付箋が消え、「キャンセル」なら残る */
 export const DeleteConfirm: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

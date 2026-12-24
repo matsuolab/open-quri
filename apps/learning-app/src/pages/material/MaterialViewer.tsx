@@ -84,7 +84,7 @@ function MaterialViewerSlot({
   return children(viewer)
 }
 
-/** 付箋を使えないビューアでは null。Notebook はページを記録せず、PDF では閲覧中の版を記録できるときだけ使える */
+/** 付箋を使えないビューアでは null を返す。Notebook ではページを記録しない。PDF では、表示中のドキュメントを記録できるときだけ付箋を使える */
 function annotationViewerOf(
   material: MaterialViewerProps['material'],
   documentId: SelectedMaterialDocument['id'],
@@ -113,12 +113,12 @@ export function MaterialViewer({
   const [currentPage, setCurrentPage] = useState<number | null>(null)
   const [totalPages, setTotalPages] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1.0)
-  // 言語設定で別の版に変わるとページ構成も変わる。
+  // 言語設定で別のドキュメントに変わると、ページ構成も変わる。
   const viewerKey = selected.id ?? materialId
   const [viewedKey, setViewedKey] = useState(viewerKey)
   const initialPage = useMaterialLastPageStore((s) => s.lastPageByMaterialId[viewerKey])
 
-  // 教材・ドキュメントごとの状態。effect でリセットすると前の版のページ表示・zoom が 1 フレーム残る。
+  // 教材・ドキュメントごとの状態。effect でリセットすると前のドキュメントのページ表示・zoom が 1 フレーム残る。
   if (viewerKey !== viewedKey) {
     setViewedKey(viewerKey)
     setCurrentPage(null)
@@ -149,7 +149,7 @@ export function MaterialViewer({
     material.downloadable && contentUrl ? (
       <a
         href={contentUrl}
-        // 保存名は表示中のドキュメントのタイトル由来。content_url は同じ版のファイルを指す
+        // 保存名は表示中のドキュメントのタイトル由来。content_url は同じドキュメントのファイルを指す
         download={materialDownloadFileName(selected.title, material.file_type ?? null) || true}
         onClick={handleDownloadClick}
         className="p-2 text-secondary-foreground transition-colors hover:text-foreground tap-target"

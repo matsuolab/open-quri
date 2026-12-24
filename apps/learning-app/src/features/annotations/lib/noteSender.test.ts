@@ -31,7 +31,7 @@ afterEach(() => {
 })
 
 describe('noteSender の作成', () => {
-  it('ID・本文・ページを教材の付箋として送り、サーバーに残った本文と作成日時を返す', async () => {
+  it('ID・本文・ページを教材の付箋として送り、サーバーにある本文と作成日時を返す', async () => {
     const fetchSpy = mockFetch(noteResponse(201, '本文'))
 
     const result = await sender().create({
@@ -98,7 +98,7 @@ describe('noteSender の作成', () => {
     expect(consoleError).toHaveBeenCalled()
   })
 
-  it('応答を受け取れない通信エラーでは、作成できたか分からないと返す', async () => {
+  it('通信エラーで応答を受け取れないときは、作成できたか不明であることを返す', async () => {
     mockFetch(new TypeError('Failed to fetch'))
 
     await expect(sender().create({ id: NOTE_ID, body: '本文', page: null })).resolves.toEqual({
@@ -163,7 +163,7 @@ describe('noteSender の削除', () => {
 })
 
 describe('noteSender の想定外の失敗', () => {
-  it('契約にない失敗（400 など）は「内容が不正」として止め、ステータスと付箋の ID を console.error に残す', async () => {
+  it('契約にない失敗（400 など）は「内容が不正」として送り直さず、ステータスと付箋の ID を console.error に残す', async () => {
     mockFetch(json(400, { detail: 'bad request' }))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 

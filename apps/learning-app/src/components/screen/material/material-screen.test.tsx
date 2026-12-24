@@ -347,15 +347,15 @@ describe('MaterialScreen のサイドバーの切り替え（チャット／メ�
     vi.unstubAllGlobals()
   })
 
-  it('メモのパネルを渡さないときは切り替えを出さず、チャットだけのパネルのまま', () => {
+  it('メモのパネルを渡さなければ、切り替えのタブを表示せず、チャットだけを表示する', () => {
     renderScreen({ annotationsPanel: undefined })
 
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.getByRole('button', { name: 'チャットを閉じる' })).toBeInTheDocument()
   })
 
-  // jsdom では座標がすべて 0 になり、リサイズの境界が pointerdown を握って Radix の mousedown 起動が届かないため、キーボードで切り替える
-  it('メモのパネルを渡すと「チャット」「メモ」をキーボードで切り替えられ、既定はチャット', async () => {
+  // jsdom では要素の座標がすべて 0 なので、どこを押してもリサイズの境界を押したと判定され、タブに mousedown が届かない。そのためキーボードで切り替える
+  it('メモのパネルを渡すと「チャット」「メモ」をキーボードで切り替えられ、最初はチャットを表示する', async () => {
     const user = userEvent.setup()
     renderScreen()
     const tablist = screen.getByRole('tablist', { name: 'パネルの切り替え' })
@@ -376,7 +376,7 @@ describe('MaterialScreen のサイドバーの切り替え（チャット／メ�
     expect(screen.getByPlaceholderText('質問を入力…')).toBeVisible()
   })
 
-  it('チャットの履歴・新規チャットはチャットを表示している間だけ出す', async () => {
+  it('チャット履歴と新規チャットのボタンは、チャットの表示中だけ表示する', async () => {
     const user = userEvent.setup()
     renderScreen({ onNewChat: () => {}, allChats: [{ id: '1', title: '前のチャット' }] })
     expect(screen.getByRole('button', { name: '新規チャット' })).toBeInTheDocument()
@@ -389,7 +389,7 @@ describe('MaterialScreen のサイドバーの切り替え（チャット／メ�
     expect(screen.queryByRole('button', { name: 'チャット履歴' })).toBeNull()
   })
 
-  it('メモを表示したままパネルを閉じて開き直しても、メモのまま', async () => {
+  it('メモを表示した状態でパネルを閉じて開き直すと、またメモを表示する', async () => {
     const user = userEvent.setup()
     renderScreen()
     screen.getByRole('tab', { name: 'チャット' }).focus()

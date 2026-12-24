@@ -2,7 +2,7 @@ import type { AnnotationViewer, NotePageRef, NoteSortOrder, NoteView } from '../
 
 type PagedNote = NoteView & { page: NotePageRef }
 
-// 契約は date-time なので、時差や小数秒の表記の違いで並びが崩れないよう時刻として比べる
+// 契約の形式は date-time なので、時差や小数秒の表記が違っても正しく並ぶよう、時刻として比べる
 const byCreatedAtAsc = (a: NoteView, b: NoteView) =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt)
 
@@ -13,7 +13,7 @@ const byIdAsc = (a: NoteView, b: NoteView) => {
 
 const byCreatedAtThenIdAsc = (a: NoteView, b: NoteView) => byCreatedAtAsc(a, b) || byIdAsc(a, b)
 
-/** 並び順の切り替えは PDF だけなので、Notebook ではページ順を選んでいても新着順にする */
+/** 並び順を切り替えられるのは PDF だけなので、Notebook ではページ順を選んでいても新着順にする */
 export function sortNotes(
   notes: NoteView[],
   order: NoteSortOrder,

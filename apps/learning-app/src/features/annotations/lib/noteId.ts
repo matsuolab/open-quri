@@ -1,4 +1,4 @@
-/** 新しい付箋の ID（公開契約は UUIDv4 を求める）。randomUUID は Secure Context でしか使えないため組み立ても持つ */
+/** 新しい付箋の ID（公開契約は UUIDv4 を求める）。randomUUID は Secure Context でしか使えないため、使えないときは乱数から組み立てる */
 export function generateNoteId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   const bytes = crypto.getRandomValues(new Uint8Array(16))

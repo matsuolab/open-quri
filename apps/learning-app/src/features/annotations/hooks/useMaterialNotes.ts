@@ -13,7 +13,7 @@ import type { AnnotationViewer, NewNotePageRef, NoteView } from '../types'
 type Annotation = components['schemas']['Annotation']
 
 const AUTOSAVE_TIMING = { idleMs: 1000, intervalMs: 3000 }
-/** 離れる前に送信の終わりを待つ上限。超えたら未保存として確認を出す */
+/** 離れる前に、送信が終わるのを待つ時間の上限。超えたら未保存とみなして確認を表示する */
 const LEAVE_SETTLE_TIMEOUT_MS = 3000
 
 type UseMaterialNotesOptions = {
@@ -22,17 +22,17 @@ type UseMaterialNotesOptions = {
   /** 付箋を作成したときに記録するページ（PDF のときだけ） */
   getCurrentPage: () => NewNotePageRef | null
   onNoteCreated?: (note: SavedNote) => void
-  /** 既定は 1 秒・3 秒。結合テストを実時間で回すために縮められるようにしている */
+  /** 既定は 1 秒・3 秒。結合テストを実時間で実行するため、短い値を渡せるようにしている */
   timing?: { idleMs: number; intervalMs: number }
 }
 
 export type MaterialNotes = {
   panel: Omit<AnnotationsPanelProps, 'onPageJump'> | null
-  /** パネルを閉じるとき。全部の欄を離れたのと同じく、空なら消し、送っていない変更をすぐ送る */
+  /** パネルを閉じるときに呼ぶ。すべての欄を離れたときと同じく、空の付箋は削除し、未送信の変更はすぐに送る */
   leaveAll: () => void
-  /** 画面を離れる前。送信が落ち着くのを待ち、保存できていない変更がなければ true */
+  /** 画面を離れる前に呼ぶ。送信が終わるのを待ち、保存できていない変更がなければ true を返す */
   prepareToLeave: () => Promise<boolean>
-  /** アプリ内の確認で離れると決めた。外部から開いたページで戻るとき、ブラウザの確認を重ねない */
+  /** アプリ内の確認で「移動する」を選んだときに呼ぶ。外部から開いたページで戻るとき、ブラウザの確認を重ねて表示しない */
   allowLeave: () => void
 }
 
@@ -59,7 +59,7 @@ const toAnnotation = (note: SavedNote): Annotation => ({
   created_at: note.createdAt,
 })
 
-/** 教材ごとのメモの一覧と自動保存。サーバーの一覧に、書いている途中の付箋の本文と保存の状態を重ねて出す */
+/** 教材ごとのメモの一覧と自動保存。サーバーから取得した一覧に、書いている途中の付箋の本文と保存の状態を反映して返す */
 export function useMaterialNotes({
   materialId,
   viewer,
@@ -76,7 +76,7 @@ export function useMaterialNotes({
     const { queryKey } = listOptionsOf($api, materialId)
     const filter = { queryKey, exact: true }
     const updateList = (update: (list: Annotation[]) => Annotation[]) => {
-      // 書き込み前の GET を停止してから書き込み結果を反映する。キャンセルによるキャッシュの復元は同期的に行われる
+      // 書き込みの前に始めた GET をキャンセルしてから、書き込みの結果を反映する。キャンセルによるキャッシュの復元は同期的に行われる
       void queryClient.cancelQueries(filter)
       const state = queryClient.getQueryState(queryKey)
       const needsRefetch = state?.data === undefined || state.isInvalidated
@@ -102,7 +102,7 @@ export function useMaterialNotes({
   useEffect(() => {
     autosave.start()
     return () => {
-      // ブラウザの戻るなど確認を出せない離れ方でも、送っていない変更はここで送る
+      // ブラウザの「戻る」など、確認を表示できない離れ方でも、未送信の変更はここで送る
       autosave.leaveAll()
       autosave.stop()
     }
@@ -149,7 +149,7 @@ export function useMaterialNotes({
       if (leaveAllowedRef.current || !autosave.hasUnsaved()) return
       autosave.flushAll()
       event.preventDefault()
-      // 古いブラウザは returnValue を設定しないと確認を出さない
+      // 古いブラウザは returnValue を設定しないと確認を表示しない
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
