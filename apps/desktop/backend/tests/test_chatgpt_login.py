@@ -115,12 +115,13 @@ def test_reports_callback_port_held_by_another_app(
     assert port is not None
 
     async def scenario() -> list[dict[str, Any]]:
+        backend = server.Backend()
         events: list[dict[str, Any]] = []
         with socket.socket() as other_app:
             other_app.bind(("127.0.0.1", port))
             other_app.listen()
             with pytest.raises(UserError, match=str(port)):
-                await server.Backend().login(events.append, {})
+                await backend.login(events.append, {})
         return events
 
     # 開けない URL は開かせない
