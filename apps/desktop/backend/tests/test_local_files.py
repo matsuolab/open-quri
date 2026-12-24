@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import subprocess
+import sys
 import tracemalloc
 from pathlib import Path
 
@@ -409,6 +411,35 @@ def test_空のファイルは_中身がないと返す(folders: LocalFolders, l
     folders.add(lectures)
 
     assert _read(folders, lectures / "空.txt") == "「空.txt」 全 0 行（中身がありません）"
+
+
+def test_ホームフォルダを選んでも_アプリ自身のデータは一覧に出ず読めない(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    data_dir = home / "Library" / "Application Support" / "Quri Desktop"
+    data_dir.mkdir(parents=True)
+    credentials = data_dir / "chatgpt-credentials.json"
+    credentials.write_text('{"refresh_token": "dummy"}', encoding="utf-8")
+    folders = LocalFolders(data_dir / "local-folders.json")
+    folders.add(home)
+
+    assert _list(folders) == []
+    assert _read(folders, credentials).startswith("読めません: ")
+
+
+@pytest.mark.skipif(sys.platform == "linux", reason="Linux には、名前とは別の隠し属性がない")
+def test_OSの隠し属性が付いたフォルダの中は_一覧に出ず読めない(
+    folders: LocalFolders, tmp_path: Path
+) -> None:
+    hidden = tmp_path / "home" / "AppData"
+    hidden.mkdir(parents=True)
+    secret = hidden / "token.txt"
+    secret.write_text("dummy", encoding="utf-8")
+    hide = ["attrib", "+h"] if sys.platform == "win32" else ["chflags", "hidden"]
+    subprocess.run([*hide, str(hidden)], check=True)
+    folders.add(tmp_path / "home")
+
+    assert _list(folders) == []
+    assert _read(folders, secret).startswith("読めません: ")
 
 
 def test_隠しファイルは_パスを指しても読めない(folders: LocalFolders, lectures: Path) -> None:
