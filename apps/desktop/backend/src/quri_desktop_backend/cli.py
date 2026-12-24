@@ -2,8 +2,9 @@
 
 quri-desktop-backend serve    デスクトップアプリのメインプロセスと標準入出力でやり取りする（メインプロセスが起動する）
 quri-desktop-backend generate-memory    会話から学習メモリを初回生成する
+quri-desktop-backend update-memory    指定したスレッドの未処理分で学習メモリを更新する
 
-アプリが保存した ChatGPT の資格情報は、メインプロセスだけが復号できる。generate-memory は実行のたびにサインインし、
+アプリが保存した ChatGPT の資格情報は、メインプロセスだけが復号できる。学習メモリのコマンドは実行のたびにサインインし、
 資格情報をどこにも保存しない。
 """
 
@@ -15,6 +16,7 @@ import sqlite3
 import sys
 import webbrowser
 from pathlib import Path
+from uuid import UUID
 
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTProvider
@@ -25,6 +27,7 @@ from quri_desktop_backend.engine import create_login_flow, model_name
 from quri_desktop_backend.memory import generate_memory
 from quri_desktop_backend.memory_source import read_export, read_repository
 from quri_desktop_backend.memory_store import MemoryRepository
+from quri_desktop_backend.memory_update import update_memory
 from quri_desktop_backend.server import serve, web_data_dir
 
 
@@ -42,13 +45,19 @@ async def _sign_in() -> OpenAIChatGPTCredentials:
     return await flow.exchange_code_from_callback()
 
 
-async def _generate_memory(args: argparse.Namespace) -> None:
+async def _generate_memory(args: argparse.Namespace, *, update: bool = False) -> None:
     # 入出力のパスはホーム配下に限る。モデルを呼ぶ前に保存先を確かめ、生成を無駄にしない。
     home = Path.home()
     repository = MemoryRepository(args.output, base=home)
     output = repository.destination
-    if output.exists():
+    if update:
+        repository.get()
+    elif output.exists():
         raise FileExistsError("保存先が存在します。新しいディレクトリを指定してください。")
+    if update and not args.from_export and not args.thread_id:
+        raise ValueError(
+            "更新する--thread-idまたは--from-exportを指定してください。全会話は自動取得しません。"
+        )
     if args.from_export:
         conversations = read_export(args.from_export, base=home)
     else:
@@ -59,12 +68,21 @@ async def _generate_memory(args: argparse.Namespace) -> None:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("BEGIN")
-            conversations = await read_repository(SqliteThreadRepository(conn), SINGLE_USER)
+            conversations = await read_repository(
+                SqliteThreadRepository(conn),
+                SINGLE_USER,
+                thread_ids=tuple(args.thread_id) if update else None,
+            )
         finally:
             conn.close()
     model = OpenAIResponsesModel(model_name(), provider=OpenAIChatGPTProvider(await _sign_in()))
-    result = await generate_memory(conversations, model=model)
-    repository.create(result.files)
+    status = {}
+    if update:
+        result, changed = await update_memory(conversations, repository=repository, model=model)
+        status["changed"] = changed
+    else:
+        result = await generate_memory(conversations, model=model)
+        repository.create(result.files)
     print(
         json.dumps(
             {
@@ -72,6 +90,7 @@ async def _generate_memory(args: argparse.Namespace) -> None:
                 "threads": len(conversations),
                 "files": list(result.files),
                 "usage": dataclasses.asdict(result.usage),
+                **status,
             },
             ensure_ascii=False,
         )
@@ -82,15 +101,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="quri-desktop-backend")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve")
-    memory = sub.add_parser("generate-memory", help="会話から学習メモリを初回生成する")
-    memory.add_argument("--from-export", type=Path, help="取得済みの1ユーザーの会話JSON")
-    memory.add_argument("--output", type=Path, default=Path.home() / ".quri")
+    for command, help_text in [
+        ("generate-memory", "会話から学習メモリを初回生成する"),
+        ("update-memory", "指定したスレッドの未処理分で学習メモリを更新する"),
+    ]:
+        memory = sub.add_parser(command, help=help_text)
+        memory.add_argument(
+            "--from-export", type=Path, help="1ユーザーの会話JSON（更新時は処理対象のスレッドだけ）"
+        )
+        if command == "update-memory":
+            memory.add_argument(
+                "--thread-id", type=UUID, action="append", help="更新するローカルスレッドのID"
+            )
+        memory.add_argument("--output", type=Path, default=Path.home() / ".quri")
     args = parser.parse_args()
     match args.command:
         case "serve":
             asyncio.run(serve())
         case "generate-memory":
             asyncio.run(_generate_memory(args))
+        case "update-memory":
+            asyncio.run(_generate_memory(args, update=True))
 
 
 if __name__ == "__main__":

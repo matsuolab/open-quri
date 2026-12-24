@@ -11,6 +11,7 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from quri_desktop_backend import local_api
+from quri_desktop_backend.local_files.folders import LocalFolders
 from tests.credential_helpers import empty_credentials
 
 
@@ -33,6 +34,7 @@ def _api(data_dir: Path) -> FastAPI:
         cloud_get=_no_cloud,
         slide_check=_no_check,
         html_check=_no_check,
+        local_folders=LocalFolders(data_dir / "local-folders.json"),
     )
 
 

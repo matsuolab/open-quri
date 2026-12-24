@@ -152,6 +152,7 @@ function assertFromSetupPage(event: IpcMainInvokeEvent): void {
 ipcMain.handle("setup:status", async (event): Promise<SetupStatus> => {
   assertFromSetupPage(event);
   const chatgpt = await backend.call("status");
+  const folders = await backend.call("folders");
   return {
     // AuthKit に届かないだけのときは、ログイン済みとして扱う（ログインし直しを求めない）
     quriSignedIn: (await cloudAuth.accessToken()).kind !== "login_required",
@@ -161,6 +162,7 @@ ipcMain.handle("setup:status", async (event): Promise<SetupStatus> => {
       model: typeof chatgpt?.model === "string" ? chatgpt.model : "",
       storage: chatgptCredentials.storage(),
     },
+    folders: Array.isArray(folders?.folders) ? folders.folders.map(String) : [],
   };
 });
 
@@ -199,6 +201,23 @@ ipcMain.handle("setup:chatgpt-login", async (event) => {
 ipcMain.handle("setup:chatgpt-copy-url", (event) => {
   assertFromSetupPage(event);
   chatgptLogin.copyUrl();
+});
+
+// フォルダは OS のダイアログで学ぶ人が選んだものだけを足す（準備画面から任意のパスを渡させない）
+ipcMain.handle("setup:add-folder", async (event) => {
+  assertFromSetupPage(event);
+  if (!mainWindow) return;
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: "AI に読ませるフォルダを選ぶ",
+    properties: ["openDirectory"],
+  });
+  const [folder] = picked.filePaths;
+  if (!picked.canceled && folder) await backend.call("add_folder", { path: folder });
+});
+
+ipcMain.handle("setup:remove-folder", async (event, folder: unknown) => {
+  assertFromSetupPage(event);
+  if (typeof folder === "string") await backend.call("remove_folder", { path: folder });
 });
 
 ipcMain.handle("setup:open-app", async (event) => {
