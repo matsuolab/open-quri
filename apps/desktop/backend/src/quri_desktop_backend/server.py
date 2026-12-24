@@ -29,11 +29,13 @@ import base64
 import itertools
 import json
 import logging
+import socket
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
+from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from pydantic_ai.exceptions import UserError
@@ -46,15 +48,69 @@ logger = logging.getLogger(__name__)
 
 Emit = Callable[[dict[str, Any]], None]
 
+# 止めたサインインは、ポートで待つスレッドを 0.5 秒ごとに見直して閉じる。それより長めに待つ
+_CALLBACK_PORT_WAIT = 5.0
+
 
 def _emit(message: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
 
+def _use_utf8_lf_stdio() -> None:
+    """標準出力と標準エラーを、OS によらず UTF-8 と LF で書く
+
+    Windows では、パイプにつないだときの既定が OS の文字コード（日本語を書けないことがある）と CRLF になる。
+    """
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+async def _read_lines(stream: BinaryIO) -> AsyncIterator[bytes]:
+    """メインプロセスからの要求を 1 行ずつ読む。標準入力が閉じたら止まる
+
+    別のスレッドで読み、イベントループを止めない。Windows では、Electron が渡すパイプを
+    connect_read_pipe で読むと、次の行が届くまでループ全体が止まる（パイプが非同期の読み込みに対応していない）。
+    """
+    while line := await asyncio.to_thread(stream.readline):
+        yield line
+
+
 def web_data_dir() -> Path:
     """learning-app の会話（スレッド）を保存する場所"""
     return default_data_dir() / "local-api"
+
+
+def _port_free(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # HTTPServer と同じ設定で試すが、Windows の SO_REUSEADDR は使用中のポートにもつなげてしまうので付けない
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+async def _wait_for_callback_port(redirect_uri: str) -> None:
+    parsed = urlparse(redirect_uri)
+    host, port = parsed.hostname or "127.0.0.1", parsed.port or 80
+    deadline = asyncio.get_running_loop().time() + _CALLBACK_PORT_WAIT
+    while not await asyncio.to_thread(_port_free, host, port):
+        if asyncio.get_running_loop().time() >= deadline:
+            raise UserError(
+                f"ChatGPT のサインインの戻り先（ポート {port}）を、ほかのアプリが使っています。"
+                "Codex など ChatGPT にサインインするほかのアプリを閉じてから、もう一度お試しください。"
+            )
+        await asyncio.sleep(0.1)
+
+
+async def _cancel_and_wait(task: asyncio.Task[Any] | None) -> None:
+    if task is None or task.done():
+        return
+    task.cancel()
+    await asyncio.wait([task])
 
 
 def _plan_usage_granted() -> bool:
@@ -152,6 +208,7 @@ class Backend:
         self.slide_check = CheckBridge(SLIDE_CHECK)
         self.html_check = CheckBridge(HTML_CHECK)
         self._local_api: FastAPI | None = None
+        self._login: asyncio.Task[Any] | None = None
 
     def local_api(self) -> FastAPI:
         # 初めて使うときに作る（ChatGPT にサインインする前でも、メインプロセスとのやり取りは始められるように）
@@ -177,15 +234,29 @@ class Backend:
         emit({"event": "status", "signed_in": signed_in, "model": model_name()})
 
     async def login(self, emit: Emit, params: dict[str, Any]) -> None:
-        store = credential_store()
-        flow = create_login_flow(store)
-        # ブラウザはメインプロセスが OS のものを開く（埋め込みの画面ではサインインさせない）
-        emit({"event": "open_url", "url": flow.authorization_url()})
-        credentials = await flow.exchange_code_from_callback()
-        store.write(credentials)
-        emit(
-            {"event": "status", "signed_in": credentials.plan_usage_granted, "model": model_name()}
-        )
+        # 前を止める前に自分を最後のサインインにする（続けて押したサインインが同時に進まないように）
+        current = asyncio.current_task()
+        previous, self._login = self._login, current
+        try:
+            await _cancel_and_wait(previous)
+            store = credential_store()
+            flow = create_login_flow(store)
+            # 止めたサインインがポートを閉じるのを待つ
+            await _wait_for_callback_port(flow.redirect_uri)
+            # ブラウザはメインプロセスが OS のものを開く（埋め込みの画面ではサインインさせない）
+            emit({"event": "open_url", "url": flow.authorization_url()})
+            credentials = await flow.exchange_code_from_callback()
+            store.write(credentials)
+            emit(
+                {
+                    "event": "status",
+                    "signed_in": credentials.plan_usage_granted,
+                    "model": model_name(),
+                }
+            )
+        finally:
+            if self._login is current:
+                self._login = None
 
     async def logout(self, emit: Emit, params: dict[str, Any]) -> None:
         await asyncio.to_thread(credential_store().delete)
@@ -269,17 +340,15 @@ async def _run(
 
 
 async def serve() -> None:
+    _use_utf8_lf_stdio()
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     backend = Backend()
     handlers = backend.handlers()
     resolvers = backend.result_resolvers()
-    loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader(limit=16 * 1024 * 1024)
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     tasks: dict[str, asyncio.Task[None]] = {}
     _emit({"event": "ready"})
     # メインプロセスが終了して標準入力が閉じたら、バックエンドも終わる
-    while line := await reader.readline():
+    async for line in _read_lines(sys.stdin.buffer):
         request = json.loads(line)
         method = request["method"]
         params = request.get("params", {})
