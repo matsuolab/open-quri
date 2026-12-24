@@ -173,6 +173,20 @@ def _make_scripted_engine(
     return engine
 
 
+async def _streamed_text(chunks: list[str]) -> str:
+    """モデルが chunks の順に本文を返したとき、配信される本文をつなげて返す"""
+
+    async def streaming_text(_messages: list[ModelMessage], _info: AgentInfo) -> AsyncIterator[str]:
+        for chunk in chunks:
+            yield chunk
+
+    engine = PydanticAIChatEngine(
+        model=FunctionModel(stream_function=streaming_text), usage_limits=DEFAULT_USAGE_LIMITS
+    )
+    events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
+    return "".join(e.content for e in events if isinstance(e, TextDelta))
+
+
 def _make_message(role: MessageRole, content: str) -> Message:
     return Message(
         id=MessageId(value=uuid4()),
@@ -208,7 +222,9 @@ class TestRecordAnswerBasis:
         second = _make_block(block_id=UUID(int=2))
         ctx.deps.add_returned_blocks("call_1", [first, second])
 
-        await record_answer_basis(ctx, "grounded", ["S2", "S2", "S3", "S01", str(first.block_id)])
+        await record_answer_basis(
+            ctx, "grounded", ["quri:source:S2", "S2", "S3", "S01", str(first.block_id)]
+        )
         later_refs = ctx.deps.add_returned_blocks("call_2", [_make_block(block_id=UUID(int=3))])
 
         assert later_refs == ["S3"]
@@ -1295,6 +1311,46 @@ class TestStreamResponseWithToolFactories:
         full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
         assert full_text == "テストの回答です。"
         assert "cite" not in full_text
+
+    @pytest.mark.parametrize("one_char_deltas", [False, True])
+    @pytest.mark.parametrize(
+        ("written", "expected"),
+        [
+            ("定義です[quri:source:S1]。続き", "定義です。続き"),
+            ("定義です quri:source:S12、quri:source:S3。", "定義です 。"),
+            ("定義です（[quri:source:S1], [quri:source:S2]）。", "定義です。"),
+            ("定義です【quri:source:S1】【quri:source:S2】", "定義です"),
+            ("定義です`quri:source:S10`", "定義です"),
+        ],
+    )
+    async def test_本文に書かれた参照番号は配信しない(
+        self, written: str, expected: str, one_char_deltas: bool
+    ) -> None:
+        chunks = list(written) if one_char_deltas else [written]
+
+        assert await _streamed_text(chunks) == expected
+
+    @pytest.mark.parametrize("one_char_deltas", [False, True])
+    @pytest.mark.parametrize(
+        "written",
+        [
+            "Amazon S3 と $S_1$、S1 の和は [説明][S1] を参照（quri",
+            "quri:source: は接頭辞です。[1, 2] と `code` は残る [",
+        ],
+    )
+    async def test_参照番号でない文字列はそのまま配信する(
+        self, written: str, one_char_deltas: bool
+    ) -> None:
+        chunks = list(written) if one_char_deltas else [written]
+
+        assert await _streamed_text(chunks) == written
+
+    async def test_参照番号はフォールバック経路でも配信しない(self) -> None:
+        engine = _make_engine(result_text="テストの回答です[quri:source:S1]")
+
+        events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
+
+        assert "".join(e.content for e in events if isinstance(e, TextDelta)) == "テストの回答です"
 
     async def test_text_without_citation_marker_is_unaffected(self) -> None:
         """マーカーを含まない通常の応答(従来モデル相当)はそのまま emit される(回帰なし)。"""

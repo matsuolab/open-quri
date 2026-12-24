@@ -12,6 +12,9 @@ from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 
 AnswerType = Literal["grounded", "mixed", "general_knowledge", "search_error"]
 
+# モデルに見せる参照番号の接頭辞。本文に紛れても、数式や製品名の `S1` と区別できるようにする
+SOURCE_REF_PREFIX = "quri:source:"
+
 RejectionReason = Literal["not_returned", "not_visible"]
 
 
@@ -54,7 +57,11 @@ class AgentRunState:
         ]
 
     def resolve_source_ref(self, ref: str) -> UUID | None:
-        """申告時点までに返した参照番号をブロック ID に戻す。返していなければ None"""
+        """申告時点までに返した参照番号をブロック ID に戻す。返していなければ None
+
+        接頭辞は省かれていても受け付ける。
+        """
+        ref = ref.removeprefix(SOURCE_REF_PREFIX)
         for block_id, source_ref in self._source_refs.items():
             if source_ref == ref:
                 return block_id
