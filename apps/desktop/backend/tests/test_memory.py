@@ -354,9 +354,10 @@ def test_基準ディレクトリ外の会話ファイルや_json以外は読み
 @pytest.mark.parametrize("name", ["../outside", "../home-other/memory", "link/memory"])
 def test_基準ディレクトリ外の保存先には何も書き込まない(tmp_path: Path, name: str) -> None:
     home = _home_with_outside_targets(tmp_path)
+    repository = MemoryRepository(home / name, base=home)
 
     with pytest.raises(ValueError, match="指定できません"):
-        MemoryRepository(home / name, base=home)
+        repository.create({"memory.md": "概要"})
     assert sorted(p.name for p in tmp_path.iterdir()) == ["home", "home-other"]
     assert list((tmp_path / "home-other").iterdir()) == []
 
