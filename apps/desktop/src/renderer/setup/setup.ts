@@ -88,16 +88,45 @@ bridge.onQuriCode((code, url) => {
   element("quri-url").textContent = url;
 });
 
-element("quri-login").addEventListener("click", () => void quriLogin());
-element("quri-copy").addEventListener("click", () => {
-  void bridge.copyQuriLoginUrl().then(() => {
-    const button = element("quri-copy");
-    button.classList.add("copied");
-    setTimeout(() => button.classList.remove("copied"), 1200);
-  });
+// Quri と同じく、待つ間もボタンを押せるままにし、押し直したらやり直す（前のサインインはバックエンドが止める）
+let chatgptLoginRun = 0;
+async function chatgptLogin(): Promise<void> {
+  const current = ++chatgptLoginRun;
+  element("error").textContent = "";
+  element("chatgpt-url-row").hidden = true;
+  try {
+    await bridge.chatgptLogin();
+  } catch (error) {
+    if (current === chatgptLoginRun) showError(error);
+  } finally {
+    if (current === chatgptLoginRun) {
+      element("chatgpt-retry").hidden = true;
+      element("chatgpt-url-row").hidden = true;
+      await refresh();
+    }
+  }
+}
+
+bridge.onChatgptUrl((url) => {
+  element("chatgpt-retry").hidden = false;
+  element("chatgpt-url-row").hidden = false;
+  element("chatgpt-url").textContent = url;
 });
-const chatgptLogin = element<HTMLButtonElement>("chatgpt-login");
-chatgptLogin.addEventListener("click", () => void run(chatgptLogin, () => bridge.chatgptLogin()));
+
+function copyButton(id: string, copy: () => Promise<void>): void {
+  element(id).addEventListener("click", () => {
+    void copy().then(() => {
+      const button = element(id);
+      button.classList.add("copied");
+      setTimeout(() => button.classList.remove("copied"), 1200);
+    });
+  });
+}
+
+element("quri-login").addEventListener("click", () => void quriLogin());
+copyButton("quri-copy", () => bridge.copyQuriLoginUrl());
+element("chatgpt-login").addEventListener("click", () => void chatgptLogin());
+copyButton("chatgpt-copy", () => bridge.copyChatgptLoginUrl());
 const addFolder = element<HTMLButtonElement>("add-folder");
 addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());

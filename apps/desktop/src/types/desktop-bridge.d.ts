@@ -16,8 +16,10 @@ interface DesktopBridge {
   chatgptLogin(): Promise<void>;
   addFolder(): Promise<void>;
   removeFolder(path: string): Promise<void>;
+  copyChatgptLoginUrl(): Promise<void>;
   openApp(): Promise<void>;
   onQuriCode(callback: (code: string, url: string) => void): void;
+  onChatgptUrl(callback: (url: string) => void): void;
 }
 
 interface Window {
