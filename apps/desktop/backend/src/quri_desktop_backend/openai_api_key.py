@@ -5,6 +5,19 @@ from pydantic_ai.exceptions import UserError
 
 # Responses API が受け付ける最小の値
 _MIN_OUTPUT_TOKENS = 16
+# SDK の既定（10 分）では、つながりにくいときに画面が確かめている表示のまま止まって見える
+_TIMEOUT_SECONDS = 30
+
+
+def parse_api_key(text: str) -> str:
+    """貼り付けで付いた前後の空白を除く。キーになりえない文字があれば、OpenAI に送らずに断る"""
+    api_key = text.strip()
+    if not api_key:
+        raise UserError("API キーを入力してください。")
+    # HTTP ヘッダーに載せられない文字は、送るときに理由のわからない失敗になる
+    if not api_key.isascii() or not api_key.isprintable() or " " in api_key:
+        raise UserError("API キーに使えない文字が入っています。キーをコピーし直してください。")
+    return api_key
 
 
 async def check_api_key(client: AsyncOpenAI, *, model: str) -> None:
@@ -14,7 +27,7 @@ async def check_api_key(client: AsyncOpenAI, *, model: str) -> None:
     伝えられないので、ここで実際に答えさせて確かめる。
     """
     try:
-        await client.responses.create(
+        await client.with_options(timeout=_TIMEOUT_SECONDS).responses.create(
             model=model, input="ping", max_output_tokens=_MIN_OUTPUT_TOKENS, store=False
         )
     except APIConnectionError:

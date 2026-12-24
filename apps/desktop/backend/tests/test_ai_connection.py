@@ -1,0 +1,181 @@
+"""AI への接続（ChatGPT のプランか OpenAI の API キー）を切り替えることのテスト（OpenAI には接続しない）"""
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import pytest
+from openai import AsyncOpenAI
+from pydantic_ai.exceptions import UserError
+from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTOAuthFlow
+
+from quri_desktop_backend import server
+
+from .fake_main_process import FakeMainProcess
+
+CREDENTIALS = OpenAIChatGPTCredentials(
+    client_id="client-1",
+    access_token="access-1",
+    refresh_token="refresh-1",
+    id_token="id-1",
+    scope="openid chatgpt.tokens.use.direct",
+)
+SIGNED_IN = {"chatgpt-credentials": json.dumps(asdict(CREDENTIALS))}
+
+
+@pytest.fixture
+def main_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeMainProcess:
+    monkeypatch.setenv("QURI_DESKTOP_DATA_DIR", str(tmp_path))
+    main = FakeMainProcess()
+    monkeypatch.setattr(server, "_emit", main.receive)
+    return main
+
+
+@pytest.fixture
+def checked_keys(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """OpenAI が使えると答えたことにし、確かめたキーを並べる"""
+    keys: list[str] = []
+
+    async def accept(client: AsyncOpenAI, *, model: str) -> None:
+        keys.append(client.api_key)
+
+    monkeypatch.setattr(server, "check_api_key", accept)
+    return keys
+
+
+async def _last_event(
+    method: Callable[[server.Emit, dict[str, Any]], Awaitable[None]], **params: str
+) -> dict[str, Any]:
+    events: list[dict[str, Any]] = []
+    await method(events.append, params)
+    return events[-1]
+
+
+async def _key_of(backend: server.Backend) -> str:
+    model = await backend.connection.model()
+    assert isinstance(model, OpenAIResponsesModel)
+    return model.client.api_key
+
+
+def test_api_key_is_checked_then_stored_and_used_for_answers(
+    main_process: FakeMainProcess, checked_keys: list[str]
+) -> None:
+    """貼り付けで付いた空白を除いて確かめ、メインプロセスに預け、回答に使う"""
+    backend = main_process.backend
+
+    async def scenario() -> tuple[dict[str, Any], dict[str, Any], str]:
+        connected = await _last_event(backend.connect_api_key, api_key=" sk-test-1\n")
+        return connected, await _last_event(backend.status), await _key_of(backend)
+
+    connected, status, used = asyncio.run(scenario())
+
+    assert checked_keys == ["sk-test-1"]
+    assert main_process.stored == {"openai-api-key": "sk-test-1"}
+    assert connected["connection"] == status["connection"] == "api_key"
+    assert used == "sk-test-1"
+
+
+def test_api_key_replaces_chatgpt(main_process: FakeMainProcess, checked_keys: list[str]) -> None:
+    """API キーで接続すると、ChatGPT の資格情報は残さない（接続は 1 つだけ）"""
+    main_process.stored = dict(SIGNED_IN)
+
+    asyncio.run(_last_event(main_process.backend.connect_api_key, api_key="sk-test-1"))
+
+    assert main_process.stored == {"openai-api-key": "sk-test-1"}
+
+
+def test_rejected_api_key_keeps_current_connection(
+    main_process: FakeMainProcess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """使えないキーは預けず、今の接続を残す"""
+
+    async def reject(_client: AsyncOpenAI, *, model: str) -> None:
+        raise UserError("使えないキー")
+
+    monkeypatch.setattr(server, "check_api_key", reject)
+    main_process.stored = dict(SIGNED_IN)
+
+    connecting = _last_event(main_process.backend.connect_api_key, api_key="sk-bad")
+    with pytest.raises(UserError, match="使えないキー"):
+        asyncio.run(connecting)
+
+    assert main_process.stored == SIGNED_IN
+
+
+@pytest.mark.parametrize("text", ["", "  ", "ｓｋ－ｔｅｓｔ", "sk-1 sk-2"])
+def test_text_that_cannot_be_api_key_is_rejected_before_asking_openai(
+    main_process: FakeMainProcess, checked_keys: list[str], text: str
+) -> None:
+    """空、全角、2 つ続けて貼ったものは、OpenAI に送らずに断る"""
+    connecting = _last_event(main_process.backend.connect_api_key, api_key=text)
+    with pytest.raises(UserError, match="API キー"):
+        asyncio.run(connecting)
+
+    assert checked_keys == []
+
+
+def test_chatgpt_replaces_api_key(
+    main_process: FakeMainProcess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ChatGPT にサインインすると、API キーは残さず、料金のかかるキーで答え続けない"""
+
+    async def finish(_flow: OpenAIChatGPTOAuthFlow) -> OpenAIChatGPTCredentials:
+        return CREDENTIALS
+
+    async def port_is_free(_uri: str) -> None:
+        return None
+
+    monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", finish)
+    monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
+    main_process.stored = {"openai-api-key": "sk-test-1"}
+
+    status = asyncio.run(_last_event(main_process.backend.login))
+
+    assert status["connection"] == "chatgpt"
+    assert main_process.stored == SIGNED_IN
+
+
+def test_api_key_stops_waiting_chatgpt_login(
+    main_process: FakeMainProcess, checked_keys: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """サインインを待つ間に API キーで接続したら、サインインを止める（あとから接続を入れ替えない）"""
+
+    async def port_is_free(_uri: str) -> None:
+        return None
+
+    async def wait_forever(_flow: OpenAIChatGPTOAuthFlow) -> OpenAIChatGPTCredentials:
+        await asyncio.Event().wait()
+        return CREDENTIALS
+
+    monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", wait_forever)
+    monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
+    backend = main_process.backend
+
+    async def scenario() -> bool:
+        opened: list[dict[str, Any]] = []
+        login = asyncio.create_task(backend.login(opened.append, {}))
+        while not opened:
+            await asyncio.sleep(0)
+        await _last_event(backend.connect_api_key, api_key="sk-test-1")
+        return login.cancelled()
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10))
+
+
+def test_disconnect_removes_api_key(main_process: FakeMainProcess) -> None:
+    """接続を解除すると、預けたキーを消し、質問には接続を求める"""
+    main_process.stored = {"openai-api-key": "sk-test-1"}
+    backend = main_process.backend
+
+    async def scenario() -> dict[str, Any]:
+        status = await _last_event(backend.disconnect)
+        with pytest.raises(UserError, match="接続していません"):
+            await backend.connection.model()
+        return status
+
+    assert asyncio.run(scenario())["connection"] is None
+    assert main_process.stored == {}

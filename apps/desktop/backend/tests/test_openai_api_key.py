@@ -60,8 +60,9 @@ def test_asks_answering_model_with_entered_key() -> None:
 )
 def test_explains_why_key_cannot_be_used(status: int, code: str, message: str) -> None:
     """使えない理由ごとに、次にすることがわかる文にし、キーは文に入れない"""
+    respond = _error(status, code)
     with pytest.raises(UserError, match=message) as raised:
-        _check(_error(status, code))
+        _check(respond)
 
     assert _KEY not in str(raised.value)
     # ログに出る元の失敗には、OpenAI の応答に入ったキーの一部が含まれる

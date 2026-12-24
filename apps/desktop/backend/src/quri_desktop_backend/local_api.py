@@ -1,7 +1,8 @@
 """ローカルで処理する API（チャット・スレッド・メッセージ）を、ポートを開かずに処理する
 
 open-quri の demo-api のルーター（learning-app の契約どおりのチャット・スレッド・フィードバック）をそのまま使い、
-回答のモデルだけを ChatGPT のプランに差し替える。会話は、デスクトップ版の SQLite（data_dir の db.sqlite）に保存する。
+回答のモデルだけを、利用者の接続（ChatGPT のプランか OpenAI の API キー）に差し替える。会話は、デスクトップ版の SQLite
+（data_dir の db.sqlite）に保存する。
 Electron のメインプロセスが app:// で受けた要求を標準入出力で渡し、この FastAPI に ASGI で直接流す。
 
 講座・講義の名前（回答の前提として AI に伝える）はクラウドの Quri にあるため、メインプロセスにクラウドへの GET を
@@ -11,6 +12,7 @@ Electron のメインプロセスが app:// で受けた要求を標準入出力
 import os
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +20,6 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIResponsesModel
-from pydantic_ai.providers.openai_chatgpt import (
-    OpenAIChatGPTCredentialSource,
-    OpenAIChatGPTProvider,
-)
 from pydantic_ai.usage import UsageLimits
 from quri_chat_core.application.chat_engine import ChatEngine
 from quri_chat_core.application.chat_engine_event import ChatEngineEvent
@@ -41,7 +38,6 @@ from quri_desktop_backend.artifacts import (
     ArtifactRepository,
     artifacts_router,
 )
-from quri_desktop_backend.engine import model_name
 from quri_desktop_backend.html.tools import HTML_INSTRUCTIONS, VISIBLE_HTML_TOOLS, html_tools
 from quri_desktop_backend.markdown.tools import (
     MARKDOWN_INSTRUCTIONS,
@@ -156,7 +152,7 @@ class ConnectedChatEngine:
 def create_local_api(
     *,
     data_dir: Path,
-    credential_source: OpenAIChatGPTCredentialSource,
+    current_model: Callable[[], Awaitable[Model]],
     cloud_get: CloudGet,
     slide_check: Check,
     html_check: Check,
@@ -165,16 +161,16 @@ def create_local_api(
     thread_repo = SqliteThreadRepository(open_database(data_dir / "db.sqlite"))
     # 読む API はすべての種類を読み、AI のツールは種類ごとに読み書きする
     artifact_reader = ArtifactReader(data_dir / "artifacts")
-    model = OpenAIResponsesModel(
-        model_name(), provider=OpenAIChatGPTProvider(credential_source=credential_source)
-    )
-    engine = create_chat_engine(
-        model,
-        slide_artifact_repo=artifact_reader.of(SLIDES),
-        slide_check=slide_check,
-        html_artifact_repo=artifact_reader.of(HTML),
-        html_check=html_check,
-        markdown_artifact_repo=artifact_reader.of(MARKDOWN),
+    engine = ConnectedChatEngine(
+        current_model,
+        partial(
+            create_chat_engine,
+            slide_artifact_repo=artifact_reader.of(SLIDES),
+            slide_check=slide_check,
+            html_artifact_repo=artifact_reader.of(HTML),
+            html_check=html_check,
+            markdown_artifact_repo=artifact_reader.of(MARKDOWN),
+        ),
     )
 
     app = FastAPI(title="Quri Desktop local API")

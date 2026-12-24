@@ -8,6 +8,8 @@ if (process.isMainFrame && location.protocol === "file:") {
     copyQuriLoginUrl: () => ipcRenderer.invoke("setup:quri-copy-url"),
     chatgptLogin: () => ipcRenderer.invoke("setup:chatgpt-login"),
     copyChatgptLoginUrl: () => ipcRenderer.invoke("setup:chatgpt-copy-url"),
+    connectApiKey: (apiKey) => ipcRenderer.invoke("setup:connect-api-key", apiKey),
+    disconnectAi: () => ipcRenderer.invoke("setup:disconnect-ai"),
     openApp: () => ipcRenderer.invoke("setup:open-app"),
     onQuriCode: (callback) => {
       ipcRenderer.on("setup:quri-code", (_event, code: string, url: string) => callback(code, url));

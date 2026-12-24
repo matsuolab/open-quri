@@ -98,6 +98,69 @@ describe("準備画面の ChatGPT へのサインイン", () => {
   });
 });
 
+describe("準備画面の API キーでの接続", () => {
+  const opened = openForEachTest();
+  const REASON = "API キーが正しくないか、無効になっています。";
+
+  interface ConnectRequest {
+    id: string;
+    method: string;
+    params: { api_key: string };
+  }
+
+  const connectRequests = (running: RunningApp) =>
+    (running.receivedByBackend() as ConnectRequest[]).filter(({ method }) => method === "connect_api_key");
+
+  /** キーを入れて Enter を押し、バックエンドに届いた要求を返す */
+  async function submitKey(running: RunningApp, key: string): Promise<ConnectRequest> {
+    const before = connectRequests(running).length;
+    await running.page.fill("#api-key", key);
+    await running.page.press("#api-key", "Enter");
+    await expect.poll(() => connectRequests(running).length).toBe(before + 1);
+    return connectRequests(running)[before];
+  }
+
+  it("確かめる間は押せず、使えなければ理由を見せて直させ、使えれば入力を消して接続済みにする", async () => {
+    const running = opened();
+    const { page } = running;
+    await page.waitForSelector("#ai-connect:visible");
+    expect(await page.getAttribute("#api-key", "type")).toBe("password");
+
+    const rejected = await submitKey(running, "sk-wrong");
+    expect(rejected.params.api_key).toBe("sk-wrong");
+    expect(await page.isDisabled("#api-key-connect")).toBe(true);
+    await running.sendFromBackend({ id: rejected.id, event: "error", message: REASON });
+    await expect.poll(() => page.textContent("#api-key-error")).toBe(REASON);
+    expect(await page.inputValue("#api-key")).toBe("sk-wrong");
+    expect(await page.isDisabled("#api-key-connect")).toBe(false);
+
+    const accepted = await submitKey(running, "sk-right");
+    running.answerStatus({ event: "status", connection: "api_key", model: "test-model" });
+    await running.sendFromBackend({ id: accepted.id, event: "done" });
+    await expect
+      .poll(() => page.textContent("#ai-status"))
+      .toBe("OpenAI の API キーで接続済み（モデル test-model）");
+    expect(await page.textContent("#api-key-error")).toBe("");
+    expect(await page.inputValue("#api-key")).toBe("");
+    expect(await page.isVisible("#ai-connect")).toBe(false);
+
+    running.answerStatus({ event: "status", connection: null, model: "test-model" });
+    await page.click("#ai-disconnect");
+    await page.waitForSelector("#ai-connect:visible");
+    expect(await page.textContent("#ai-status")).toBe("接続していません");
+  });
+
+  it("バックエンドが預けた API キーを、読み出しに応じて返す", async () => {
+    const running = opened();
+    await running.sendFromBackend({ event: "secret_save", name: "openai-api-key", value: "sk-right" });
+    await running.sendFromBackend({ event: "secret_load", request_id: "k1", name: "openai-api-key" });
+
+    await expect
+      .poll(() => running.receivedByBackend().at(-1))
+      .toEqual({ method: "secret_result", params: { request_id: "k1", value: "sk-right" } });
+  });
+});
+
 // 画面のない Linux には鍵を預ける先がなく、safeStorage は暗号化を断る。利用者がキーチェーンの使用を許可しなかったときと同じ道を通る
 describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
   const opened = openForEachTest();
@@ -130,12 +193,12 @@ describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
     });
     expect(filesContaining(await userData(running), "refresh-secret")).toEqual([]);
 
-    running.answerStatus({ event: "status", signed_in: true, model: "test-model" });
+    running.answerStatus({ event: "status", connection: "chatgpt", model: "test-model" });
     await running.page.reload();
     await expect
-      .poll(() => running.page.textContent("#chatgpt-status"))
+      .poll(() => running.page.textContent("#ai-status"))
       .toBe(
-        "接続済み（モデル test-model）。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。",
+        "ChatGPT のプランで接続済み（モデル test-model）。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。",
       );
   });
 
@@ -149,7 +212,7 @@ describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
     });
     await running.page.reload();
     await expect
-      .poll(() => running.page.textContent("#chatgpt-status"))
+      .poll(() => running.page.textContent("#ai-status"))
       .toContain("保存した接続の情報を読めませんでした");
   });
 });

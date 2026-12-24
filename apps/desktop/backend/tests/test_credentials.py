@@ -15,6 +15,8 @@ from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenA
 from quri_desktop_backend import server
 from quri_desktop_backend.credentials import ChatGPTCredentialStore
 
+from .fake_main_process import FakeMainProcess
+
 CREDENTIALS = OpenAIChatGPTCredentials(
     client_id="client-1",
     access_token="access-1",
@@ -24,42 +26,22 @@ CREDENTIALS = OpenAIChatGPTCredentials(
 )
 
 
-class _FakeMainProcess:
-    """保管の依頼に、メインプロセスの代わりに答える"""
-
-    def __init__(self) -> None:
-        self.stored: str | None = None
-        self.backend: server.Backend | None = None
-
-    def receive(self, message: dict[str, Any]) -> None:
-        match message["event"]:
-            case "secret_save":
-                assert message["name"] == "chatgpt-credentials"
-                self.stored = message["value"]
-            case "secret_load":
-                assert self.backend is not None
-                self.backend.result_resolvers()["secret_result"](
-                    {"request_id": message["request_id"], "value": self.stored}
-                )
-
-
 @pytest.fixture
-def main_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _FakeMainProcess:
+def main_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeMainProcess:
     monkeypatch.setenv("QURI_DESKTOP_DATA_DIR", str(tmp_path))
-    main = _FakeMainProcess()
+    main = FakeMainProcess()
     monkeypatch.setattr(server, "_emit", main.receive)
-    main.backend = server.Backend()
     return main
 
 
-async def _signed_in(backend: server.Backend) -> bool:
+async def _connection(backend: server.Backend) -> str | None:
     events: list[dict[str, Any]] = []
     await backend.status(events.append, {})
-    return events[-1]["signed_in"]
+    return events[-1]["connection"]
 
 
 def test_login_hands_credentials_to_main_process_and_writes_no_file(
-    main_process: _FakeMainProcess, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    main_process: FakeMainProcess, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """サインインすると資格情報をメインプロセスに預け、バックエンドはファイルに書かない"""
 
@@ -72,28 +54,26 @@ def test_login_hands_credentials_to_main_process_and_writes_no_file(
     monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", finish)
     monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
     backend = main_process.backend
-    assert backend is not None
 
-    async def scenario() -> tuple[bool, bool, bool]:
-        before = await _signed_in(backend)
+    async def scenario() -> tuple[str | None, str | None, str | None]:
+        before = await _connection(backend)
         await backend.login(lambda _event: None, {})
-        after_login = await _signed_in(backend)
-        await backend.logout(lambda _event: None, {})
-        return before, after_login, await _signed_in(backend)
+        after_login = await _connection(backend)
+        await backend.disconnect(lambda _event: None, {})
+        return before, after_login, await _connection(backend)
 
-    assert asyncio.run(scenario()) == (False, True, False)
-    assert main_process.stored is None
+    assert asyncio.run(scenario()) == (None, "chatgpt", None)
+    assert main_process.stored == {}
     written = [p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file()]
     assert not [text for text in written if "refresh-1" in text]
 
 
-def test_next_login_reuses_issued_client_id(main_process: _FakeMainProcess) -> None:
+def test_next_login_reuses_issued_client_id(main_process: FakeMainProcess) -> None:
     """2 回目のサインインでは、前に発行された client_id を使う"""
     backend = main_process.backend
-    assert backend is not None
 
     async def scenario() -> str:
-        main_process.stored = json.dumps(asdict(CREDENTIALS))
+        main_process.stored["chatgpt-credentials"] = json.dumps(asdict(CREDENTIALS))
         events: list[dict[str, Any]] = []
         login = asyncio.create_task(backend.login(events.append, {}))
         while not events:
