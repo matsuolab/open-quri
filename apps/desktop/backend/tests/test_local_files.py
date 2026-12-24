@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
 import tracemalloc
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from quri_desktop_backend import server
+from quri_desktop_backend.local_files import tools
 from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.local_files.tools import local_file_tools
 
@@ -150,10 +153,27 @@ def test_選んだフォルダは保存して_作り直しても読める(
 
 def test_外したフォルダの中は_もう読めない(folders: LocalFolders, lectures: Path) -> None:
     folders.add(lectures)
-    folders.remove(lectures)
+    folders.remove(folders.roots()[0])
 
     assert folders.roots() == []
     assert _read(folders, lectures / "配布資料.pdf").startswith("読めません: ")
+
+
+def test_外すのは_登録したパスのフォルダだけで_いまのリンク先のフォルダは残す(
+    folders: LocalFolders, tmp_path: Path
+) -> None:
+    moved, kept = tmp_path / "A", tmp_path / "B"
+    moved.mkdir()
+    kept.mkdir()
+    folders.add(moved)
+    folders.add(kept)
+    registered_moved, registered_kept = folders.roots()
+    moved.rename(tmp_path / "移動先")
+    moved.symlink_to(kept, target_is_directory=True)
+
+    folders.remove(registered_moved)
+
+    assert folders.roots() == [registered_kept]
 
 
 def test_フォルダでないものは選べない(folders: LocalFolders, lectures: Path) -> None:
@@ -180,6 +200,62 @@ def test_一覧には_フォルダの外を指すシンボリックリンクを�
     folders.add(lectures)
 
     assert _list(folders) == _readable(lectures)
+
+
+def test_一覧は_隠しフォルダとアプリのデータのフォルダの中を調べない(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    folders = LocalFolders(home / "app-data" / "local-folders.json")
+    for name in [".git/objects", "app-data/local-api", "講義"]:
+        (home / name).mkdir(parents=True)
+    folders.add(home)
+    scanned: list[str] = []
+    scandir = os.scandir
+
+    def record(path: str) -> Iterator[os.DirEntry[str]]:
+        scanned.append(Path(path).name)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", record)
+
+    assert _list(folders) == []
+    assert scanned == ["home", "講義"]
+
+
+def _many_files(folder: Path, count: int) -> None:
+    folder.mkdir()
+    for n in range(count):
+        (folder / f"{n:04}.txt").write_text("メモ", encoding="utf-8")
+
+
+def test_一覧は_上限ちょうどなら全部を返す(folders: LocalFolders, tmp_path: Path) -> None:
+    _many_files(tmp_path / "多い", 500)
+    folders.add(tmp_path / "多い")
+
+    assert len(_list(folders)) == 500
+
+
+def test_一覧は_上限を超える1件を見つけたら探すのを止め_フォルダの絞り方を伝える(
+    folders: LocalFolders, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _many_files(tmp_path / "多い", 510)
+    folders.add(tmp_path / "多い")
+    opened: list[Path] = []
+    is_readable = tools.is_readable
+
+    def record(path: Path) -> bool:
+        opened.append(path)
+        return is_readable(path)
+
+    monkeypatch.setattr(tools, "is_readable", record)
+
+    result = json.loads(_tools(folders)["list_local_files"]())
+
+    assert len(result["files"]) == 500
+    assert "ほかにもファイルがあります" in result["message"]
+    assert "準備画面の「手元のフォルダ」" in result["message"]
+    assert len(opened) == 501
 
 
 def test_フォルダを選んでいなければ_一覧は選び方を伝える(folders: LocalFolders) -> None:
@@ -242,16 +318,37 @@ def test_長いファイルは_上限の手前のページで止め_続きの読
     assert text.endswith("続きは start=3 で読んでください。")
 
 
+_RESUME_GUIDE = re.compile(r"続きは start=(\d+)(?:, offset=(\d+))? で読んでください。$")
+
+
 def _follow(folders: LocalFolders, path: Path) -> list[str]:
     """結果の最後の「続きは …」に従って、最後まで読んだ結果を順に返す"""
     results = [_read(folders, path)]
-    while match := re.search(
-        r"続きは start=(\d+)(?:, offset=(\d+))? で読んでください。$", results[-1]
-    ):
+    while match := _RESUME_GUIDE.search(results[-1]):
         assert len(results) < 10
         start, offset = int(match[1]), int(match[2] or 0)
         results.append(_read(folders, path, start=start, offset=offset))
     return results
+
+
+def _body(result: str) -> str:
+    """結果から、先頭のファイル名の行と、あれば最後の続きの案内を除いた本文"""
+    body = result.split("\n\n", 1)[1]
+    return body.rsplit("\n\n", 1)[0] if _RESUME_GUIDE.search(body) else body
+
+
+def test_空行の多いテキストも_行番号と改行を含めて上限に収め_続きを読める(
+    folders: LocalFolders, lectures: Path
+) -> None:
+    (lectures / "空行.txt").write_text("\n" * 8_000, encoding="utf-8")
+    folders.add(lectures)
+
+    results = _follow(folders, lectures / "空行.txt")
+
+    assert len(results) == 2
+    bodies = [_body(result) for result in results]
+    assert all(len(body) <= 40_000 for body in bodies)
+    assert "\n".join(bodies) == "\n".join(f"{n}\t" for n in range(1, 8_001))
 
 
 def test_上限より長い1枚のスライドは_同じスライドの途中から続きを読める(
@@ -263,10 +360,11 @@ def test_上限より長い1枚のスライドは_同じスライドの途中か
 
     results = _follow(folders, long_deck)
 
-    assert all(len(result) < 41_000 for result in results)
-    assert results[0].endswith("続きは start=1, offset=40000 で読んでください。")
+    assert all(len(_body(result)) <= 40_000 for result in results)
+    first = 40_000 - len("--- スライド 1 ---\n")
+    assert results[0].endswith(f"続きは start=1, offset={first} で読んでください。")
     assert "おわり" in results[1]
-    assert results[-1].endswith("--- スライド 2 ---\n次\nい")
+    assert _body(results[-1]).endswith("--- スライド 2 ---\n次\nい")
 
 
 def test_上限より長い1行は_同じ行の途中から末尾まで読める(
@@ -380,6 +478,26 @@ def test_テキストでないファイルは_一覧に出さず_読めないと
         assert _read(folders, lectures / name).startswith("読めません: ")
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"a" * 8_192 + b"\x00",
+        b"a" * 200_000 + b"\x00",
+        "あ\x00い".encode("utf-8-sig"),
+        ("あ" * 100_000 + "\x00").encode("utf-16"),
+    ],
+    ids=["先頭の直後", "2つ目以降のかたまり", "UTF-8のBOMあり", "UTF-16"],
+)
+def test_NULを含むファイルは_どこにあっても一覧に出さず_読めないと返す(
+    folders: LocalFolders, lectures: Path, data: bytes
+) -> None:
+    (lectures / "NUL.txt").write_bytes(data)
+    folders.add(lectures)
+
+    assert _list(folders) == _readable(lectures)
+    assert _read(folders, lectures / "NUL.txt").startswith("読めません: ")
+
+
 def test_壊れたファイルは_読めないと返す(folders: LocalFolders, lectures: Path) -> None:
     (lectures / "壊れた.pdf").write_bytes(b"not a pdf")
     folders.add(lectures)
@@ -403,7 +521,9 @@ def test_メインプロセスから_フォルダを足して外すと_そのと
         {"event": "folders", "folders": [str(lectures.resolve())]}
     ]
     assert call("folders", {}) == [{"event": "folders", "folders": [str(lectures.resolve())]}]
-    assert call("remove_folder", {"path": str(lectures)}) == [{"event": "folders", "folders": []}]
+    assert call("remove_folder", {"path": str(lectures.resolve())}) == [
+        {"event": "folders", "folders": []}
+    ]
 
 
 def test_空のファイルは_中身がないと返す(folders: LocalFolders, lectures: Path) -> None:

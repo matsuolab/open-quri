@@ -16,7 +16,7 @@ from pptx.shapes.group import GroupShape
 from pptx.slide import Slide
 from pypdf import PdfReader
 
-# テキストかどうかを見分けるために読む、ファイルの先頭の大きさ
+# 試す文字コードを絞るために読む、ファイルの先頭の大きさ
 _SNIFF_BYTES = 8192
 # テキストを少しずつ読む大きさ（文字）。大きいファイルや長い行も、これだけずつメモリに載せる
 _CHUNK_CHARS = 65536
@@ -95,12 +95,10 @@ def _decodes(data: bytes, encoding: str) -> bool:
 
 
 def _candidate_encodings(head: bytes) -> list[str]:
-    """ファイルの先頭のバイトから見た、試す文字コード。バイナリなら空"""
+    """ファイルの先頭のバイトから見た、試す文字コード"""
     for bom, encoding in _BOMS:
         if head.startswith(bom):
             return [encoding]
-    if b"\x00" in head:
-        return []
     return [encoding for encoding in _ENCODINGS if _decodes(head, encoding)]
 
 
@@ -109,12 +107,14 @@ def _head(path: Path) -> bytes:
         return file.read(_SNIFF_BYTES)
 
 
-def _count_lines(path: Path, encoding: str) -> int:
-    """行の数。その文字コードで最後まで読めなければ UnicodeDecodeError"""
+def _count_lines(path: Path, encoding: str) -> int | None:
+    """行の数。NUL を含む（バイナリ）なら None。その文字コードで最後まで読めなければ UnicodeDecodeError"""
     count = 0
     last = ""
     with path.open(encoding=encoding, newline=None) as file:
         while chunk := file.read(_CHUNK_CHARS):
+            if "\x00" in chunk:
+                return None
             count += chunk.count("\n")
             last = chunk[-1]
     return count + (1 if last and last != "\n" else 0)
@@ -154,14 +154,18 @@ def _text_sections(path: Path, encoding: str) -> Sections:
     return sections
 
 
-def _open_text(path: Path) -> Document:
+def _open_text(path: Path) -> Document | None:
+    """テキストのファイルを開く。テキストでなければ None
+
+    先頭だけでは後ろにある NUL や読めない文字を見落とすので、最後まで読んで見分ける。
+    """
     for encoding in _candidate_encodings(_head(path)):
         try:
             total = _count_lines(path, encoding)
         except UnicodeDecodeError:
             continue
-        return Document(total, _text_sections(path, encoding))
-    raise ValueError(f"テキストとして読めません: {path}")
+        return None if total is None else Document(total, _text_sections(path, encoding))
+    return None
 
 
 @dataclass(frozen=True)
@@ -169,7 +173,7 @@ class Format:
     """ファイルの種類ごとの、区切りの呼び名、開き方と、AI に渡すときの書き方"""
 
     noun: str
-    open: Callable[[Path], Document]
+    open: Callable[[Path], Document | None]
     render: Callable[[int, str], str]
     separator: str
 
@@ -186,8 +190,10 @@ TEXT = Format("行", _open_text, lambda number, line: f"{number}\t{line}", "\n")
 _BY_SUFFIX = {".pdf": PDF, ".pptx": PPTX}
 
 
-def format_of(path: Path) -> Format | None:
-    """読める種類のファイルなら、その取り出し方。読めない種類（バイナリなど）は None"""
-    if known := _BY_SUFFIX.get(path.suffix.lower()):
-        return known
-    return TEXT if _candidate_encodings(_head(path)) else None
+def format_of(path: Path) -> Format:
+    return _BY_SUFFIX.get(path.suffix.lower(), TEXT)
+
+
+def is_readable(path: Path) -> bool:
+    """一覧に出してよいか。テキストは読むときと同じ見分け方をし、PDF と PowerPoint は開かずに拡張子で決める"""
+    return format_of(path) is not TEXT or _open_text(path) is not None

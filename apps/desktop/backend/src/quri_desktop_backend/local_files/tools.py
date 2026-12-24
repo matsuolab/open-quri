@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from quri_desktop_backend.local_files.documents import Document, Format, format_of
+from quri_desktop_backend.local_files.documents import Document, Format, format_of, is_readable
 from quri_desktop_backend.local_files.folders import LocalFolders
 
 logger = logging.getLogger(__name__)
@@ -21,12 +21,13 @@ LOCAL_FILES_INSTRUCTIONS = """\
 - 図や画像の中の文字は読めない。読めなかった部分は推測で補わず、そう伝える。
 """
 
-# 1 回で返す量の上限（文字）。超えるページは次の呼び出しで読ませる
+# 1 回で返す本文の上限（文字。行の番号や区切りも含む）。超えるページは次の呼び出しで読ませる
 _MAX_CHARS = 40_000
 # 一覧に出す数の上限。超えたら、フォルダを絞ってもらう
 _MAX_FILES = 500
 
 _NO_FOLDERS = "読めるフォルダがありません。学ぶ人に、準備画面の「手元のフォルダ」で読ませたいフォルダを選んでもらってください。"
+_MORE_FILES = "ほかにもファイルがあります。探しているものがなければ、学ぶ人に、準備画面の「手元のフォルダ」で広いフォルダを外し、読ませたいファイルのあるフォルダに絞って選び直してもらってください。"
 
 
 class LocalFileTools:
@@ -35,28 +36,20 @@ class LocalFileTools:
 
     def list_local_files(self) -> str:
         """学ぶ人が選んだフォルダにある、読めるファイルの一覧（path・大きさ）を JSON で返す。"""
-        roots = self._folders.roots()
-        if not roots:
+        if not self._folders.roots():
             return _NO_FOLDERS
-        # 読むときと同じ確かめ方で、フォルダの外を指すシンボリックリンクや隠しファイルは名前も大きさも出さない
-        files = sorted(
-            {
-                resolved
-                for root in roots
-                for path in root.rglob("*")
-                if (resolved := self._folders.resolve(str(path))) is not None
-                and _readable(resolved)
-            }
-        )
-        listed = [{"path": str(p), "kilobytes": p.stat().st_size // 1024} for p in files]
-        if len(listed) > _MAX_FILES:
-            return json.dumps(
-                {
-                    "files": listed[:_MAX_FILES],
-                    "message": f"ほかに {len(listed) - _MAX_FILES} 個あります。",
-                },
-                ensure_ascii=False,
-            )
+        files: set[Path] = set()
+        more = False
+        for path in self._folders.files():
+            if path in files or not _readable(path):
+                continue
+            if len(files) == _MAX_FILES:
+                more = True
+                break
+            files.add(path)
+        listed = [{"path": str(p), "kilobytes": p.stat().st_size // 1024} for p in sorted(files)]
+        if more:
+            return json.dumps({"files": listed, "message": _MORE_FILES}, ensure_ascii=False)
         return json.dumps(listed, ensure_ascii=False)
 
     async def read_local_file(
@@ -93,15 +86,16 @@ def _take(format_: Format, document: Document, first: int, last: int, offset: in
     blocks: list[str] = []
     used = 0
     for number, text in zip(range(first, last + 1), sections, strict=False):
-        if not blocks and len(text) > _MAX_CHARS:
-            # 1 つの区切りだけで上限を超えるときは、切ったところから同じ区切りの続きを読ませる
-            head = format_.render(number, text[:_MAX_CHARS])
-            return _Excerpt([head], number, (number, offset + _MAX_CHARS))
         block = format_.render(number, text)
-        if blocks and used + len(block) > _MAX_CHARS:
-            return _Excerpt(blocks, number - 1, (number, 0))
+        added = len(block) + (len(format_.separator) if blocks else 0)
+        if used + added > _MAX_CHARS:
+            if blocks:
+                return _Excerpt(blocks, number - 1, (number, 0))
+            # 1 つの区切りだけで上限を超えるときは、切ったところから同じ区切りの続きを読ませる
+            room = _MAX_CHARS - len(format_.render(number, ""))
+            return _Excerpt([format_.render(number, text[:room])], number, (number, offset + room))
         blocks.append(block)
-        used += len(block)
+        used += added
     return _Excerpt(blocks, first + len(blocks) - 1, None)
 
 
@@ -117,9 +111,9 @@ def _resume_guide(noun: str, number: int, position: int) -> str:
 def _read(path: Path, start: int, end: int | None, offset: int) -> str:
     try:
         format_ = format_of(path)
-        if format_ is None:
-            return f"読めません: PDF・PowerPoint・テキストのファイルではありません: {path}"
         document = format_.open(path)
+        if document is None:
+            return f"読めません: PDF・PowerPoint・テキストのファイルではありません: {path}"
         noun = format_.noun
         if document.total == 0:
             return f"「{path.name}」 全 0 {noun}（中身がありません）"
@@ -147,7 +141,7 @@ def _read(path: Path, start: int, end: int | None, offset: int) -> str:
 
 def _readable(path: Path) -> bool:
     try:
-        return format_of(path) is not None
+        return is_readable(path)
     except OSError:
         return False
 
