@@ -161,6 +161,29 @@ describe("準備画面の API キーでの接続", () => {
   });
 });
 
+describe("AI への接続が無効になったとき", () => {
+  const opened = openForEachTest();
+
+  it.each([
+    ["chatgpt", "ChatGPT との接続が無効になりました"],
+    ["api_key", "OpenAI の API キーが無効になりました"],
+  ])("学習の画面から準備画面に戻し、%s の理由と、接続し直す操作を見せる", async (rejected, reason) => {
+    const running = opened();
+    const { page } = running;
+    await page.evaluate(() => void window.desktop.openApp());
+    await expect.poll(() => page.url()).toMatch(/^app:/);
+
+    running.answerStatus({ event: "status", connection: null, model: "test-model", rejected });
+    await running.sendFromBackend({ event: "connection_required" });
+
+    await expect.poll(() => page.url()).toMatch(/setup\.html$/);
+    await expect.poll(() => page.textContent("#ai-status")).toContain(reason);
+    expect(await page.isVisible("#chatgpt-login")).toBe(true);
+    expect(await page.isVisible("#api-key-connect")).toBe(true);
+    expect(await page.isDisabled("#open-app")).toBe(true);
+  });
+});
+
 // 画面のない Linux には鍵を預ける先がなく、safeStorage は暗号化を断る。利用者がキーチェーンの使用を許可しなかったときと同じ道を通る
 describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
   const opened = openForEachTest();

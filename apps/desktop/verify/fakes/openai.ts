@@ -14,6 +14,9 @@ const REJECTED_API_KEYS = new Map([
   ["sk-verify-invalid", { status: 401, code: "invalid_api_key" }],
   ["sk-verify-no-credit", { status: 429, code: "insufficient_quota" }],
 ]);
+// 本物の OpenAI で起こる、質問に答えられない状態。接続し直しが要るのは revoked だけ
+const CONDITIONS = ["normal", "revoked", "unavailable", "usage-limit"] as const;
+export type OpenAICondition = (typeof CONDITIONS)[number];
 const CLIENT_ID = "verify-chatgpt-client";
 const PLAN_USAGE_SCOPE = "chatgpt.tokens.use.direct";
 const CALLBACK_ATTEMPTS = 50;
@@ -38,6 +41,17 @@ export function parseModelReply(text: string): ModelReply {
   }
   return value as ModelReply;
 }
+
+export function parseCondition(text: string): OpenAICondition {
+  const condition = CONDITIONS.find((name) => name === text);
+  if (!condition) throw new Error(`OpenAI の状態は ${CONDITIONS.join("・")} のどれかで渡してください`);
+  return condition;
+}
+
+const refuse = (status: number, code: string) =>
+  Response.json({ error: { message: `動作確認用に断りました: ${code}`, code } }, { status });
+
+const bearerOf = (request: Request) => request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
 
 function idToken(nonce: string): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -123,6 +137,10 @@ export class FakeOpenAI {
   private readonly nonces = new Map<string, string>();
   private readonly onModelRequest: (body: unknown) => void;
   private count = 0;
+  private condition: Exclude<OpenAICondition, "revoked"> = "normal";
+  // 取り消したあとに使えるようになったトークンと API キー。取り消すまでは null で、前の起動で保存されたものも含めてどれも受け付ける
+  private usable: Set<string> | null = null;
+  private readonly refusedKeys = new Set<string>();
 
   constructor(onModelRequest: (body: unknown) => void) {
     this.onModelRequest = onModelRequest;
@@ -131,6 +149,12 @@ export class FakeOpenAI {
   /** モデルへの次の要求に返すものを足す。足したものがなくなったら、固定の文を返す */
   enqueue(reply: ModelReply): void {
     this.replies.push(reply);
+  }
+
+  /** 次の要求からの状態を決める。revoked は今の資格情報だけを取り消し、接続し直すと使える */
+  become(condition: OpenAICondition): void {
+    if (condition === "revoked") this.usable = new Set();
+    this.condition = condition === "revoked" ? "normal" : condition;
   }
 
   /** 開いたサインイン画面（signIn）で許可した・拒んだときと同じ通知を、バックエンドの受け口へ送る */
@@ -165,12 +189,24 @@ export class FakeOpenAI {
     return Response.json({ error: { message: `動作確認用の OpenAI にない要求です: ${pathname}` } }, { status: 404 });
   }
 
+  private isRevoked(credential: string): boolean {
+    return this.usable !== null && !this.usable.has(credential);
+  }
+
   private token(params: URLSearchParams): Response {
+    if (this.condition === "unavailable") return Response.json({ error: "server_error" }, { status: 503 });
+    const refreshToken = params.get("refresh_token");
+    if (refreshToken !== null && this.isRevoked(refreshToken)) {
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
     const number = ++this.count;
     const nonce = this.nonces.get(params.get("code") ?? "");
+    const access_token = `verify-chatgpt-access-${number}`;
+    const refresh_token = `verify-chatgpt-refresh-${number}`;
+    this.usable?.add(access_token).add(refresh_token);
     return Response.json({
-      access_token: `verify-chatgpt-access-${number}`,
-      refresh_token: `verify-chatgpt-refresh-${number}`,
+      access_token,
+      refresh_token,
       scope: `openid offline_access ${PLAN_USAGE_SCOPE}`,
       // 更新のときは ID トークンを返さない（nonce はサインインのときだけ確かめられる）
       ...(nonce === undefined ? {} : { id_token: idToken(nonce) }),
@@ -178,12 +214,19 @@ export class FakeOpenAI {
   }
 
   private async respond(request: Request): Promise<Response> {
-    const rejected = REJECTED_API_KEYS.get(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "");
-    if (rejected) {
-      const { status, code } = rejected;
-      return Response.json({ error: { message: `動作確認用に断るキーです: ${code}`, code } }, { status });
-    }
+    const credential = bearerOf(request);
+    const rejected = REJECTED_API_KEYS.get(credential);
+    if (rejected) return refuse(rejected.status, rejected.code);
+    // 期限の切れたアクセストークンと同じく断り、トークンの取り直しまで進ませる
+    if (this.condition === "unavailable") return refuse(credential.startsWith("sk-") ? 503 : 401, "unavailable");
+    if (this.condition === "usage-limit") return refuse(429, "subscription_sharing_usage_limit_exceeded");
     const body = (await request.json()) as { model: string; stream?: boolean };
+    // 接続するときの確認（ストリームを使わない）で初めて見る API キーは、新しいキーとして受け付ける
+    if (!body.stream && !this.refusedKeys.has(credential)) this.usable?.add(credential);
+    if (this.isRevoked(credential)) {
+      this.refusedKeys.add(credential);
+      return refuse(401, "invalid_api_key");
+    }
     this.onModelRequest(body);
     // API キーの確認だけがストリームを使わない。会話のために足した回答を使い切らないよう、固定の応答を返す
     if (!body.stream) {

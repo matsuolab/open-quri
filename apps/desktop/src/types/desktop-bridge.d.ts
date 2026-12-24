@@ -10,8 +10,13 @@ interface SetupStatus {
   quriSignedIn: boolean;
   // 保存したログイン情報を読めなかった（キーチェーンの確認で拒否されたなど）
   quriLoginUnreadable: boolean;
-  // connection が null なら接続していない。storage は、いまの接続（なければ、保存してあった接続）の情報の保管の状態
-  ai: { connection: AiConnectionKind | null; model: string; storage: SecretStorage };
+  // connection が null なら接続していない。storage は、いまの接続（なければ、保存してあった接続）の情報の保管の状態。rejected は、OpenAI に断られて無効になり、まだ接続し直していない接続
+  ai: {
+    connection: AiConnectionKind | null;
+    model: string;
+    storage: SecretStorage;
+    rejected: AiConnectionKind | null;
+  };
 }
 
 interface DesktopBridge {

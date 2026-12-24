@@ -1,12 +1,16 @@
 """AI への接続。ChatGPT のプランか OpenAI の API キーの、どちらか 1 つを使う"""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from typing import Literal
 
-from pydantic_ai.exceptions import UserError
+from pydantic_ai.exceptions import ModelHTTPError, UserError
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModel
-from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTProvider
+from pydantic_ai.providers.openai_chatgpt import (
+    CredentialsRefreshError,
+    OpenAIChatGPTCredentials,
+    OpenAIChatGPTProvider,
+)
 from quri_chat_core.domain.model_policy import ModelPolicy
 from quri_chat_core.infrastructure.agent_factory import create_openai_model
 from quri_chat_core.infrastructure.config import OpenAICredentials
@@ -14,6 +18,33 @@ from quri_chat_core.infrastructure.config import OpenAICredentials
 from quri_desktop_backend.credentials import ChatGPTCredentialStore
 
 ConnectionKind = Literal["chatgpt", "api_key"]
+
+
+def _causes(error: BaseException | None) -> Iterator[BaseException]:
+    while error is not None:
+        yield error
+        error = error.__cause__ or error.__context__
+
+
+def _refresh_token_rejected(error: Exception) -> bool:
+    """更新用トークンが使えなくなり、サインインし直すしかない失敗か
+
+    OpenAI の SDK は更新の失敗を通信エラーとして包むので、元の失敗までたどる。更新の失敗には一時的な障害も
+    含まれ、pydantic-ai は「使えないトークン」のエラーコードだったことをメッセージでだけ区別する。
+    """
+    return any(
+        isinstance(cause, CredentialsRefreshError) and "the grant was rejected" in str(cause)
+        for cause in _causes(error)
+    )
+
+
+def _api_key_rejected(error: Exception) -> bool:
+    """キーそのものが使えなくなった失敗か。許可のない IP など、キーを替えなくても直る 401 は含めない"""
+    return (
+        isinstance(error, ModelHTTPError)
+        and error.status_code == 401
+        and error.provider_error_code == "invalid_api_key"
+    )
 
 
 class AIConnection:
@@ -30,6 +61,8 @@ class AIConnection:
         self._read_api_key = read_api_key
         self._write_api_key = write_api_key
         self._chatgpt_model = self._create_chatgpt_model()
+        # OpenAI に断られて捨てた接続。接続し直すか解除するまで、理由を見せるために覚えておく
+        self.rejected: ConnectionKind | None = None
 
     def _create_chatgpt_model(self) -> Model:
         """1 回のサインインの間は同じものを使う（1 回しか使えない更新用トークンの取り直しを、順に行わせるため）
@@ -63,6 +96,7 @@ class AIConnection:
     async def use_chatgpt(self, credentials: OpenAIChatGPTCredentials) -> None:
         await self._chatgpt.save(credentials)
         self._chatgpt_model = self._create_chatgpt_model()
+        self.rejected = None
         # プランの利用を許可しなかったときは、使えている API キーを残す
         if credentials.plan_usage_granted:
             self._write_api_key(None)
@@ -70,7 +104,33 @@ class AIConnection:
     def use_api_key(self, api_key: str) -> None:
         self._write_api_key(api_key)
         self._chatgpt.delete()
+        self.rejected = None
 
     def disconnect(self) -> None:
         self._write_api_key(None)
         self._chatgpt.delete()
+        self.rejected = None
+
+    async def drop_if_rejected(self, model: Model, error: Exception) -> None:
+        """model での回答の失敗が、接続し直さないと直らないものなら、その接続を捨てる
+
+        答える間に別の接続に替わっていたら、新しい接続には触らない。
+        """
+        if _refresh_token_rejected(error):
+            credentials = await self._chatgpt.find()
+            if credentials is None or model is not self._chatgpt_model:
+                return
+            # OpenAI は、サインインし直すときに登録済みの client_id を使い回すよう求める
+            await self._chatgpt.save(
+                OpenAIChatGPTCredentials(
+                    client_id=credentials.client_id, access_token="", refresh_token=""
+                )
+            )
+            self._chatgpt_model = self._create_chatgpt_model()
+            self.rejected = "chatgpt"
+        elif _api_key_rejected(error):
+            api_key = await self._read_api_key()
+            if not isinstance(model, OpenAIResponsesModel) or model.client.api_key != api_key:
+                return
+            self._write_api_key(None)
+            self.rejected = "api_key"

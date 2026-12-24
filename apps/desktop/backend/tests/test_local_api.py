@@ -116,7 +116,12 @@ def test_answers_with_model_connected_when_message_is_sent() -> None:
     async def current_model() -> Model:
         return connected
 
-    engine = ConnectedChatEngine(current_model, lambda model: PydanticAIChatEngine(model=model))
+    async def ignore_failure(_model: Model, _error: Exception) -> None:
+        return None
+
+    engine = ConnectedChatEngine(
+        current_model, lambda model: PydanticAIChatEngine(model=model), ignore_failure
+    )
 
     async def ask() -> str:
         events = [e async for e in engine.stream_response("質問", ())]

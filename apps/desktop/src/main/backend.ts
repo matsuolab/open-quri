@@ -4,7 +4,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 
-// バックエンドからの 1 行。どの要求への応答かを id で示す（cloud_get・slide_check・html_check・open_url・secret_* は id を持たない）
+// バックエンドからの 1 行。どの要求への応答かを id で示す（cloud_get・slide_check・html_check・open_url・secret_*・connection_required は id を持たない）
 export interface BackendEvent {
   id?: string;
   event: string;
@@ -83,6 +83,7 @@ export class Backend {
     onOpenUrl: (url: string) => void;
     onSecretLoad: (request: SecretLoad) => void;
     onSecretSave: (request: SecretSave) => void;
+    onConnectionRequired: () => void;
     onExit: (code: number | null) => void;
   }) {
     const { command, args, cwd, env } = backendCommand();
@@ -122,6 +123,10 @@ export class Backend {
       }
       if (message.event === "secret_save") {
         callbacks.onSecretSave(message as unknown as SecretSave);
+        return;
+      }
+      if (message.event === "connection_required") {
+        callbacks.onConnectionRequired();
         return;
       }
       const handler = message.id ? this.handlers.get(message.id) : undefined;

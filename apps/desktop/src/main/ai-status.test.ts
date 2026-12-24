@@ -12,6 +12,7 @@ describe("aiStatus", () => {
       connection: "api_key",
       model: "test-model",
       storage: "unsaved",
+      rejected: null,
     });
     expect(aiStatus(status("chatgpt"), { chatgpt: "ok", api_key: "unreadable" }).storage).toBe("ok");
   });
@@ -22,11 +23,21 @@ describe("aiStatus", () => {
     expect(aiStatus(status(null), { chatgpt: "ok", api_key: "ok" }).storage).toBe("ok");
   });
 
+  it("無効になって捨てた接続の種類を見せる", () => {
+    const rejected = { ...status(null), rejected: "chatgpt" };
+
+    expect(aiStatus(rejected, { chatgpt: "ok", api_key: "ok" })).toMatchObject({
+      connection: null,
+      rejected: "chatgpt",
+    });
+  });
+
   it("バックエンドが答えなければ、接続していないとして扱う", () => {
     expect(aiStatus(null, { chatgpt: "ok", api_key: "ok" })).toEqual({
       connection: null,
       model: "",
       storage: "ok",
+      rejected: null,
     });
   });
 });

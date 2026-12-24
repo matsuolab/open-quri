@@ -20,12 +20,20 @@ const CONNECTION_NAMES: Record<AiConnectionKind, string> = {
   api_key: "OpenAI の API キー",
 };
 
-function aiStatusText({ connection, model, storage }: SetupStatus["ai"]): string {
+const REJECTED_TEXTS: Record<AiConnectionKind, string> = {
+  chatgpt:
+    "ChatGPT との接続が無効になりました（期限が切れた、ChatGPT の設定で接続を外したなど）。もう一度サインインしてください。",
+  api_key:
+    "OpenAI の API キーが無効になりました（キーを削除したなど）。使えるキーで、もう一度接続してください。",
+};
+
+function aiStatusText({ connection, model, storage, rejected }: SetupStatus["ai"]): string {
   if (connection) {
     const connected = `${CONNECTION_NAMES[connection]}で接続済み（モデル ${model}）`;
     if (storage !== "unsaved") return connected;
     return `${connected}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
   }
+  if (rejected) return REJECTED_TEXTS[rejected];
   if (storage === "unreadable") {
     return "保存した接続の情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
   }

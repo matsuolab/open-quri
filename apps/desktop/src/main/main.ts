@@ -115,6 +115,8 @@ function startBackend(): void {
       backend.write({ method: "secret_result", params: { request_id, value: secretOf(name).load() } }),
     onSecretSave: ({ name, value }) =>
       value === null ? secretOf(name).delete() : secretOf(name).save(value),
+    // 質問に答えようとして AI への接続が無効だと分かったら、準備画面で接続し直してもらう
+    onConnectionRequired: () => setTimeout(showSetup, 0),
     onExit: (code) => console.error(`[backend] 終了しました (code=${code})`),
   });
 }
