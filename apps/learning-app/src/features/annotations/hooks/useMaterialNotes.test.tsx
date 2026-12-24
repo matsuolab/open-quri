@@ -405,7 +405,7 @@ describe('useMaterialNotes で離れる', () => {
     expect(createdId).toEqual(expect.any(String))
 
     fireEvent.change(field, { target: { value: '' } })
-    fireEvent.blur(field)
+    act(() => field.blur())
     const beforeUnload = new Event('beforeunload', { cancelable: true })
     try {
       await waitFor(() => expect(deletedId).toBe(createdId))

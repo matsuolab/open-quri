@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AnnotationsPanel, type AnnotationsPanelProps } from './AnnotationsPanel'
@@ -49,7 +49,7 @@ const createButton = () => screen.getByRole('button', { name: '付箋を作成' 
 function statusOf(field: HTMLElement) {
   const [statusId] = (field.getAttribute('aria-describedby') ?? '').split(' ')
   const status = document.getElementById(statusId)
-  expect(status).toHaveAttribute('role', 'status')
+  expect(screen.getAllByRole('status')).toContain(status)
   return status as HTMLElement
 }
 
@@ -392,5 +392,60 @@ describe('AnnotationsPanel の付箋の作成', () => {
 
     expect(field).toHaveFocus()
     expect(screen.queryByText('読み込み中…')).toBeNull()
+  })
+})
+
+describe('AnnotationsPanel の空の付箋から離れる操作', () => {
+  it('別のタブやアプリへ切り替えただけでは、空の付箋を離れた扱いにしない', () => {
+    const { onNoteBlur } = renderPanel({ notes: [note({ id: 'n1', body: '' })] })
+    const [field] = noteFields()
+    field.focus()
+
+    // ウィンドウがフォーカスを失うと、欄が activeElement のまま blur が来る
+    fireEvent.blur(field)
+    expect(onNoteBlur).not.toHaveBeenCalled()
+
+    field.blur()
+    expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('n1')
+  })
+
+  it('別のタブへ切り替えたとき、書いた内容のある付箋はすぐ保存できるよう知らせる', () => {
+    const { onNoteBlur } = renderPanel({ notes: [note({ id: 'n1', body: 'あ' })] })
+    const [field] = noteFields()
+    field.focus()
+
+    fireEvent.blur(field)
+
+    expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('n1')
+  })
+
+  it('ほかの付箋のボタンを押して離れるときは、クリックが届いてから空の付箋を離れた扱いにする', async () => {
+    const user = userEvent.setup()
+    const { onNoteBlur } = renderPanel({
+      notes: [
+        note({ id: 'empty', body: '', createdAt: '2026-11-02T00:00:00Z' }),
+        note({ id: 'n1', body: 'あ' }),
+      ],
+    })
+    await user.click(noteFields()[0])
+    const deleteButton = screen.getAllByRole('button', { name: '付箋を削除' })[1]
+
+    await user.pointer({ keys: '[MouseLeft>]', target: deleteButton })
+    expect(onNoteBlur).not.toHaveBeenCalled()
+    await user.pointer({ keys: '[/MouseLeft]', target: deleteButton })
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await waitFor(() => expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('empty'))
+  })
+
+  it('書いている空の付箋のゴミ箱を押すと、確認を出さずに離れた扱いにする', async () => {
+    const user = userEvent.setup()
+    const { onNoteBlur } = renderPanel({ notes: [note({ id: 'empty', body: '' })] })
+    await user.click(noteFields()[0])
+
+    await user.click(screen.getByRole('button', { name: '付箋を削除' }))
+
+    await waitFor(() => expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('empty'))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

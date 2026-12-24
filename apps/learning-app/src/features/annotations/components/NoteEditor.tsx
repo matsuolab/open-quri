@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from 'react'
+import { useId, type FocusEventHandler, type ReactNode, type Ref } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { useTranslation, type MessageKey } from '@/i18n/messages'
 import { cn } from '@/lib/utils'
@@ -31,7 +31,7 @@ export type NoteEditorProps = {
   deleteAction?: ReactNode
   textareaRef?: Ref<HTMLTextAreaElement>
   onChange: (value: string) => void
-  onBlur: () => void
+  onBlur: FocusEventHandler<HTMLTextAreaElement>
 }
 
 /** 付箋 1 件ぶんの枠。本文はプレーンな文字の欄で、保存できなかった理由と上限の超過を欄の下に出して読み上げさせる */
@@ -46,7 +46,7 @@ export function NoteEditor({
   textareaRef,
   onChange,
   onBlur,
-}: NoteEditorProps) {
+}: Readonly<NoteEditorProps>) {
   const t = useTranslation()
   const statusId = useId()
   const overById = useId()
@@ -92,9 +92,7 @@ export function NoteEditor({
       <p className={cn('flex items-start gap-1.5 text-xs text-destructive', message && 'mt-2')}>
         {message && <CircleAlert aria-hidden className="size-3.5 shrink-0 translate-y-0.5" />}
         <span>
-          <span id={statusId} role="status">
-            {message}
-          </span>
+          <output id={statusId}>{message}</output>
           {/* 超過字数は 1 字ごとに変わるので、読み上げる領域の外に置いて欄の説明からだけ読めるようにする */}
           {overBy > 0 && <span id={overById}>{t('material_note_over_by', { over: overBy })}</span>}
         </span>

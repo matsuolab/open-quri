@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslation } from '@/i18n/messages'
 import { cn } from '@/lib/utils'
+import { useNoteBlur } from '../hooks/useNoteBlur'
 import { sortNotes } from '../lib/noteOrder'
 import { resolveNotePageChip } from '../lib/notePage'
 import type { AnnotationViewer, NoteSortOrder, NoteView } from '../types'
@@ -52,12 +53,13 @@ export function AnnotationsPanel({
   onPageJump,
   loading = false,
   loadFailed = false,
-}: AnnotationsPanelProps) {
+}: Readonly<AnnotationsPanelProps>) {
   const t = useTranslation()
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createButtonRef = useRef<HTMLButtonElement>(null)
   const focusOnMountIdRef = useRef<string | null>(null)
+  const { handleBlur, isLeaving } = useNoteBlur(onNoteBlur)
   const sortedNotes = sortNotes(notes, sortOrder, viewer)
 
   return (
@@ -130,7 +132,7 @@ export function AnnotationsPanel({
                       }
                     }}
                     onChange={(body) => onNoteChange(note.id, body)}
-                    onBlur={() => onNoteBlur(note.id)}
+                    onBlur={(e) => handleBlur(note.id, e)}
                     pageChip={
                       chip.kind !== 'none' && <NotePageChip chip={chip} onJump={onPageJump} />
                     }
@@ -140,6 +142,7 @@ export function AnnotationsPanel({
                         size="icon-sm"
                         aria-label={t('material_note_delete_aria')}
                         onClick={(e) => {
+                          if (isLeaving(note.id)) return
                           deleteTriggerRef.current = e.currentTarget
                           setDeleteTargetId(note.id)
                         }}
