@@ -127,6 +127,9 @@ def test_startup_deletes_credentials_left_in_plaintext(tmp_path: Path) -> None:
     """起動すると、以前の版が暗号化せずに残した資格情報を消し、ほかのファイルは残す"""
     plaintext = tmp_path / "chatgpt-credentials.json"
     plaintext.write_text(json.dumps({"refresh_token": "refresh-1"}), encoding="utf-8")
+    # 書いている途中で落ちると残る一時ファイル
+    unfinished = tmp_path / ".chatgpt-credentials.json.ab12"
+    unfinished.write_text(json.dumps({"refresh_token": "refresh-0"}), encoding="utf-8")
     host_id = tmp_path / "host_id"
     host_id.write_text("urn:uuid:1", encoding="utf-8")
 
@@ -140,4 +143,5 @@ def test_startup_deletes_credentials_left_in_plaintext(tmp_path: Path) -> None:
     )
 
     assert not plaintext.exists()
+    assert not unfinished.exists()
     assert host_id.exists()

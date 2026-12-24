@@ -3,6 +3,22 @@ import type { SafeStorage } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 
+// 鍵が変わると、復号はまれに失敗せずでたらめな文字を返す。見分けられるよう、決まった形の JSON に包んで暗号化する
+function wrap(value: string): string {
+  return JSON.stringify({ value });
+}
+
+function unwrap(text: string): string {
+  let value: unknown;
+  try {
+    ({ value } = JSON.parse(text) as { value?: unknown });
+  } catch {
+    // JSON.parse のエラーは中身の一部を含み、ログに秘密が出かねないので、そのまま投げない
+  }
+  if (typeof value !== "string") throw new Error("復号した中身が想定の形ではありません");
+  return value;
+}
+
 export class SecretFile {
   private current: string | null = null;
   // 読めなかったときに要求のたびにキーチェーンの確認を出し続けないよう、保存したものは起動後に一度だけ読む
@@ -19,7 +35,7 @@ export class SecretFile {
     this.loaded = true;
     if (!fs.existsSync(this.file)) return null;
     try {
-      this.current = this.encryption.decryptString(fs.readFileSync(this.file));
+      this.current = unwrap(this.encryption.decryptString(fs.readFileSync(this.file)));
     } catch (error) {
       console.error(`[secret-file] ${path.basename(this.file)} を読めませんでした`, error);
       this.state = "unreadable";
@@ -34,7 +50,7 @@ export class SecretFile {
     const temporary = `${this.file}.tmp`;
     try {
       // 途中で落ちても前のものが壊れないよう、別の名前で書いてから置き換える
-      fs.writeFileSync(temporary, this.encryption.encryptString(value), { mode: 0o600 });
+      fs.writeFileSync(temporary, this.encryption.encryptString(wrap(value)), { mode: 0o600 });
       fs.renameSync(temporary, this.file);
       this.state = "ok";
     } catch (error) {
