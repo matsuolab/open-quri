@@ -168,7 +168,7 @@ class TestTraceRecord:
 
     async def test_根拠の申告はツール呼び出しではなく申告として記録する(self) -> None:
         record = await _answer(
-            _declaring_model(["QS1"]),
+            _declaring_model(["S1"]),
             retrievers={"keyword_search": [_make_block()]},
         )
 
@@ -194,20 +194,20 @@ class TestAnswerBasis:
 
     async def test_返していない参照番号はnot_returnedとして外し_書かれたとおりに残す(self) -> None:
         record = await _answer(
-            _declaring_model(["QS1", "QS2"]),
+            _declaring_model(["S1", "S2"]),
             retrievers={"keyword_search": [_make_block()]},
         )
 
         assert record.answer_basis is not None
-        assert record.answer_basis.declared_ids == (str(VISIBLE_ID), "QS2")
+        assert record.answer_basis.declared_ids == (str(VISIBLE_ID), "S2")
         assert record.answer_basis.accepted_ids == (VISIBLE_ID,)
         assert record.answer_basis.rejected == (
-            RejectedBlockId(block_id="QS2", reason="not_returned"),
+            RejectedBlockId(block_id="S2", reason="not_returned"),
         )
 
     async def test_返ったが表示可でないIDはnot_visibleとして外し_引用に出さない(self) -> None:
         record = await _answer(
-            _declaring_model(["QS1", "QS2"]),
+            _declaring_model(["S1", "S2"]),
             retrievers={
                 "keyword_search": [
                     _make_block(),

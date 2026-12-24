@@ -173,20 +173,6 @@ def _make_scripted_engine(
     return engine
 
 
-async def _streamed_text(chunks: list[str]) -> str:
-    """モデルが chunks の順に本文を返したとき、配信される本文をつなげて返す"""
-
-    async def streaming_text(_messages: list[ModelMessage], _info: AgentInfo) -> AsyncIterator[str]:
-        for chunk in chunks:
-            yield chunk
-
-    engine = PydanticAIChatEngine(
-        model=FunctionModel(stream_function=streaming_text), usage_limits=DEFAULT_USAGE_LIMITS
-    )
-    events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
-    return "".join(e.content for e in events if isinstance(e, TextDelta))
-
-
 def _make_message(role: MessageRole, content: str) -> Message:
     return Message(
         id=MessageId(value=uuid4()),
@@ -222,12 +208,10 @@ class TestRecordAnswerBasis:
         second = _make_block(block_id=UUID(int=2))
         ctx.deps.add_returned_blocks("call_1", [first, second])
 
-        await record_answer_basis(
-            ctx, "grounded", ["quri:source:QS2", "QS2", "QS3", "QS01", str(first.block_id)]
-        )
+        await record_answer_basis(ctx, "grounded", ["S2", "S2", "S3", "S01", str(first.block_id)])
         later_refs = ctx.deps.add_returned_blocks("call_2", [_make_block(block_id=UUID(int=3))])
 
-        assert later_refs == ["QS3"]
+        assert later_refs == ["S3"]
         assert ctx.deps.used_block_ids == {second.block_id}
 
 
@@ -243,7 +227,7 @@ class TestBuildSystemPrompt:
 
         assert "block_id" not in prompt
         assert "used_source_refs" in prompt
-        assert "[quri:source:QS1]" in prompt
+        assert "[quri:source:S1]" in prompt
         assert "only in record_answer_basis" in prompt
         assert "The app displays sources below the answer" in prompt
         assert "Do not include source references or citations" in prompt
@@ -875,7 +859,7 @@ class TestStreamResponseWithToolFactories:
         blocks = [_make_block(block_id=block_id)]
         engine = _make_scripted_engine(
             blocks,
-            used_source_refs=["QS1"],
+            used_source_refs=["S1"],
             result_text="回答テキスト",
         )
 
@@ -908,7 +892,7 @@ class TestStreamResponseWithToolFactories:
         ]
         engine = _make_scripted_engine(
             blocks,
-            used_source_refs=["QS1"],
+            used_source_refs=["S1"],
             result_text="教材に基づく回答です。",
         )
 
@@ -951,7 +935,7 @@ class TestStreamResponseWithToolFactories:
         engine = _make_scripted_engine(
             blocks,
             answer_type="mixed",
-            used_source_refs=["QS1"],
+            used_source_refs=["S1"],
             result_text="教材では前半だけ確認できます。一般知識として後半を補足します。",
         )
 
@@ -975,7 +959,7 @@ class TestStreamResponseWithToolFactories:
         blocks = [_make_block(block_id=block_id)]
         engine = _make_scripted_engine(
             blocks,
-            used_source_refs=["QS1"],
+            used_source_refs=["S1"],
             result_text="回答です。",
         )
 
@@ -1000,7 +984,7 @@ class TestStreamResponseWithToolFactories:
         )
         engine = _make_scripted_engine(
             [link_block, file_block],
-            used_source_refs=["QS1", "QS2"],
+            used_source_refs=["S1", "S2"],
         )
 
         source_docs = [
@@ -1021,7 +1005,7 @@ class TestStreamResponseWithToolFactories:
         """同一 block_id は SourceDocument で重複排除される"""
         block_id = UUID("22222222-2222-2222-2222-222222222222")
         blocks = [_make_block(block_id=block_id), _make_block(block_id=block_id)]
-        engine = _make_scripted_engine(blocks, used_source_refs=["QS1"])
+        engine = _make_scripted_engine(blocks, used_source_refs=["S1"])
 
         source_docs = [
             e
@@ -1046,7 +1030,7 @@ class TestStreamResponseWithToolFactories:
     async def test_検索前に申告した参照番号は後から検索しても引用しない(self) -> None:
         calls = iter(
             [
-                (_ANSWER_BASIS_TOOL_NAME, {"answer_type": "grounded", "used_source_refs": ["QS1"]}),
+                (_ANSWER_BASIS_TOOL_NAME, {"answer_type": "grounded", "used_source_refs": ["S1"]}),
                 ("keyword_search", {"query": "学習曲線"}),
             ]
         )
@@ -1077,7 +1061,7 @@ class TestStreamResponseWithToolFactories:
 
         assert [part.tool_name for part in results] == [_ANSWER_BASIS_TOOL_NAME, "keyword_search"]
         assert results[0].content == "recorded"
-        assert results[1].content == "[quri:source:QS1]\n[第1章]\nニューラルネットワークの基礎知識"
+        assert results[1].content == "[quri:source:S1]\n[第1章]\nニューラルネットワークの基礎知識"
         assert not any(isinstance(event, SourceDocument) for event in events)
 
     async def test_no_source_documents_without_answer_basis_declaration(self) -> None:
@@ -1102,7 +1086,7 @@ class TestStreamResponseWithToolFactories:
         """visible=False の教材は SourceDocument として yield されない"""
         block_id = uuid4()
         blocks = [_make_block(block_id=block_id, visible=False)]
-        engine = _make_scripted_engine(blocks, used_source_refs=["QS1"])
+        engine = _make_scripted_engine(blocks, used_source_refs=["S1"])
 
         source_docs = [
             e
@@ -1119,7 +1103,7 @@ class TestStreamResponseWithToolFactories:
             UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
         ]
         blocks = [_make_block(block_id=bid, visible=False) for bid in block_ids]
-        engine = _make_scripted_engine(blocks, used_source_refs=["QS1", "QS2"])
+        engine = _make_scripted_engine(blocks, used_source_refs=["S1", "S2"])
 
         source_docs = [
             e
@@ -1137,7 +1121,7 @@ class TestStreamResponseWithToolFactories:
             _make_block(block_id=visible_id, title="公開教材", visible=True),
             _make_block(block_id=invisible_id, title="非公開教材", visible=False),
         ]
-        engine = _make_scripted_engine(blocks, used_source_refs=["QS1", "QS2"])
+        engine = _make_scripted_engine(blocks, used_source_refs=["S1", "S2"])
 
         source_docs = [
             e
@@ -1311,47 +1295,6 @@ class TestStreamResponseWithToolFactories:
         full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
         assert full_text == "テストの回答です。"
         assert "cite" not in full_text
-
-    @pytest.mark.parametrize("one_char_deltas", [False, True])
-    @pytest.mark.parametrize(
-        ("written", "expected"),
-        [
-            ("定義です[quri:source:QS1]。続き", "定義です。続き"),
-            ("定義です quri:source:QS12、quri:source:QS3。", "定義です 。"),
-            ("定義です（[quri:source:QS1], [quri:source:QS2]）。", "定義です。"),
-            ("定義です【quri:source:QS1】【quri:source:QS2】", "定義です"),
-            ("定義です`quri:source:QS10`", "定義です"),
-            ("根拠：QS17、QS13、[QS18]。続き", "根拠：。続き"),
-        ],
-    )
-    async def test_本文に書かれた参照番号は配信しない(
-        self, written: str, expected: str, one_char_deltas: bool
-    ) -> None:
-        chunks = list(written) if one_char_deltas else [written]
-
-        assert await _streamed_text(chunks) == expected
-
-    @pytest.mark.parametrize("one_char_deltas", [False, True])
-    @pytest.mark.parametrize(
-        "written",
-        [
-            "Amazon S3 と $S_1$、S1 の和は [説明][S1] を参照（quri",
-            "quri:source: は名前空間、QS は番号の頭です。[1, 2] と `code` は残る [",
-        ],
-    )
-    async def test_参照番号でない文字列はそのまま配信する(
-        self, written: str, one_char_deltas: bool
-    ) -> None:
-        chunks = list(written) if one_char_deltas else [written]
-
-        assert await _streamed_text(chunks) == written
-
-    async def test_参照番号はフォールバック経路でも配信しない(self) -> None:
-        engine = _make_engine(result_text="テストの回答です[quri:source:QS1]")
-
-        events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
-
-        assert "".join(e.content for e in events if isinstance(e, TextDelta)) == "テストの回答です"
 
     async def test_text_without_citation_marker_is_unaffected(self) -> None:
         """マーカーを含まない通常の応答(従来モデル相当)はそのまま emit される(回帰なし)。"""
