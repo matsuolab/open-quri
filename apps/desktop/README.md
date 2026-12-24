@@ -24,9 +24,12 @@ Electron の main（src/main/router.ts）
    └─ そのほかの /v1/*                    → クラウドの Quri。main が WorkOS のトークンを付ける
 ```
 
-バックエンドは、`packages/chat-core` と `apps/demo-api` のチャット・スレッドの API を、Pydantic AI の
-`openai-chatgpt` provider（Sign in with ChatGPT）で動かします。会話はバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
+バックエンドは、learning-app の契約どおりのチャット・スレッド・フィードバックの API を自分で持ち、`packages/chat-core` の
+エンジンを Pydantic AI の `openai-chatgpt` provider（Sign in with ChatGPT）で動かします。会話はバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
 講座・講義の名前は、main にクラウドへの取得を頼みます。
+
+バックエンドだけが落ちたときは、main が待っている要求をエラーで終わらせ、次の要求が来たときに起動し直します
+（起動のたびに落ちても、要求がなければ起動を繰り返しません）。
 
 クラウドの Quri のトークンは main だけが持ち、OS の暗号化（`safeStorage`）で保存します。ChatGPT の資格情報は
 バックエンドだけが持ちます。learning-app の画面には、どちらも渡しません。ログインとサインインは OS のブラウザで行います。
@@ -119,7 +122,8 @@ pnpm typecheck   # 型検査だけ
 - 図や画像の中の文字（スキャンした PDF など）は読みません
 - PDF と PowerPoint のテキストの取り出しには pypdf（BSD-3-Clause）と python-pptx（MIT）を使います
 
-資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/` の下）。
+資格情報は OS のアプリのデータの場所に保存します（mac では `~/Library/Application Support/Quri Desktop`、Windows では
+`%APPDATA%\Quri Desktop` の下）。
 
 ## DB と移行
 
@@ -235,7 +239,6 @@ TypeScript、learning-app、Python（`scripts/build-backend.sh`）の順にビ�
 
 - `Contents/Resources/python`: 単体で動く Python（python-build-standalone）に、バックエンドのロックファイルどおりの依存と
   バックエンドを入れたもの
-- `Contents/Resources/demo-api`: バックエンドが使う demo-api の部品
 - `Contents/Resources/web-dist`: learning-app のビルド
 - `Contents/Resources/config.json`（任意）: 接続先の設定。キーは環境変数と同じ。リポジトリには置かず、ビルドする側が
   `build/config.json` を用意する（Finder から起動したアプリには環境変数が渡らないため）
@@ -252,6 +255,58 @@ electron-builder は依存を調べるために `pnpm` コマンドを呼ぶの�
 - 公証: 環境変数 `APPLE_KEYCHAIN_PROFILE` に、`xcrun notarytool store-credentials` で登録した資格情報の名前を渡すと、
   electron-builder がアプリを公証します。dmg の公証と staple は、ビルドする側で行います
 
+## 配布用のアプリを作る（Windows・x64）
+
+```bash
+pnpm dist:win   # release/Quri Desktop Setup <版>.exe を作る（署名しない）
+```
+
+Windows の上で、**Git Bash から**実行します（`scripts/build-backend.sh` を Git Bash で動かすため）。uv と Node.js 24、
+pnpm が要ります。同梱するものは mac と同じで、アプリの `resources` の下に置きます。同梱する Python は Windows 向けの
+もの（`resources/python/python.exe`）で、作ったあとに同梱物だけで読み込めるかを確かめます。
+
+CI では、デスクトップ版の Electron かバックエンドが変わった PR（draft を除く）と main への push で、Windows のランナーが
+バックエンドのテストを流し、インストーラーを作ります（`.github/workflows/desktop-windows.yml`）。インストーラーは、
+その実行の Artifacts の `quri-desktop-windows` から取り出せます（7 日で消えます）。
+
+- 署名しないので、起動するときに SmartScreen が警告を出す。ほかの PC に配るには Windows のコード署名が要る
+- CI のインストーラーは接続先の設定（`config.json`）を同梱しない。確かめる人が下の手順で置く
+
+## Windows の実機で確かめる
+
+CI で作ったインストーラーで、起動・ログイン・チャット・教材の生成を確かめる手順です。Windows 11（x64）の PC と、
+接続先の設定と、ChatGPT の個人の Plus / Pro のアカウントを用意します。
+
+1. **入れる**: CI の実行の Artifacts から `quri-desktop-windows` を取り出し、`Quri Desktop Setup <版>.exe` を実行する。
+   SmartScreen の警告が出たら「詳細情報」→「実行」を選ぶ
+2. **接続先を設定する**: インストール先（スタートメニューの「Quri Desktop」を右クリックし、「ファイルの場所を開く」で
+   たどれる。既定では `%LOCALAPPDATA%\Programs` の下）の `resources` に、`config.json` を置く。キーは「起動」の環境変数と
+   同じ（`{"QURI_CLOUD_API_URL": "...", ...}`）
+3. **起動**: スタートメニューから「Quri Desktop」を起動する
+   - [ ] 準備画面が開き、接続先の設定のエラーが出ない
+   - [ ] コンソールの黒いウィンドウが開かない（タスクマネージャーでは「Quri Desktop」の下に `python.exe` が動いている）
+4. **ログイン**: 「ブラウザで Quri にログイン」を押し、OS のブラウザでコードを確かめて承認する
+   - [ ] 準備画面が「ログイン済み」になる
+   - [ ] アプリを終了して起動し直しても「ログイン済み」のまま（ログイン情報を Windows のアカウントの鍵で暗号化して保存できている）
+5. **ChatGPT に接続**: 「ChatGPT に接続」を押し、OS のブラウザでプランの利用を許可する
+   - [ ] 準備画面に接続済みと出る
+6. **チャット**: 「Quri を開く」を押し、講座を開いて日本語で質問する
+   - [ ] 回答が少しずつ表示され、文字化けしない
+   - [ ] アプリを起動し直しても、会話（スレッド）が残っている
+7. **教材の生成**: チャットで、スライド・HTML の教材・テキストの教材をそれぞれ作ってもらう
+   - [ ] 作った教材が一覧に出て、開くと中身が表示される
+8. **終了**: ウィンドウを閉じる
+   - [ ] タスクマネージャーに「Quri Desktop」と `python.exe` が残らない
+
+うまく動かないときは、PowerShell から次のように起動すると、メインプロセスとバックエンドのログ（`[backend]` で始まる行）を
+ファイルに残せます。
+
+```powershell
+Start-Process -FilePath "<インストール先>\Quri Desktop.exe" -RedirectStandardError "$env:TEMP\quri-desktop.log" -Wait
+```
+
+会話・教材・ChatGPT の資格情報は `%APPDATA%\Quri Desktop` にあります。
+
 ## 試作での回避（製品では直すもの）
 
 - **教材検索なし**: クラウドに、AI が教材を検索するための API がまだないため、回答は講座名・講義名を踏まえた一般知識
@@ -259,8 +314,3 @@ electron-builder は依存を調べるために `pnpm` コマンドを呼ぶの�
   ヘッダーを足している（製品では配信元の CORS にアプリのオリジンを足すか、main 経由で取得する）
 - **PDF の表示部品**: material-viewer が `//unpkg.com/...` から読むため、main が app://unpkg.com を https に回している
   （製品では部品を同梱する）
-- **demo-api の利用（暫定）**: チャット・スレッド・フィードバックの API（ルーター）に、learning-app の
-  動作確認用の demo-api の部品を流用している（会話の保存は、DB をデスクトップ版が持ち、
-  読み書きを `packages/chat-core` の `SqliteThreadRepository` で demo-api と共有する）。demo-api はパッケージとしてインストールできないため、バックエンドが
-  パスを通して読み込み、配布用のアプリにはその部品を同梱している（製品では、この部分を demo-api から独立した
-  パッケージに切り出し、demo-api とデスクトップアプリの両方から使う）

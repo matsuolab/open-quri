@@ -10,7 +10,7 @@ function element<T extends HTMLElement>(id: string): T {
 function quriStatusText(signedIn: boolean, loginUnreadable: boolean): string {
   if (signedIn) return "ログイン済み";
   if (loginUnreadable) {
-    return "保存したログイン情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
+    return "保存したログイン情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
   }
   return "ログインしていません";
 }
@@ -32,7 +32,17 @@ function renderFolders(folders: string[]): void {
 }
 
 async function refresh(): Promise<void> {
-  const { quriSignedIn, quriLoginUnreadable, chatgpt, folders } = await bridge.status();
+  element("retry").hidden = true;
+  let status: SetupStatus;
+  try {
+    status = await bridge.status();
+  } catch (error) {
+    // 状態がわからないとどのボタンも出せないので、確かめ直すボタンを出す
+    showError(error);
+    element("retry").hidden = false;
+    return;
+  }
+  const { quriSignedIn, quriLoginUnreadable, chatgpt, folders } = status;
   renderFolders(folders);
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
@@ -131,6 +141,9 @@ const addFolder = element<HTMLButtonElement>("add-folder");
 addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());
 
-refresh().catch((error: Error) => {
-  element("error").textContent = error.message;
+element("retry").addEventListener("click", () => {
+  element("error").textContent = "";
+  void refresh();
 });
+
+void refresh();
