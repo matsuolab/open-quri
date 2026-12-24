@@ -223,8 +223,9 @@ def test_next_chatgpt_sign_in_does_not_answer_with_previous_account(
     backend = main_process.backend
 
     async def ask() -> None:
+        agent = Agent(await backend.connection.model())
         with pytest.raises(ModelHTTPError):
-            await Agent(await backend.connection.model()).run("質問")
+            await agent.run("質問")
 
     async def scenario() -> None:
         await sign_in(backend, CREDENTIALS)
@@ -266,3 +267,53 @@ def test_slow_key_check_does_not_replace_what_user_did_meanwhile(
 
     assert asyncio.run(asyncio.wait_for(scenario(), 10))
     assert "openai-api-key" not in main_process.stored
+
+
+def test_new_key_check_stops_previous_one(
+    main_process: FakeMainProcess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """別のキーで接続したら、前に確かめ始めたキーがあとから接続を入れ替えない"""
+    checking = asyncio.Event()
+
+    async def first_never_answers(client: AsyncOpenAI, *, model: str) -> None:
+        if client.api_key == "sk-first":
+            checking.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(server, "check_api_key", first_never_answers)
+    backend = main_process.backend
+
+    async def scenario() -> bool:
+        first = asyncio.create_task(_last_event(backend.connect_api_key, api_key="sk-first"))
+        await checking.wait()
+        await _last_event(backend.connect_api_key, api_key="sk-second")
+        return first.cancelled()
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10))
+    assert main_process.stored == {"openai-api-key": "sk-second"}
+
+
+def test_sign_in_without_plan_usage_leaves_key_check_running(
+    main_process: FakeMainProcess,
+    sign_in: Callable[..., Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """プランの利用を許可しなかったサインインは接続にならないので、確かめているキーで接続する"""
+    checking = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def answers_later(_client: AsyncOpenAI, *, model: str) -> None:
+        checking.set()
+        await answer.wait()
+
+    monkeypatch.setattr(server, "check_api_key", answers_later)
+    backend = main_process.backend
+
+    async def scenario() -> dict[str, Any]:
+        connecting = asyncio.create_task(_last_event(backend.connect_api_key, api_key="sk-1"))
+        await checking.wait()
+        await sign_in(backend, replace(CREDENTIALS, scope="openid"))
+        answer.set()
+        return await connecting
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10))["connection"] == "api_key"

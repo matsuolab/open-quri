@@ -278,8 +278,9 @@ class Backend:
             # ブラウザはメインプロセスが OS のものを開く（埋め込みの画面ではサインインさせない）
             emit({"event": "open_url", "url": flow.authorization_url()})
             credentials = await flow.exchange_code_from_callback()
-            # 確かめている API キーがあとから終わって、接続を入れ替えないようにする
-            await _cancel_and_wait(self._key_check)
+            if credentials.plan_usage_granted:
+                # 確かめている API キーがあとから終わって、接続を入れ替えないようにする
+                await _cancel_and_wait(self._key_check)
             await self.connection.use_chatgpt(credentials)
             await self.status(emit, {})
         finally:
@@ -288,8 +289,11 @@ class Backend:
 
     async def connect_api_key(self, emit: Emit, params: dict[str, Any]) -> None:
         credentials = OpenAICredentials(api_key=parse_api_key(params["api_key"]))
-        current = self._key_check = asyncio.current_task()
+        # 前に確かめ始めたキー（画面を読み込み直すと残る）が、あとから接続を入れ替えないようにする
+        current = asyncio.current_task()
+        previous, self._key_check = self._key_check, current
         try:
+            await _cancel_and_wait(previous)
             await check_api_key(build_async_openai_client(credentials), model=model_name())
         finally:
             if self._key_check is current:
