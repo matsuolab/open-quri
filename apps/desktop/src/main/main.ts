@@ -13,7 +13,7 @@ import {
 } from "electron";
 import path from "node:path";
 import { aiStatus } from "./ai-status";
-import { Backend } from "./backend";
+import { Backend, type Reply } from "./backend";
 import { ChatgptLogin } from "./chatgpt-login";
 import { Checker } from "./checker";
 import * as cloudAuth from "./cloud-auth";
@@ -90,32 +90,30 @@ async function runCheck(
   method: string,
   request_id: string,
   source: string,
+  reply: Reply,
 ): Promise<void> {
   try {
     const report = await checker.check(source);
-    backend.write({ method, params: { request_id, ok: true, report } });
+    reply(method, { request_id, ok: true, report });
   } catch (error) {
     console.error(`[${method}]`, error);
-    backend.write({ method, params: { request_id, ok: false } });
+    reply(method, { request_id, ok: false });
   }
 }
 
 function startBackend(): void {
   backend = new Backend({
-    onCloudGet: ({ request_id, path: apiPath }) =>
-      void cloudGet(apiPath).then((result) =>
-        backend.write({ method: "cloud_result", params: { request_id, ...result } }),
-      ),
-    onSlideCheck: ({ request_id, markdown }) =>
-      void runCheck(slideChecker, "slide_check_result", request_id, markdown),
-    onHtmlCheck: ({ request_id, html }) =>
-      void runCheck(htmlChecker, "html_check_result", request_id, html),
+    onCloudGet: ({ request_id, path: apiPath }, reply) =>
+      void cloudGet(apiPath).then((result) => reply("cloud_result", { request_id, ...result })),
+    onSlideCheck: ({ request_id, markdown }, reply) =>
+      void runCheck(slideChecker, "slide_check_result", request_id, markdown, reply),
+    onHtmlCheck: ({ request_id, html }, reply) =>
+      void runCheck(htmlChecker, "html_check_result", request_id, html, reply),
     onOpenUrl: (url) => chatgptLogin.open(url),
-    onSecretLoad: ({ request_id, name }) =>
-      backend.write({ method: "secret_result", params: { request_id, value: secretOf(name).load() } }),
+    onSecretLoad: ({ request_id, name }, reply) =>
+      reply("secret_result", { request_id, value: secretOf(name).load() }),
     onSecretSave: ({ name, value }) =>
       value === null ? secretOf(name).delete() : secretOf(name).save(value),
-    onExit: (code) => console.error(`[backend] 終了しました (code=${code})`),
   });
 }
 

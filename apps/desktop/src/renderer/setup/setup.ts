@@ -10,7 +10,7 @@ function element<T extends HTMLElement>(id: string): T {
 function quriStatusText(signedIn: boolean, loginUnreadable: boolean): string {
   if (signedIn) return "ログイン済み";
   if (loginUnreadable) {
-    return "保存したログイン情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
+    return "保存したログイン情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度ログインしてください。";
   }
   return "ログインしていません";
 }
@@ -27,13 +27,23 @@ function aiStatusText({ connection, model, storage }: SetupStatus["ai"]): string
     return `${connected}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
   }
   if (storage === "unreadable") {
-    return "保存した接続の情報を読めませんでした（キーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
+    return "保存した接続の情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
   }
   return "接続していません";
 }
 
 async function refresh(): Promise<void> {
-  const { quriSignedIn, quriLoginUnreadable, ai } = await bridge.status();
+  element("retry").hidden = true;
+  let status: SetupStatus;
+  try {
+    status = await bridge.status();
+  } catch (error) {
+    // 状態がわからないとどのボタンも出せないので、確かめ直すボタンを出す
+    showError(error);
+    element("retry").hidden = false;
+    return;
+  }
+  const { quriSignedIn, quriLoginUnreadable, ai } = status;
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
   element("ai-status").textContent = aiStatusText(ai);
@@ -156,6 +166,9 @@ element("api-key-form").addEventListener("submit", (event) => {
 element("ai-disconnect").addEventListener("click", () => void disconnectAi());
 element("open-app").addEventListener("click", () => void bridge.openApp());
 
-refresh().catch((error: Error) => {
-  element("error").textContent = error.message;
+element("retry").addEventListener("click", () => {
+  element("error").textContent = "";
+  void refresh();
 });
+
+void refresh();
