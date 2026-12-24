@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AnnotationsPanel, type AnnotationsPanelProps } from './AnnotationsPanel'
@@ -447,5 +447,48 @@ describe('AnnotationsPanel の空の付箋から離れる操作', () => {
 
     await waitFor(() => expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('empty'))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('右クリックで離れるときは mouseup が届かないので、待たずに離れた扱いにする', () => {
+    const { onNoteBlur } = renderPanel({ notes: [note({ id: 'empty', body: '' })] })
+    const [field] = noteFields()
+    field.focus()
+
+    fireEvent.mouseDown(document.body, { button: 2 })
+    act(() => field.blur())
+
+    expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('empty')
+  })
+
+  it.each(['contextmenu', 'dragend'])(
+    '押したまま mouseup の代わりに %s が届いても、離れた扱いにする',
+    async (type) => {
+      const { onNoteBlur } = renderPanel({ notes: [note({ id: 'empty', body: '' })] })
+      const [field] = noteFields()
+      field.focus()
+
+      fireEvent.mouseDown(document.body)
+      act(() => field.blur())
+      fireEvent(document.body, new Event(type, { bubbles: true }))
+      await waitFor(() => expect(onNoteBlur).toHaveBeenCalledExactlyOnceWith('empty'))
+
+      field.focus()
+      act(() => field.blur())
+      expect(onNoteBlur).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('離れた扱いにする前に欄へ戻ったら、続きを書けるよう離れた扱いにしない', async () => {
+    const { onNoteBlur } = renderPanel({ notes: [note({ id: 'empty', body: '' })] })
+    const [field] = noteFields()
+    field.focus()
+
+    fireEvent.mouseDown(document.body)
+    act(() => field.blur())
+    field.focus()
+    fireEvent.mouseUp(document.body)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(onNoteBlur).not.toHaveBeenCalled()
   })
 })

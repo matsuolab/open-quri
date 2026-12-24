@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
 import { isNoteBodyBlank } from '../lib/noteBody'
 
+// 右クリックのメニューや要素のドラッグが始まると、mouseup は届かない
+const RELEASE_EVENTS = ['mouseup', 'contextmenu', 'dragend'] as const
+
 /** 欄の blur を、付箋を離れた操作に読み替える。空の付箋は離れると消えるので、消してよい時まで知らせるのを待つ */
 export function useNoteBlur(onNoteBlur: (id: string) => void) {
   const mouseDownRef = useRef(false)
   const leavingIdRef = useRef<string | null>(null)
 
   useEffect(() => {
-    const press = () => {
-      mouseDownRef.current = true
+    const press = (event: MouseEvent) => {
+      mouseDownRef.current = event.button === 0
     }
     const release = () => {
       mouseDownRef.current = false
     }
     window.addEventListener('mousedown', press, true)
-    window.addEventListener('mouseup', release, true)
+    RELEASE_EVENTS.forEach((type) => window.addEventListener(type, release, true))
     return () => {
       window.removeEventListener('mousedown', press, true)
-      window.removeEventListener('mouseup', release, true)
+      RELEASE_EVENTS.forEach((type) => window.removeEventListener(type, release, true))
     }
   }, [])
 
@@ -36,14 +39,16 @@ export function useNoteBlur(onNoteBlur: (id: string) => void) {
       }
       // 押している間にカードを消すと、下の付箋がずれてクリックが外れる。click が届いた後に知らせる
       leavingIdRef.current = id
-      window.addEventListener(
-        'mouseup',
-        () =>
-          setTimeout(() => {
-            leavingIdRef.current = null
-            onNoteBlur(id)
-          }),
-        { once: true }
+      const waiting = new AbortController()
+      const leaveAfterClick = () => {
+        waiting.abort()
+        setTimeout(() => {
+          leavingIdRef.current = null
+          if (document.activeElement !== field) onNoteBlur(id)
+        })
+      }
+      RELEASE_EVENTS.forEach((type) =>
+        window.addEventListener(type, leaveAfterClick, { signal: waiting.signal })
       )
     },
     [onNoteBlur]
