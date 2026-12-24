@@ -3,6 +3,8 @@
 import asyncio
 import fcntl
 import json
+import os
+import threading
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -236,16 +238,16 @@ def test_update_memoryコマンドで概要または詳細だけを更新する(
     monkeypatch.setattr(sys, "argv", ["quri-desktop-backend", "update-memory", *options])
     cli.main()
     result = json.loads(capsys.readouterr().out)
-    assert result["changed"] is True and result["threads"] == 2
+    assert result["changed"] is True
+    assert result["threads"] == 2
     if overview_only:
         assert "現在は共有済み" in (destination / "memory.md").read_text()
         assert (destination / "details/old-git.md").read_text() == old.details["details/old-git.md"]
         snapshot = MemoryRepository(destination, base=tmp_path).get()
         assert snapshot.overview == (destination / "memory.md").read_text()
         assert snapshot.details == old.details
-        assert snapshot.processing is not None and set(snapshot.processing) == {
-            str(c.external_id) for c in conversations
-        }
+        assert snapshot.processing is not None
+        assert set(snapshot.processing) == {str(c.external_id) for c in conversations}
     else:
         assert "現在は共有済み" in (destination / "details/old-git.md").read_text()
         assert (destination / "memory.md").read_text() == old.overview
@@ -336,7 +338,8 @@ def test_途中の編集の生成失敗で原本と処理位置を変えず_再�
     _assert_original(destination, original)
     _update(destination, (edited,), model)
     change = seen[-1]["changes"][0]
-    assert change["revised"] is True and change["messages"][0]["content"] == "合成の訂正条件"
+    assert change["revised"] is True
+    assert change["messages"][0]["content"] == "合成の訂正条件"
     assert len(seen[-1]["changes"]) == 1
 
 
@@ -348,3 +351,45 @@ def test_finder_metadata_does_not_block_memory_updates(stored):
     assert repository.get() == original
     assert repository.replace(candidate, previous=original)
     assert repository.get() == candidate
+
+
+def test_cancelling_slow_lock_open_keeps_loop_responsive_and_closes_fd(tmp_path, monkeypatch):
+    """ロックファイルの作成待ちで回答処理を止めず、キャンセル後のFDも解放する。"""
+    from quri_desktop_backend import memory_update
+
+    destination, conversations, original = _seed(tmp_path)
+    started, release = threading.Event(), threading.Event()
+    descriptors = []
+    open_file = os.open
+
+    def slow_open(*args):
+        started.set()
+        if not release.wait(timeout=2):
+            raise TimeoutError("ロック作成待ちでイベントループが停止した")
+        descriptor = open_file(*args)
+        descriptors.append(descriptor)
+        return descriptor
+
+    monkeypatch.setattr(memory_update.os, "open", slow_open)
+
+    async def run():
+        task = asyncio.create_task(
+            update_memory(
+                conversations,
+                repository=MemoryRepository(destination, base=tmp_path),
+                model=_skip([]),
+            )
+        )
+        try:
+            assert await asyncio.to_thread(started.wait, 2)
+            assert not task.done()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            release.set()
+
+    asyncio.run(run())
+    with pytest.raises(OSError):
+        os.fstat(descriptors[0])
+    _assert_original(destination, original)

@@ -219,7 +219,8 @@ def test_配信済みの現在の版だけを更新し_失敗しても回答は�
                 "/v1/chat", json={"message": "合成の質問", "request_token": str(UUID(int=1))}
             )
             assert response.status_code == 200
-            assert "合成の回答" in response.text and "[DONE]" in response.text
+            assert "合成の回答" in response.text
+            assert "[DONE]" in response.text
             await app.state.memory_jobs.task
             if changed_during_read:
                 assert seen == []

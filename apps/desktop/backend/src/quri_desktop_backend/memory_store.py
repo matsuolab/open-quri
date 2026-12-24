@@ -39,6 +39,8 @@ class MemorySnapshot:
     def from_markdown(
         cls, files: dict[str, str], *, processing: dict[str, ProcessedThread] | None = None
     ) -> "MemorySnapshot":
+        if OVERVIEW_FILE not in files:
+            raise ValueError("概要のmemory.mdがありません。")
         return cls(
             files[OVERVIEW_FILE], {p: t for p, t in files.items() if p != OVERVIEW_FILE}, processing
         )
@@ -99,8 +101,6 @@ class MemoryRepository:
             ):
                 raise ValueError("メモリ以外のファイルがあるため更新できません。")
             files[name] = path.read_text(encoding="utf-8")
-        if OVERVIEW_FILE not in files:
-            raise ValueError("概要のmemory.mdがありません。")
         text = files.pop(PROCESSING_FILE, None)
         processing = _PROCESSING.validate_json(text) if text is not None else None
         return MemorySnapshot.from_markdown(files, processing=processing)

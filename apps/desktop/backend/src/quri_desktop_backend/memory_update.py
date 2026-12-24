@@ -1,5 +1,6 @@
 """未処理の会話差分だけを取り込み、メモリと処理済み範囲を一緒に保存する。"""
 
+import asyncio
 import fcntl
 import hashlib
 import os
@@ -19,6 +20,20 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _change_start(old: ProcessedThread | None, current: ProcessedThread) -> int:
+    if old is None:
+        return 0
+    for start, (before, after) in enumerate(zip(old.messages, current.messages)):
+        if before != after:
+            return start
+    return min(len(old.messages), len(current.messages))
+
+
+def _close_opened_lock(opening: asyncio.Future[int]) -> None:
+    if not opening.cancelled() and opening.exception() is None:
+        os.close(opening.result())
+
+
 async def update_memory(
     conversations: tuple[MemoryConversation, ...],
     *,
@@ -29,7 +44,15 @@ async def update_memory(
     """呼出側が指定したスレッドだけを処理する。未指定の過去会話は削除扱いにしない。"""
     destination = repository.destination
     lock = destination.with_name(f".{destination.name}.update-lock")
-    descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    opening = asyncio.get_running_loop().run_in_executor(
+        None, os.open, lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
+    )
+    try:
+        descriptor = await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        # 作成待ちのキャンセル後も、遅れて返るFDを取りこぼさず解放する。
+        opening.add_done_callback(_close_opened_lock)
+        raise
     try:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -49,12 +72,7 @@ async def update_memory(
             old = processed.get(key)
             if old == current:
                 continue
-            start = 0
-            if old is not None:
-                for a, b in zip(old.messages, current.messages):
-                    if a != b:
-                        break
-                    start += 1
+            start = _change_start(old, current)
             changes.append(
                 {
                     "external_id": key,
