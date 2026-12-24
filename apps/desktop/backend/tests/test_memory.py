@@ -74,7 +74,8 @@ def test_全会話を渡して関連質問をまとめ_索引と根拠付きの�
     detail = (destination / "details/transformer.md").read_text()
     assert "QKVの役割を質問している。" in result.files["memory.md"]
     assert "本人はQ・K・V" in detail
-    assert "<|endoftext|>" in detail and "<|endoftext|>" in received[0]
+    assert "<|endoftext|>" in detail
+    assert "<|endoftext|>" in received[0]
     assert f"/chat/{first}" in detail
     assert f"/chat/{second}" in detail
     assert set(result.files) == {"memory.md", "details/transformer.md"}
@@ -104,8 +105,9 @@ def test_保存先が既存なら内容を変更せず失敗する(tmp_path: Pat
     destination = tmp_path / ".quri"
     destination.mkdir()
     (destination / "memory.md").write_text("既存のメモリ")
+    repository = MemoryRepository(destination, base=tmp_path)
     with pytest.raises(FileExistsError):
-        MemoryRepository(destination, base=tmp_path).create({"memory.md": "上書き"})
+        repository.create({"memory.md": "上書き"})
     assert (destination / "memory.md").read_text() == "既存のメモリ"
 
 
@@ -119,19 +121,17 @@ def test_書き込み途中の失敗では一部だけ公開しない(tmp_path: 
 
     monkeypatch.setattr(Path, "write_text", fail_detail)
     destination = tmp_path / ".quri"
+    repository = MemoryRepository(destination, base=tmp_path)
     with pytest.raises(OSError):
-        MemoryRepository(destination, base=tmp_path).create(
-            {"memory.md": "概要", "details/group.md": "詳細"}
-        )
+        repository.create({"memory.md": "概要", "details/group.md": "詳細"})
     assert not destination.exists()
     assert list(tmp_path.iterdir()) == []
 
 
 def test_メモリ外のファイルパスは書き込まない(tmp_path: Path) -> None:
+    repository = MemoryRepository(tmp_path / ".quri", base=tmp_path)
     with pytest.raises(ValueError, match="パス"):
-        MemoryRepository(tmp_path / ".quri", base=tmp_path).create(
-            {"../../outside.md": "外への書き込み"}
-        )
+        repository.create({"../../outside.md": "外への書き込み"})
     assert not (tmp_path / "outside.md").exists()
 
 
@@ -356,7 +356,7 @@ def test_基準ディレクトリ外の保存先には何も書き込まない(t
     home = _home_with_outside_targets(tmp_path)
 
     with pytest.raises(ValueError, match="指定できません"):
-        MemoryRepository(home / name, base=home).create({"memory.md": "概要"})
+        MemoryRepository(home / name, base=home)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["home", "home-other"]
     assert list((tmp_path / "home-other").iterdir()) == []
 
