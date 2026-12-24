@@ -90,6 +90,8 @@ class MemoryRepository:
             name = path.relative_to(folder).as_posix()
             if path.is_symlink():
                 raise ValueError("メモリ内のシンボリックリンクは読み込めません。")
+            if path.name == ".DS_Store" and path.is_file():
+                continue
             if path.is_dir() and name == DETAILS_DIRECTORY:
                 continue
             if not path.is_file() or (

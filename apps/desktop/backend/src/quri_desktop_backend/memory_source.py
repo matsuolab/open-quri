@@ -21,7 +21,7 @@ def read_export(path: Path, *, base: Path) -> tuple[MemoryConversation, ...]:
     source = resolve_within(path, base)
     if source.suffix != ".json":
         raise ValueError(f"会話ファイルには.json以外を指定できません: {path}")
-    rows = json.loads(source.read_text())
+    rows = json.loads(source.read_text(encoding="utf-8"))
     for key in ("user_sample", "user_id"):
         owners = {row.get(key) for row in rows}
         if len(owners) > 1:
