@@ -1,7 +1,6 @@
 """差分取込と処理済み管理、保存失敗・手動編集時の原本保護を確認する。"""
 
 import asyncio
-import fcntl
 import json
 import os
 import threading
@@ -15,6 +14,7 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart, Us
 from pydantic_ai.models.function import FunctionModel
 
 from quri_desktop_backend import memory_store
+from quri_desktop_backend.file_lock import try_lock
 from quri_desktop_backend.memory_increment import PatchMemory, SkipMemory
 from quri_desktop_backend.memory_models import MemoryMessage, ProcessedThread
 from quri_desktop_backend.memory_source import read_export
@@ -86,7 +86,7 @@ def _update(destination, conversations, model):
 
 def _assert_original(destination, memory):
     assert {
-        p.relative_to(destination).as_posix(): p.read_text()
+        p.relative_to(destination).as_posix(): p.read_text(encoding="utf-8")
         for p in destination.rglob("*")
         if p.is_file()
     } == memory.files
@@ -97,7 +97,7 @@ def _assert_original(destination, memory):
 def stored(tmp_path):
     destination, _, original = _seed(tmp_path)
     original = replace(original, processing={})
-    (destination / PROCESSING_FILE).write_text(original.files[PROCESSING_FILE])
+    (destination / PROCESSING_FILE).write_text(original.files[PROCESSING_FILE], encoding="utf-8")
     candidate = replace(
         original,
         details={"details/old-git.md": "合成の更新"},
@@ -142,7 +142,7 @@ def test_モデル実行中の手動編集を上書きしない(tmp_path):
     model = _model(conversations).function
 
     def edit(messages, info):
-        (destination / "memory.md").write_text("利用者が編集中")
+        (destination / "memory.md").write_text("利用者が編集中", encoding="utf-8")
         return model(messages, info)
 
     with pytest.raises(ValueError, match="変更"):
@@ -157,7 +157,7 @@ def test_退避直前の手動編集も元に戻して保持する(stored, monke
 
     def edit(source, target):
         if Path(source) == destination:
-            (destination / "memory.md").write_text("反映直前の合成編集")
+            (destination / "memory.md").write_text("反映直前の合成編集", encoding="utf-8")
         return rename(source, target)
 
     monkeypatch.setattr(memory_store.os, "rename", edit)
@@ -173,7 +173,7 @@ def test_別の更新が実行中ならモデルを呼ばず停止する(tmp_pat
         pytest.fail("同時更新時にモデルが実行された")
 
     with (tmp_path / ".memory.update-lock").open("w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try_lock(handle.fileno())
         with pytest.raises(FileExistsError):
             _update(destination, conversations, FunctionModel(fail))
     _assert_original(destination, original)
@@ -225,7 +225,9 @@ def test_update_memoryコマンドで概要または詳細だけを更新する(
 
     destination, conversations, old = _seed(tmp_path)
     export = tmp_path / "conversations.json"
-    export.write_text(json.dumps([c.model_dump(mode="json") for c in conversations]))
+    export.write_text(
+        json.dumps([c.model_dump(mode="json") for c in conversations]), encoding="utf-8"
+    )
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setattr(cli, "credential_store", lambda: SimpleNamespace(exists=lambda: True))
     monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda **kw: None)
@@ -241,16 +243,18 @@ def test_update_memoryコマンドで概要または詳細だけを更新する(
     assert result["changed"] is True
     assert result["threads"] == 2
     if overview_only:
-        assert "現在は共有済み" in (destination / "memory.md").read_text()
-        assert (destination / "details/old-git.md").read_text() == old.details["details/old-git.md"]
+        assert "現在は共有済み" in (destination / "memory.md").read_text(encoding="utf-8")
+        assert (destination / "details/old-git.md").read_text(encoding="utf-8") == old.details[
+            "details/old-git.md"
+        ]
         snapshot = MemoryRepository(destination, base=tmp_path).get()
-        assert snapshot.overview == (destination / "memory.md").read_text()
+        assert snapshot.overview == (destination / "memory.md").read_text(encoding="utf-8")
         assert snapshot.details == old.details
         assert snapshot.processing is not None
         assert set(snapshot.processing) == {str(c.external_id) for c in conversations}
     else:
-        assert "現在は共有済み" in (destination / "details/old-git.md").read_text()
-        assert (destination / "memory.md").read_text() == old.overview
+        assert "現在は共有済み" in (destination / "details/old-git.md").read_text(encoding="utf-8")
+        assert (destination / "memory.md").read_text(encoding="utf-8") == old.overview
 
 
 @pytest.mark.parametrize("problem", ["extra-file", "symlink", "missing"])
@@ -259,9 +263,9 @@ def test_管理外ファイルやリンクや初回メモリなしでは生成�
     if problem == "missing":
         destination = tmp_path / "missing"
     elif problem == "extra-file":
-        (destination / "personal.txt").write_text("合成の手書きメモ")
+        (destination / "personal.txt").write_text("合成の手書きメモ", encoding="utf-8")
     else:
-        (tmp_path / "outside.md").write_text("合成の外部ファイル")
+        (tmp_path / "outside.md").write_text("合成の外部ファイル", encoding="utf-8")
         (destination / "details/link.md").symlink_to(tmp_path / "outside.md")
 
     def fail(messages, info):
@@ -270,10 +274,10 @@ def test_管理外ファイルやリンクや初回メモリなしでは生成�
     with pytest.raises(FileNotFoundError if problem == "missing" else ValueError):
         _update(destination, conversations, FunctionModel(fail))
     if problem != "missing":
-        assert (destination / "memory.md").read_text() == original.overview
+        assert (destination / "memory.md").read_text(encoding="utf-8") == original.overview
         assert (
             ((destination / "personal.txt") if problem == "extra-file" else tmp_path / "outside.md")
-            .read_text()
+            .read_text(encoding="utf-8")
             .startswith("合成の")
         )
     else:
