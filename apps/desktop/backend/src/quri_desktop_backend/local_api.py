@@ -10,7 +10,7 @@ Electron のメインプロセスが app:// で受けた要求を標準入出力
 
 import os
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,9 @@ from pydantic_ai.providers.openai_chatgpt import (
     OpenAIChatGPTProvider,
 )
 from pydantic_ai.usage import UsageLimits
+from quri_chat_core.application.chat_engine import ChatEngine
+from quri_chat_core.application.chat_engine_event import ChatEngineEvent
+from quri_chat_core.domain.entities.message import Message
 from quri_chat_core.domain.errors import ScopeResolutionError
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.domain.value_objects.scope import LectureScope, Scope
@@ -123,6 +126,31 @@ def create_chat_engine(
         # スライドとテキスト教材の図の種類の書き方。Web 版の回答の図と同じものを、使う種類だけ読み込ませる
         figure_kinds_enabled=True,
     )
+
+
+class ConnectedChatEngine:
+    """質問を受けたときの AI への接続で答える（ChatEngine）
+
+    接続は準備画面でいつでも替わるので、起動したときのモデルに固定しない。
+    """
+
+    def __init__(
+        self,
+        current_model: Callable[[], Awaitable[Model]],
+        create_engine: Callable[[Model], ChatEngine],
+    ) -> None:
+        self._current_model = current_model
+        self._create_engine = create_engine
+
+    async def stream_response(
+        self,
+        message: str,
+        history: tuple[Message, ...],
+        resolved_scope: ResolvedScope | None = None,
+    ) -> AsyncIterator[ChatEngineEvent]:
+        engine = self._create_engine(await self._current_model())
+        async for event in engine.stream_response(message, history, resolved_scope):
+            yield event
 
 
 def create_local_api(
