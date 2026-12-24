@@ -1,19 +1,21 @@
 """未処理の会話差分だけを取り込み、メモリと処理済み範囲を一緒に保存する。"""
 
 import asyncio
-import fcntl
 import hashlib
 import os
 
 from pydantic_ai.models import Model
 from pydantic_ai.usage import RunUsage
 
+from quri_desktop_backend.file_lock import try_lock
 from quri_desktop_backend.memory import GeneratedMemory, MemoryLimits
 from quri_desktop_backend.memory_increment import generate_increment
 from quri_desktop_backend.memory_models import MemoryConversation, ProcessedThread
 from quri_desktop_backend.memory_store import MemoryRepository, MemorySnapshot
 
 _DEFAULT_LIMITS = MemoryLimits()
+# Windows には O_NOFOLLOW がない
+_LOCK_FLAGS = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
 
 
 def _hash(text: str) -> str:
@@ -44,9 +46,7 @@ async def update_memory(
     """呼出側が指定したスレッドだけを処理する。未指定の過去会話は削除扱いにしない。"""
     destination = repository.destination
     lock = destination.with_name(f".{destination.name}.update-lock")
-    opening = asyncio.get_running_loop().run_in_executor(
-        None, os.open, lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
-    )
+    opening = asyncio.get_running_loop().run_in_executor(None, os.open, lock, _LOCK_FLAGS, 0o600)
     try:
         descriptor = await asyncio.shield(opening)
     except asyncio.CancelledError:
@@ -55,7 +55,7 @@ async def update_memory(
         raise
     try:
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try_lock(descriptor)
         except BlockingIOError:
             raise FileExistsError("別のメモリ更新が実行中です。") from None
         previous = repository.get()
