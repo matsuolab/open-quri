@@ -8,6 +8,7 @@ from pydantic_ai.models import Model
 
 from quri_desktop_backend.artifacts import HTML, MARKDOWN, SLIDES, ArtifactKind, ArtifactRepository
 from quri_desktop_backend.local_api import create_local_api
+from quri_desktop_backend.local_files.folders import LocalFolders
 
 SOURCES = {
     SLIDES: "---\nmarp: true\n---\n\n## 表紙\n",
@@ -40,6 +41,7 @@ def client(tmp_path: Path) -> TestClient:
             cloud_get=_cloud_get,
             slide_check=_check,
             html_check=_check,
+            local_folders=LocalFolders(tmp_path / "local-folders.json"),
         )
     )
 

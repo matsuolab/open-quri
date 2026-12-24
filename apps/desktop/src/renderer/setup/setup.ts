@@ -32,6 +32,22 @@ function aiStatusText({ connection, model, storage }: SetupStatus["ai"]): string
   return "接続していません";
 }
 
+function renderFolders(folders: string[]): void {
+  const items = folders.map((folder) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "url";
+    name.textContent = folder;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "外す";
+    remove.addEventListener("click", () => void run(remove, () => bridge.removeFolder(folder)));
+    item.append(name, remove);
+    return item;
+  });
+  element("folders").replaceChildren(...items);
+}
+
 async function refresh(): Promise<void> {
   element("retry").hidden = true;
   let status: SetupStatus;
@@ -43,7 +59,8 @@ async function refresh(): Promise<void> {
     element("retry").hidden = false;
     return;
   }
-  const { quriSignedIn, quriLoginUnreadable, ai } = status;
+  const { quriSignedIn, quriLoginUnreadable, ai, folders } = status;
+  renderFolders(folders);
   element("quri-status").textContent = quriStatusText(quriSignedIn, quriLoginUnreadable);
   element("quri-login").hidden = quriSignedIn;
   element("ai-status").textContent = aiStatusText(ai);
@@ -62,6 +79,19 @@ function showError(error: unknown, id = "error"): void {
     /^Error invoking remote method '[^']+': (Error: )?/,
     "",
   );
+}
+
+async function run(button: HTMLButtonElement, action: () => Promise<void>): Promise<void> {
+  button.disabled = true;
+  element("error").textContent = "";
+  try {
+    await action();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+    await refresh();
+  }
 }
 
 // 待つ間もボタンを押せるままにし、押し直したらやり直す。画面を戻すのは最後に始めたログインが終わったときだけ
@@ -165,6 +195,8 @@ element("api-key-form").addEventListener("submit", (event) => {
   void connectApiKey();
 });
 element("ai-disconnect").addEventListener("click", () => void disconnectAi());
+const addFolder = element<HTMLButtonElement>("add-folder");
+addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());
 
 element("retry").addEventListener("click", () => {

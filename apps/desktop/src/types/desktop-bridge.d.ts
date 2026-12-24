@@ -12,6 +12,8 @@ interface SetupStatus {
   quriLoginUnreadable: boolean;
   // connection が null なら接続していない。storage は、いまの接続（なければ、保存してあった接続）の情報の保管の状態
   ai: { connection: AiConnectionKind | null; model: string; storage: SecretStorage };
+  // AI に読ませてよいと選んだ手元のフォルダ（絶対パス）
+  folders: string[];
 }
 
 interface DesktopBridge {
@@ -19,6 +21,8 @@ interface DesktopBridge {
   quriLogin(): Promise<void>;
   copyQuriLoginUrl(): Promise<void>;
   chatgptLogin(): Promise<void>;
+  addFolder(): Promise<void>;
+  removeFolder(path: string): Promise<void>;
   copyChatgptLoginUrl(): Promise<void>;
   connectApiKey(apiKey: string): Promise<void>;
   disconnectAi(): Promise<void>;

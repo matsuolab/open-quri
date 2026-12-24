@@ -15,6 +15,7 @@ from quri_chat_core.domain.entities.message import Message
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 
 from quri_desktop_backend import local_api
+from quri_desktop_backend.local_files.folders import LocalFolders
 
 
 class FakeChatEngine:
@@ -57,6 +58,7 @@ async def client(
         cloud_get=_cloud_get,
         slide_check=_no_check,
         html_check=_no_check,
+        local_folders=LocalFolders(tmp_path / "local-folders.json"),
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://quri") as client:
         yield client
