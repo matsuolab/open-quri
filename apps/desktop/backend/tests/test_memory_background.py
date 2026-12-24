@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from quri_desktop_backend.local_api import create_local_api
+from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.memory_background import MemoryAfterResponse, MemoryJobs, record_delivery
 from quri_desktop_backend.storage.database import open_database
 
@@ -212,6 +213,7 @@ def test_配信済みの現在の版だけを更新し_失敗しても回答は�
             cloud_get=empty,
             slide_check=empty,
             html_check=empty,
+            local_folders=LocalFolders(tmp_path / "local-folders.json"),
             memory_destination=tmp_path / "memory",
         )
         async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
