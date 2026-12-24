@@ -84,12 +84,9 @@ export function ImmersiveLayout({
             )}
           </button>
           {closePending && (
-            <span
-              role="status"
-              className="rounded-full border border-border glass px-2 py-1 text-xs"
-            >
+            <output className="rounded-full border border-border glass px-2 py-1 text-xs">
               {closePendingMessage}
-            </span>
+            </output>
           )}
         </div>
 

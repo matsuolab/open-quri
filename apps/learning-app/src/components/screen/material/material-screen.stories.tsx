@@ -603,11 +603,11 @@ function WithAnnotationsStory({
   notebook = false,
   messages = mockMessages,
   closePending = false,
-}: {
+}: Readonly<{
   notebook?: boolean
   messages?: ChatMessageItem[]
   closePending?: boolean
-}) {
+}>) {
   const t = useTranslation()
   const [panelOpen, setPanelOpen] = useState(true)
   const [input, setInput] = useState('')

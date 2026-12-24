@@ -8,7 +8,7 @@ type NotePageChipProps = {
 }
 
 /** 付箋の記入時ページ。押せるときだけボタンにし、範囲外は理由つきの文字で残す */
-export function NotePageChip({ chip, onJump }: NotePageChipProps) {
+export function NotePageChip({ chip, onJump }: Readonly<NotePageChipProps>) {
   const t = useTranslation()
   const page = chip.pageNumber
 

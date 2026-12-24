@@ -50,6 +50,11 @@ type ActiveThread =
   | { kind: 'provisional'; requestToken: string }
   | { kind: 'confirmed'; id: string }
 
+function threadIdOf(activeThread: ActiveThread | null) {
+  if (activeThread === null) return null
+  return activeThread.kind === 'provisional' ? activeThread.requestToken : activeThread.id
+}
+
 type MaterialChatProps = {
   courseSlug: string
   lectureSlug?: string | null
@@ -62,17 +67,12 @@ export function MaterialChat({
   lectureSlug,
   materialTitle,
   children,
-}: MaterialChatProps) {
+}: Readonly<MaterialChatProps>) {
   const $api = useApi()
   const [inputValue, setInputValue] = useState('')
   const [activeThread, setActiveThread] = useState<ActiveThread | null>(null)
   // 仮 ID と実 ID を別の変数へ分けると、ストアと SSE の参照先が一致しない。
-  const threadId =
-    activeThread === null
-      ? null
-      : activeThread.kind === 'provisional'
-        ? activeThread.requestToken
-        : activeThread.id
+  const threadId = threadIdOf(activeThread)
   const confirmedThreadId = activeThread?.kind === 'confirmed' ? activeThread.id : null
   const [previewSource, setPreviewSource] = useState<CitationSourceItem | null>(null)
   const { sendMessage, isLoading, error } = useChatStream(threadId ?? undefined)

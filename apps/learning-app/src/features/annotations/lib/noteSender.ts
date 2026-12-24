@@ -7,8 +7,10 @@ const failed = (failure: NoteSaveFailure): NoteSendResult => ({ ok: false, failu
 const unreachable = { ok: false, failure: 'unreachable' } satisfies NoteSendResult
 const outcomeUnknown = { ...unreachable, outcomeUnknown: true } satisfies NoteSendResult
 
-const retryableFailure = (status: number) =>
-  status === 401 ? unreachable : status >= 500 ? outcomeUnknown : null
+function retryableFailure(status: number) {
+  if (status === 401) return unreachable
+  return status >= 500 ? outcomeUnknown : null
+}
 
 /** 起きないはずの応答（契約外、またはクライアントの不具合でしか起きない契約上のエラー）。送り直さずに止め、原因を残す */
 function unexpected(

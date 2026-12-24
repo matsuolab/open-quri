@@ -106,7 +106,7 @@ function MaterialChatHeaderActions({
   allChats = [],
   onChatClick,
   onRenameChat,
-}: MaterialChatHeaderActionsProps) {
+}: Readonly<MaterialChatHeaderActionsProps>) {
   const t = useTranslation()
   const [historyOpen, setHistoryOpen] = useState(false)
   const historyEditingRef = useRef(false)
@@ -157,7 +157,10 @@ function MaterialChatHeaderActions({
   )
 }
 
-function SidePanelCloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+function SidePanelCloseButton({
+  label,
+  onClose,
+}: Readonly<{ label: string; onClose: () => void }>) {
   return (
     <button
       onClick={onClose}

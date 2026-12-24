@@ -20,7 +20,7 @@ export function sortNotes(
   viewer: AnnotationViewer
 ): NoteView[] {
   if (order === 'newest' || viewer.kind !== 'pdf') {
-    return [...notes].sort((a, b) => byCreatedAtAsc(b, a) || byIdAsc(a, b))
+    return [...notes].sort((a, b) => -byCreatedAtAsc(a, b) || byIdAsc(a, b))
   }
   const onCurrentDocument = (note: NoteView): note is PagedNote =>
     note.page?.documentId === viewer.documentId

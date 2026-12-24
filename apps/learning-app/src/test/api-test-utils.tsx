@@ -11,11 +11,11 @@ const testAuthUser = { userName: 'Test User', onLogout: () => {} }
 export function TestApiProvider({
   children,
   useTestClientForQueries = false,
-}: {
+}: Readonly<{
   children: ReactNode
   /** MSW で一覧取得も差し替えるテストでは、保存と同じクライアントを使う。 */
   useTestClientForQueries?: boolean
-}) {
+}>) {
   const queryApi = useTestClientForQueries ? testClient : api
   const $api = useMemo(() => createQueryClient(queryApi), [queryApi])
   const apiContextValue = useMemo(() => ({ api: $api, client: testClient }), [$api])

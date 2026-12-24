@@ -16,7 +16,7 @@ type LeaveNotesDialogProps = {
 }
 
 /** 保存できていない付箋を残したまま、アプリ内で別の画面へ移ろうとしたときの確認 */
-export function LeaveNotesDialog({ open, onStay, onLeave }: LeaveNotesDialogProps) {
+export function LeaveNotesDialog({ open, onStay, onLeave }: Readonly<LeaveNotesDialogProps>) {
   const t = useTranslation()
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onStay()}>

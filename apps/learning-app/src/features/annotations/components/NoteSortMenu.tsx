@@ -22,7 +22,7 @@ type NoteSortMenuProps = {
 }
 
 /** メモの一覧の並び順（新着順／ページ順）を選ぶプルダウン */
-export function NoteSortMenu({ value, onChange }: NoteSortMenuProps) {
+export function NoteSortMenu({ value, onChange }: Readonly<NoteSortMenuProps>) {
   const t = useTranslation()
   const label = t(LABEL_KEYS[value])
   return (

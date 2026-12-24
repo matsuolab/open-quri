@@ -1630,7 +1630,7 @@ describe('MaterialPage の付箋', () => {
     const closeButton = screen.getByRole('button', { name: '閉じる' })
     fireEvent.click(closeButton)
     expect(closeButton).toBeDisabled()
-    expect(screen.getByText('メモを保存しています…')).toHaveAttribute('role', 'status')
+    expect(screen.getAllByRole('status')).toContain(screen.getByText('メモを保存しています…'))
     fireEvent.click(closeButton)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByText('コースのページ')).not.toBeInTheDocument()

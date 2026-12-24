@@ -24,7 +24,7 @@ export function MaterialLeaveConfirmation({
   prepareToLeave,
   allowLeave,
   children,
-}: MaterialLeaveConfirmationProps) {
+}: Readonly<MaterialLeaveConfirmationProps>) {
   const t = useTranslation()
   const navigate = useViewTransitionNavigate()
   const [state, setState] = useState<'idle' | 'saving' | 'confirm'>('idle')

@@ -1,5 +1,5 @@
 import type { components } from '@quri/contracts/types'
-import { Fragment, type ReactNode, useRef, useState } from 'react'
+import { Children, Fragment, isValidElement, type ReactNode, useRef, useState } from 'react'
 import { Download, ExternalLink, FolderOpen, ZoomIn, ZoomOut } from 'lucide-react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { PageCount } from '@/components/material/page-count'
@@ -21,7 +21,11 @@ import { materialDownloadFileName, type SelectedMaterialDocument } from '@/lib/m
 import { useThemeStore } from '@/stores/themeStore'
 
 /** ヘッダーのアイコンリンク（新規タブ、tooltip つき）。導線が複数並ぶときに使う。 */
-function HeaderIconLink({ href, label, icon }: { href: string; label: string; icon: ReactNode }) {
+function HeaderIconLink({
+  href,
+  label,
+  icon,
+}: Readonly<{ href: string; label: string; icon: ReactNode }>) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -42,12 +46,12 @@ function HeaderIconLink({ href, label, icon }: { href: string; label: string; ic
 
 /** ヘッダのピル内に、区切り線を挟みながらアクション群を並べる（中身の無いグループは詰める） */
 function joinHeaderActions(...groups: ReactNode[]) {
-  const present = groups.filter(Boolean)
+  const present = Children.toArray(groups).filter(isValidElement)
   if (present.length === 0) return undefined
   return (
     <>
       {present.map((group, index) => (
-        <Fragment key={index}>
+        <Fragment key={group.key}>
           {index > 0 && <div className="mx-1 h-4 w-px bg-secondary-foreground/30" />}
           {group}
         </Fragment>
@@ -80,13 +84,26 @@ function MaterialViewerSlot({
   return children(viewer)
 }
 
+/** 付箋を使えないビューアでは null。Notebook はページを記録せず、PDF では閲覧中の版を記録できるときだけ使える */
+function annotationViewerOf(
+  material: MaterialViewerProps['material'],
+  documentId: SelectedMaterialDocument['id'],
+  pageCount: number | null
+): AnnotationViewer | null {
+  if (material.document_type !== 'file' || !material.content_url) return null
+  const materialType = detectMaterialType(material.content_url)
+  if (materialType === 'notebook') return { kind: 'notebook' }
+  if (materialType === 'pdf' && documentId) return { kind: 'pdf', documentId, pageCount }
+  return null
+}
+
 export function MaterialViewer({
   material,
   selected,
   materialId,
   resolvedCourseSlug,
   children,
-}: MaterialViewerProps) {
+}: Readonly<MaterialViewerProps>) {
   const t = useTranslation()
   const theme = useThemeStore((s) => s.theme)
   const colabOpened = useColabOpenedStore((s) => s.openedMaterialIds[materialId] === true)
@@ -110,16 +127,7 @@ export function MaterialViewer({
   }
 
   const contentUrl = material.content_url ?? null
-  const materialType = contentUrl ? detectMaterialType(contentUrl) : 'unknown'
-  // Notebook はページを記録しない。PDF では閲覧中の版を記録できるときだけ付箋を使える。
-  const annotationViewer: AnnotationViewer | null =
-    material.document_type !== 'file'
-      ? null
-      : materialType === 'notebook'
-        ? { kind: 'notebook' }
-        : materialType === 'pdf' && selected.id
-          ? { kind: 'pdf', documentId: selected.id, pageCount: totalPages }
-          : null
+  const annotationViewer = annotationViewerOf(material, selected.id, totalPages)
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page)

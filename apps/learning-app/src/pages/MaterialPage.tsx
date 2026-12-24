@@ -27,7 +27,12 @@ type MaterialWorkspaceProps = {
   chat: MaterialChatControls
 }
 
-function MaterialWorkspace({ materialId, analyticsContext, viewer, chat }: MaterialWorkspaceProps) {
+function MaterialWorkspace({
+  materialId,
+  analyticsContext,
+  viewer,
+  chat,
+}: Readonly<MaterialWorkspaceProps>) {
   const { chatOpen, toggleChat } = useLayoutStore()
   const isDesktop = useIsDesktop()
   const [notesOpened, setNotesOpened] = useState(false)
