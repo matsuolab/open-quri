@@ -79,20 +79,20 @@ async function finishChatGptSignIn({ app, fakes }: Running, decision: "approve" 
 async function signIn(running: Running): Promise<void> {
   const { app, page, fakes } = running;
   const quri = page.locator("#quri-status");
-  const chatgpt = page.locator("#chatgpt-status");
-  await page.waitForFunction(() => !document.querySelector("#chatgpt-status")?.textContent?.startsWith("確認"));
+  const ai = page.locator("#ai-status");
+  await page.waitForFunction(() => !document.querySelector("#ai-status")?.textContent?.startsWith("確認"));
   if (!(await quri.textContent())?.startsWith("ログイン済み")) {
     await page.locator("#quri-login").click();
     await page.locator("#quri-code").waitFor();
     fakes.authkit.approve();
     await quri.getByText("ログイン済み").waitFor();
   }
-  if (!(await chatgpt.textContent())?.startsWith("接続済み")) {
+  if (!(await ai.textContent())?.includes("接続済み")) {
     const before = (await openedUrls(app)).length;
     await page.locator("#chatgpt-login").click();
     while ((await openedUrls(app)).length === before) await page.waitForTimeout(50);
     await finishChatGptSignIn(running, "approve");
-    await chatgpt.getByText("接続済み").waitFor();
+    await ai.getByText("接続済み").waitFor();
   }
   await page.locator("#open-app").click();
   await page.waitForURL("app://quri/**");

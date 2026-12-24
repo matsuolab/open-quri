@@ -9,6 +9,11 @@ export type ModelOutput =
 export type ModelReply = ModelOutput[];
 
 const DEFAULT_REPLY: ModelReply = [{ type: "text", text: "動作確認用の固定の回答です。" }];
+// 使えない API キーの代わり。ほかのキーは、どれも使えるものとして受け付ける
+const REJECTED_API_KEYS = new Map([
+  ["sk-verify-invalid", { status: 401, code: "invalid_api_key" }],
+  ["sk-verify-no-credit", { status: 429, code: "insufficient_quota" }],
+]);
 const CLIENT_ID = "verify-chatgpt-client";
 const PLAN_USAGE_SCOPE = "chatgpt.tokens.use.direct";
 const CALLBACK_ATTEMPTS = 50;
@@ -156,7 +161,7 @@ export class FakeOpenAI {
 
   async handle(request: Request, pathname: string): Promise<Response> {
     if (pathname === "/api/accounts/oauth/token") return this.token(new URLSearchParams(await request.text()));
-    if (pathname === "/v1/responses") return this.respond((await request.json()) as { model: string });
+    if (pathname === "/v1/responses") return this.respond(request);
     return Response.json({ error: { message: `動作確認用の OpenAI にない要求です: ${pathname}` } }, { status: 404 });
   }
 
@@ -172,8 +177,19 @@ export class FakeOpenAI {
     });
   }
 
-  private respond(body: { model: string }): Response {
+  private async respond(request: Request): Promise<Response> {
+    const rejected = REJECTED_API_KEYS.get(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "");
+    if (rejected) {
+      const { status, code } = rejected;
+      return Response.json({ error: { message: `動作確認用に断るキーです: ${code}`, code } }, { status });
+    }
+    const body = (await request.json()) as { model: string; stream?: boolean };
     this.onModelRequest(body);
+    // API キーの確認だけがストリームを使わない。会話のために足した回答を使い切らないよう、固定の応答を返す
+    if (!body.stream) {
+      const completed = [...responseEvents(DEFAULT_REPLY, ++this.count, body.model)].at(-1);
+      return Response.json(completed?.response);
+    }
     const events = responseEvents(this.replies.shift() ?? DEFAULT_REPLY, ++this.count, body.model);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
