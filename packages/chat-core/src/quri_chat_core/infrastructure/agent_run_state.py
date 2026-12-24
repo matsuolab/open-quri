@@ -12,8 +12,7 @@ from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 
 AnswerType = Literal["grounded", "mixed", "general_knowledge", "search_error"]
 
-# モデルには `quri:source:QS1` の形で見せる。モデルが名前空間を省いて `QS1` と書いても、
-# 数式や製品名（`S1`、Amazon S3 など）と区別できるようにする
+# 名前空間を省いて `QS1` と書かれても、数式や製品名の `S1` と区別できる
 SOURCE_REF_NAMESPACE = "quri:source:"
 SOURCE_REF_LABEL = "QS"
 
