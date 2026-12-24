@@ -309,6 +309,8 @@ class Backend:
 
     async def connect_api_key(self, emit: Emit, params: dict[str, Any]) -> None:
         credentials = OpenAICredentials(api_key=parse_api_key(params["api_key"]))
+        # 確かめる間に始めたサインインは、キーよりあとの操作なので止めない（承認すれば接続を替える）
+        waiting_login = self._login
         # 前に確かめ始めたキー（画面を読み込み直すと残る）が、あとから接続を入れ替えないようにする
         current = asyncio.current_task()
         previous, self._key_check = self._key_check, current
@@ -319,12 +321,13 @@ class Backend:
             if self._key_check is current:
                 self._key_check = None
         # 待っているサインインがあとから終わって、接続を入れ替えないようにする
-        await _cancel_and_wait(self._login)
+        await _cancel_and_wait(waiting_login)
         self.connection.use_api_key(credentials.api_key)
         await self.status(emit, {})
 
     async def disconnect(self, emit: Emit, params: dict[str, Any]) -> None:
         await _cancel_and_wait(self._key_check)
+        await _cancel_and_wait(self._login)
         self.connection.disconnect()
         await self.status(emit, {})
 

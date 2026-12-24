@@ -142,26 +142,13 @@ def test_chatgpt_replaces_api_key(
 
 
 def test_api_key_stops_waiting_chatgpt_login(
-    main_process: FakeMainProcess, checked_keys: list[str], monkeypatch: pytest.MonkeyPatch
+    main_process: FakeMainProcess, checked_keys: list[str], approve: asyncio.Event
 ) -> None:
     """サインインを待つ間に API キーで接続したら、サインインを止める（あとから接続を入れ替えない）"""
-
-    async def port_is_free(_uri: str) -> None:
-        return None
-
-    async def wait_forever(_flow: OpenAIChatGPTOAuthFlow) -> OpenAIChatGPTCredentials:
-        await asyncio.Event().wait()
-        return CREDENTIALS
-
-    monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", wait_forever)
-    monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
     backend = main_process.backend
 
     async def scenario() -> bool:
-        opened: list[dict[str, Any]] = []
-        login = asyncio.create_task(backend.login(opened.append, {}))
-        while not opened:
-            await asyncio.sleep(0)
+        login = await _start_login(backend)
         await _last_event(backend.connect_api_key, api_key="sk-test-1")
         return login.cancelled()
 
@@ -317,3 +304,72 @@ def test_sign_in_without_plan_usage_leaves_key_check_running(
         return await connecting
 
     assert asyncio.run(asyncio.wait_for(scenario(), 10))["connection"] == "api_key"
+
+
+@pytest.fixture
+def approve(monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    """これを立てるまで、ブラウザでの承認を待たせる"""
+    approved = asyncio.Event()
+
+    async def port_is_free(_uri: str) -> None:
+        return None
+
+    async def finish_when_approved(_flow: OpenAIChatGPTOAuthFlow) -> OpenAIChatGPTCredentials:
+        await approved.wait()
+        return CREDENTIALS
+
+    monkeypatch.setattr(server, "_wait_for_callback_port", port_is_free)
+    monkeypatch.setattr(OpenAIChatGPTOAuthFlow, "exchange_code_from_callback", finish_when_approved)
+    return approved
+
+
+async def _start_login(backend: server.Backend) -> asyncio.Task[None]:
+    """サインインを始め、ブラウザが開くまで進める"""
+    opened: list[dict[str, Any]] = []
+    login = asyncio.create_task(backend.login(opened.append, {}))
+    while not opened:
+        await asyncio.sleep(0)
+    return login
+
+
+def test_sign_in_started_during_key_check_wins_when_approved_later(
+    main_process: FakeMainProcess, approve: asyncio.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """キーを確かめる間に始めたサインインは、確認が先に終わっても続き、承認すると接続を替える"""
+    checking = asyncio.Event()
+    answer = asyncio.Event()
+
+    async def answers_later(_client: AsyncOpenAI, *, model: str) -> None:
+        checking.set()
+        await answer.wait()
+
+    monkeypatch.setattr(server, "check_api_key", answers_later)
+    backend = main_process.backend
+
+    async def scenario() -> tuple[str, str]:
+        connecting = asyncio.create_task(_last_event(backend.connect_api_key, api_key="sk-1"))
+        await checking.wait()
+        login = await _start_login(backend)
+        answer.set()
+        before_approval = (await connecting)["connection"]
+        approve.set()
+        await login
+        return before_approval, (await _last_event(backend.status))["connection"]
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10)) == ("api_key", "chatgpt")
+    assert main_process.stored == SIGNED_IN
+
+
+def test_disconnect_stops_waiting_chatgpt_login(
+    main_process: FakeMainProcess, approve: asyncio.Event
+) -> None:
+    """解除したら、待っているサインインがあとから接続しない"""
+    backend = main_process.backend
+
+    async def scenario() -> bool:
+        login = await _start_login(backend)
+        await _last_event(backend.disconnect)
+        return login.cancelled()
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10))
+    assert main_process.stored == {}

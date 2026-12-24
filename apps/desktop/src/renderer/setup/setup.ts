@@ -137,7 +137,8 @@ async function disconnectAi(): Promise<void> {
   element("error").textContent = "";
   try {
     await bridge.disconnectAi();
-    // 解除すると、バックエンドは確かめている API キーも止める。止まった知らせを失敗として残さない
+    // 解除すると、バックエンドは確かめている API キーと待っているサインインも止める。止まった知らせを失敗として残さない
+    element("error").textContent = "";
     element("api-key-error").textContent = "";
     await refresh();
   } catch (error) {
