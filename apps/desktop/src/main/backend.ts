@@ -96,7 +96,8 @@ export class Backend {
       try {
         message = JSON.parse(line) as BackendEvent;
       } catch {
-        console.error("[backend] 応答を読めませんでした:", line);
+        // 行には資格情報が入ることがあるので、中身はログに出さない
+        console.error(`[backend] 応答を読めませんでした（${line.length} 文字）`);
         return;
       }
       if (message.event === "cloud_get") {
