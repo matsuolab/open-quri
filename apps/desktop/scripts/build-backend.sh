@@ -10,7 +10,8 @@ set -euo pipefail
 
 # Git Bash では、Windows のプログラム（uv・python.exe）が環境変数で受け取るパスも読めるよう、D:/… の形にする
 native_path() {
-  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+  local path="$1"
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$path"; else printf '%s\n' "$path"; fi
 }
 
 DESKTOP_DIR="$(native_path "$(cd "$(dirname "$0")/.." && pwd)")"
@@ -30,7 +31,7 @@ cp -R "$(find "$BUILD_DIR/python-runtime" -maxdepth 1 -type d -name "cpython-$PY
 rm -rf "$BUILD_DIR/python-runtime"
 
 # 取得した Python の配置は OS ごとに違う。アプリの main（src/main/backend.ts）も同じ場所から起動する
-if [ -f "$PYTHON_DIR/python.exe" ]; then
+if [[ -f "$PYTHON_DIR/python.exe" ]]; then
   PYTHON="$PYTHON_DIR/python.exe"
   LIB="$PYTHON_DIR/Lib"
 else
@@ -55,7 +56,7 @@ rm -f "$REQUIREMENTS"
 
 # アプリには使わないものを削る
 rm -rf "$LIB"/{test,idlelib,tkinter,turtledemo,ensurepip} "$LIB"/site-packages/pip "$LIB"/site-packages/pip-*
-if [ -f "$PYTHON_DIR/python.exe" ]; then
+if [[ -f "$PYTHON_DIR/python.exe" ]]; then
   # libs: 拡張をコンパイルするためのもの。Scripts: pip などのコマンド（アプリは python.exe -m で起動する）
   rm -rf "$PYTHON_DIR"/{tcl,include,libs,Scripts} "$PYTHON_DIR"/DLLs/{_tkinter.pyd,tcl86t.dll,tk86t.dll}
 else
