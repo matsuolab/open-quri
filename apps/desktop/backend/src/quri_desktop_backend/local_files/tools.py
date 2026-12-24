@@ -4,9 +4,10 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 
-from quri_desktop_backend.local_files.documents import format_of
+from quri_desktop_backend.local_files.documents import Document, Format, format_of
 from quri_desktop_backend.local_files.folders import LocalFolders
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,44 @@ class LocalFileTools:
         return await asyncio.to_thread(_read, resolved, start, end, offset)
 
 
+@dataclass(frozen=True)
+class _Excerpt:
+    """1 回で返す量に収めた、続いた区切り"""
+
+    blocks: list[str]
+    # 最後に載せた区切りの番号
+    shown: int
+    # 続きを読む位置（番号, その中の文字の位置）。最後まで返せたら None
+    resume: tuple[int, int] | None
+
+
+def _take(format_: Format, document: Document, first: int, last: int, offset: int) -> _Excerpt:
+    # 上限を 1 文字超えて受け取り、区切りがこの結果に収まりきるかを見分ける
+    sections = document.sections(first, offset, _MAX_CHARS + 1)
+    blocks: list[str] = []
+    used = 0
+    for number, text in zip(range(first, last + 1), sections, strict=False):
+        if not blocks and len(text) > _MAX_CHARS:
+            # 1 つの区切りだけで上限を超えるときは、切ったところから同じ区切りの続きを読ませる
+            head = format_.render(number, text[:_MAX_CHARS])
+            return _Excerpt([head], number, (number, offset + _MAX_CHARS))
+        block = format_.render(number, text)
+        if blocks and used + len(block) > _MAX_CHARS:
+            return _Excerpt(blocks, number - 1, (number, 0))
+        blocks.append(block)
+        used += len(block)
+    return _Excerpt(blocks, first + len(blocks) - 1, None)
+
+
+def _resume_guide(noun: str, number: int, position: int) -> str:
+    if position:
+        return (
+            f"{noun} {number} は長いため、ここで切りました。"
+            f"続きは start={number}, offset={position} で読んでください。"
+        )
+    return f"続きは start={number} で読んでください。"
+
+
 def _read(path: Path, start: int, end: int | None, offset: int) -> str:
     try:
         format_ = format_of(path)
@@ -92,48 +131,17 @@ def _read(path: Path, start: int, end: int | None, offset: int) -> str:
                 f"読めません: 「{path.name}」は全 {document.total} {noun}です。"
                 f"start と end は 1〜{document.total} の間で指定してください。"
             )
-        blocks: list[str] = []
-        used = 0
-        shown = first - 1
-        # 続きを読む位置（番号, その中の文字の位置）。最後まで返せたら None
-        resume: tuple[int, int] | None = None
-        # 上限を 1 文字超えて受け取り、区切りがこの結果に収まりきるかを見分ける
-        sections = document.sections(first, skip, _MAX_CHARS + 1)
-        for number, text in zip(range(first, last + 1), sections, strict=False):
-            if len(text) > _MAX_CHARS:
-                if blocks:
-                    resume = (number, 0)
-                    break
-                # 1 つの区切りだけで上限を超えるときは、切ったところから同じ区切りの続きを読ませる
-                head = skip if number == first else 0
-                blocks.append(format_.render(number, text[:_MAX_CHARS]))
-                shown = number
-                resume = (number, head + _MAX_CHARS)
-                break
-            block = format_.render(number, text)
-            if blocks and used + len(block) > _MAX_CHARS:
-                resume = (number, 0)
-                break
-            blocks.append(block)
-            used += len(block)
-            shown = number
+        excerpt = _take(format_, document, first, last, skip)
     except Exception:
         logger.exception("手元のファイルを読めませんでした: %s", path)
         return f"読めません: ファイルが壊れているか、暗号化されているか、文字コードがわかりません: {path}"
     begin = f"{noun} {first} の {skip + 1} 文字目から" if skip else f"{noun} {first}"
     parts = [
-        f"「{path.name}」 全 {document.total} {noun}（{begin}〜{shown}）",
-        format_.separator.join(blocks),
+        f"「{path.name}」 全 {document.total} {noun}（{begin}〜{excerpt.shown}）",
+        format_.separator.join(excerpt.blocks),
     ]
-    if resume is not None:
-        number, position = resume
-        if position:
-            parts.append(
-                f"{noun} {number} は長いため、ここで切りました。"
-                f"続きは start={number}, offset={position} で読んでください。"
-            )
-        else:
-            parts.append(f"続きは start={number} で読んでください。")
+    if excerpt.resume is not None:
+        parts.append(_resume_guide(noun, *excerpt.resume))
     return "\n\n".join(parts)
 
 

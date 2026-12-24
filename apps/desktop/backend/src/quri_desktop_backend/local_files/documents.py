@@ -94,14 +94,14 @@ def _decodes(data: bytes, encoding: str) -> bool:
     return True
 
 
-def _candidate_encodings(head: bytes) -> tuple[str, ...]:
+def _candidate_encodings(head: bytes) -> list[str]:
     """ファイルの先頭のバイトから見た、試す文字コード。バイナリなら空"""
     for bom, encoding in _BOMS:
         if head.startswith(bom):
-            return (encoding,)
+            return [encoding]
     if b"\x00" in head:
-        return ()
-    return tuple(encoding for encoding in _ENCODINGS if _decodes(head, encoding))
+        return []
+    return [encoding for encoding in _ENCODINGS if _decodes(head, encoding)]
 
 
 def _head(path: Path) -> bytes:
