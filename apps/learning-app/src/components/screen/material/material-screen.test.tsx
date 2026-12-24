@@ -1,4 +1,5 @@
-import { render, screen, act } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { render, screen, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ChatConversation } from '@/features/chat'
@@ -319,5 +320,84 @@ describe('MaterialScreen のチャットパネルの開閉', () => {
 
     await user.click(panelOpenButton()!)
     expect(panelOpenButton()).toBeNull()
+  })
+})
+
+describe('MaterialScreen のサイドバーの切り替え（チャット／メモ）', () => {
+  const renderScreen = (props: Partial<ComponentProps<typeof MaterialScreen>> = {}) =>
+    render(
+      <MaterialScreen
+        messages={[]}
+        inputValue=""
+        onInputChange={() => {}}
+        onClose={() => {}}
+        chatPanelOpen
+        annotationsPanel={<p>メモのパネルの中身</p>}
+        {...props}
+      >
+        <div />
+      </MaterialScreen>
+    )
+
+  beforeEach(() => {
+    stubMatchMedia(true)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('メモのパネルを渡さないときは切り替えを出さず、チャットだけのパネルのまま', () => {
+    renderScreen({ annotationsPanel: undefined })
+
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByRole('button', { name: 'チャットを閉じる' })).toBeInTheDocument()
+  })
+
+  // jsdom では座標がすべて 0 になり、リサイズの境界が pointerdown を握って Radix の mousedown 起動が届かないため、キーボードで切り替える
+  it('メモのパネルを渡すと「チャット」「メモ」をキーボードで切り替えられ、既定はチャット', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    const tablist = screen.getByRole('tablist', { name: 'パネルの切り替え' })
+
+    expect(within(tablist).getByRole('tab', { name: 'チャット' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(within(tablist).getByRole('tab', { name: 'メモ' })).toBeInTheDocument()
+    expect(screen.queryByText('メモのパネルの中身')).not.toBeVisible()
+
+    within(tablist).getByRole('tab', { name: 'チャット' }).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByText('メモのパネルの中身')).toBeVisible()
+    expect(screen.getByPlaceholderText('質問を入力…')).not.toBeVisible()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(screen.getByPlaceholderText('質問を入力…')).toBeVisible()
+  })
+
+  it('チャットの履歴・新規チャットはチャットを表示している間だけ出す', async () => {
+    const user = userEvent.setup()
+    renderScreen({ onNewChat: () => {}, allChats: [{ id: '1', title: '前のチャット' }] })
+    expect(screen.getByRole('button', { name: '新規チャット' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'チャット履歴' })).toBeInTheDocument()
+
+    screen.getByRole('tab', { name: 'チャット' }).focus()
+    await user.keyboard('{ArrowRight}')
+
+    expect(screen.queryByRole('button', { name: '新規チャット' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'チャット履歴' })).toBeNull()
+  })
+
+  it('メモを表示したままパネルを閉じて開き直しても、メモのまま', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    screen.getByRole('tab', { name: 'チャット' }).focus()
+    await user.keyboard('{ArrowRight}')
+
+    await user.click(screen.getByRole('button', { name: 'パネルを閉じる' }))
+    await user.click(screen.getByRole('button', { name: 'パネルを開く' }))
+
+    expect(screen.getByRole('tab', { name: 'メモ' })).toHaveAttribute('aria-selected', 'true')
   })
 })
