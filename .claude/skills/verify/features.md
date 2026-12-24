@@ -20,6 +20,14 @@ What the desktop app does now, how to reach each feature, and what shows that it
 - **Quit after a material is written**: queue a `write_…_artifact` tool call and then a long text `reply`, ask, and `stop` once the text starts. After a restart, works when the button to open the material appears under the question, above 「回答は途中で止まりました」, and opens it.
 - **Continue after the backend dies**: queue a long text `reply`, ask, and run `pkill -9 -f "bin/quri-desktop-backend serve"` while the answer is arriving. Works when 「回答は途中で止まりました」 appears under the question without a restart or a reload, and the next question is answered.
 
+## Projects
+
+- **Create by telling the AI a theme**: queue a `create_project` tool call (`theme`, and `goal` if decided) and then a text `reply`, and send a message. Works when the step reads 「プロジェクトを作りました」 with 「プロジェクトを開く」, and the theme appears under 「プロジェクト」 in the sidebar without a reload. A refused call followed by a saved one in the same answer shows only 「プロジェクトを作りました」. Without `theme`, or for a second `create_project` in the same chat, the step reads 「変更しませんでした」 and the list stays.
+- **Open a project**: click it in the sidebar. Works when the screen shows the theme, the goal (or 「まだ決まっていません」), and the chat that created it.
+- **Start a chat in a project**: ask from the project screen with a `read_project` tool call and then a text `reply` queued. Works when the tool result in `.verify/model-requests.jsonl` has the theme and goal, and the new chat is listed on the project screen, also after `stop`, `start` without `--fresh`, and `sign-in`.
+- **Chats outside a project do not see it**: queue `read_project` and ask from the home screen. Works when the tool result has `"status": "no_project"`.
+- **Change the theme or goal**: queue `update_project` with only the field to change in a chat of the project. Works when the step reads 「プロジェクトを変更しました」 the sidebar and the project screen show the new text, and the other field stays as last saved, also when another chat of the project changed it. The step also stays under the question when the answer fails after it (queue calls to a tool that does not exist); for an edited question, the chat returns to the old question and the error says 「それまでに行った変更は保存されています。」.
+
 ## AI-generated materials
 
 Queue a tool call and then a text `reply`, and ask for the material. Works when a button to open the material appears above the answer, the right panel shows its title and content, and the tool result in `.verify/model-requests.jsonl` has `"status": "saved"`.

@@ -64,6 +64,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * プロジェクトの一覧を取得する
+         * @description 手元にあるプロジェクトを、新しく作った順に返す。プロジェクトは、学ぶ人が会話でテーマを話したときに AI が作る。
+         */
+        get: operations["listProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * プロジェクトのテーマと目標と会話を取得する
+         * @description プロジェクトのテーマと目標と、属する会話の一覧を返す。
+         */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * プロジェクトの中に会話を作る
+         * @description プロジェクトに属する、まだ質問のない会話を作る。クラウドと共通の /v1/chat はプロジェクトを受け取らないので、
+         *     プロジェクトの中で新しく話すときは、先にこれで会話を作ってから、その会話に質問を送る。
+         */
+        post: operations["createProjectThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -74,6 +135,20 @@ export interface components {
             /** @description 教材の一覧（新しく作った・直した順） */
             items: components["schemas"]["ArtifactListItem"][];
         };
+        CreateProjectThreadRequest: {
+            /**
+             * @description この会話で最初に送る質問。会話の題名に使うだけで、質問としては保存しない
+             * @example 言語モデルのしくみの教材を作って
+             */
+            message: string;
+        };
+        CreateProjectThreadResponse: {
+            /**
+             * Format: uuid
+             * @description 作った会話（スレッド）の ID。最初の質問は、これを thread_id にして /v1/chat に送る
+             */
+            id: string;
+        };
         ErrorResponse: {
             /** @description エラーメッセージ */
             detail: string;
@@ -82,6 +157,29 @@ export interface components {
              *     既存エラーは error_code 未設定で互換。
              */
             error_code?: string | null;
+        };
+        Project: {
+            /**
+             * Format: uuid
+             * @description プロジェクトの ID
+             */
+            id: string;
+            /**
+             * @description 学ぶ人が取り組むテーマ
+             * @example 短歌の生成
+             */
+            theme: string;
+            /**
+             * @description テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null
+             * @example 自分の短歌を学習させて、短歌を 10 首作る
+             */
+            goal: string | null;
+            /** @description プロジェクトに属する会話の一覧（最後に話した順） */
+            threads: components["schemas"]["ProjectThread"][];
+        };
+        ProjectListResponse: {
+            /** @description プロジェクトの一覧（新しく作った順） */
+            items: components["schemas"]["ProjectListItem"][];
         };
         /**
          * @description 教材の種類。slides は Marp の Markdown のスライド、html は操作して確かめる HTML教材、markdown は読み物のテキスト教材
@@ -216,6 +314,31 @@ export interface components {
             /** @description このチェックポイントの原稿（テキスト教材） */
             markdown: string;
         };
+        ProjectListItem: {
+            /**
+             * Format: uuid
+             * @description プロジェクトの ID
+             */
+            id: string;
+            /**
+             * @description 学ぶ人が取り組むテーマ。一覧の名前にも使う
+             * @example 短歌の生成
+             */
+            theme: string;
+        };
+        /** @description プロジェクトに属する会話 */
+        ProjectThread: {
+            /**
+             * Format: uuid
+             * @description 会話（スレッド）の ID
+             */
+            id: string;
+            /**
+             * @description 会話の題名
+             * @example 言語モデルのしくみの教材を作って
+             */
+            title: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -319,6 +442,112 @@ export interface operations {
                 };
             };
             /** @description artifact_id が UUID でない、または checkpoint が 1 以上の整数でない */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description プロジェクトの一覧（1 つもなければ空） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectListResponse"];
+                };
+            };
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description プロジェクトの ID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description プロジェクト */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description 指定されたプロジェクトが存在しない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description project_id が UUID でない */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createProjectThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description プロジェクトの ID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description 作った会話 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateProjectThreadResponse"];
+                };
+            };
+            /** @description 指定されたプロジェクトが存在しない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description project_id が UUID でない、または message が空か 10,000 文字を超える */
             422: {
                 headers: {
                     [name: string]: unknown;

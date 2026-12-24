@@ -806,6 +806,34 @@ describe('chatStore', () => {
     })
   })
 
+  it('finalizeTraceSteps は、回答が残らなかったら、最後に終わったツールまでを質問に付ける', () => {
+    const store = useChatStore.getState()
+    store.setMessages('thread-1', [
+      { id: 'u-1', role: 'user' as const, content: 'q', timestamp: 1 },
+    ])
+    const completed = {
+      toolCallId: 'done',
+      toolName: 'update_project',
+      status: 'completed' as const,
+    }
+    store.appendReasoningDelta('thread-1', 'r1', '変えよう')
+    store.addToolStep('thread-1', completed)
+    store.appendReasoningDelta('thread-1', 'r2', '途中の思考')
+    store.addToolStep('thread-1', {
+      toolCallId: 'running',
+      toolName: 'search_materials',
+      status: 'running',
+    })
+
+    store.finalizeTraceSteps('thread-1')
+
+    const [question] = useChatStore.getState().threads.get('thread-1')!.messages
+    expect(question.traceSteps).toEqual([
+      { type: 'thought', content: '変えよう' },
+      { type: 'tool_call', ...completed, input: undefined, output: undefined },
+    ])
+  })
+
   describe('discardStreamingTrace', () => {
     it('traceDraft / toolSteps / streamingPhase を破棄し、確定済み traceSteps とメッセージは変更しない', () => {
       const existingTrace = [{ type: 'thought' as const, content: '確定済みの思考' }]

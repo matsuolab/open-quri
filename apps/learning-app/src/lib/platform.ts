@@ -14,6 +14,10 @@ export interface Platform {
   openMarkdownArtifact?: (artifactId: string) => void
   /** AI がテキスト教材を書き換えた（開いている欄を読み直す） */
   markdownArtifactChanged?: (artifactId: string) => void
+  /** プロジェクトの画面を開く */
+  openProject?: (projectId: string) => void
+  /** AI がプロジェクトを作った・変えた（一覧と画面を読み直す） */
+  projectsChanged?: () => void
 }
 
 const PlatformContext = createContext<Platform>({})

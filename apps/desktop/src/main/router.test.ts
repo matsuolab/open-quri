@@ -60,3 +60,27 @@ describe("クラウドへの要求", () => {
     expect(onLoginRequired).not.toHaveBeenCalled();
   });
 });
+
+describe("バックエンドへの要求", () => {
+  it.each(["/v1/threads", "/v1/artifacts/a", "/v1/projects", "/v1/projects/p/threads"])(
+    "%s は、クラウドへ送らず手元のバックエンドに渡す",
+    async (path) => {
+      netFetch.mockClear();
+      const request = vi.fn<Backend["request"]>((_method, _params, onEvent) => {
+        onEvent?.({ event: "http_start", status: 204, headers: [] });
+        return "1";
+      });
+      const handle = createHandler({
+        backend: { request } as unknown as Backend,
+        accessToken: async () => ({ kind: "ok", token: "access-1" }),
+        onLoginRequired: vi.fn(),
+        onTokenRejected: vi.fn(),
+      });
+
+      await handle(new Request(`app://quri${path}`));
+
+      expect(netFetch).not.toHaveBeenCalled();
+      expect(request).toHaveBeenCalledOnce();
+    },
+  );
+});

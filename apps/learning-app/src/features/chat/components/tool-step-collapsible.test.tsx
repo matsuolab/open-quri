@@ -266,7 +266,7 @@ describe('ToolStepCollapsible のテキスト教材のツール', () => {
   })
 })
 
-describe('ToolStepCollapsible の、教材を書くツールが引数の誤りで受け付けなかったとき', () => {
+describe('ToolStepCollapsible の、書くツールが引数の誤りで受け付けなかったとき', () => {
   const invalidArguments = {
     result: "[{'type': 'missing', 'loc': ['html'], 'msg': 'Field required', 'input': {}}]",
   }
@@ -275,6 +275,8 @@ describe('ToolStepCollapsible の、教材を書くツールが引数の誤り�
     ['write_slide_artifact', 'スライドを書きました'],
     ['write_html_artifact', 'HTML教材を作りました'],
     ['edit_markdown_artifact', 'テキスト教材を直しました'],
+    ['create_project', 'プロジェクトを作りました'],
+    ['update_project', 'プロジェクトを変更しました'],
   ])(
     '%s の結果が引数のエラーなら、したことの文ではなく、変更しなかったことを出す',
     (toolName, done) => {
@@ -289,7 +291,7 @@ describe('ToolStepCollapsible の、教材を書くツールが引数の誤り�
     }
   )
 
-  it('教材のツールでなければ、結果に status がなくても、したことの文を出す', () => {
+  it('書くツールでなければ、結果に status がなくても、したことの文を出す', () => {
     render(
       <ToolStepCollapsible
         step={{
@@ -324,5 +326,49 @@ describe('ToolStepCollapsible の、教材を書くツールが断ったとき',
 
     expect(screen.getByText('変更しませんでした')).toBeInTheDocument()
     expect(screen.queryByText(done)).not.toBeInTheDocument()
+  })
+})
+
+describe('ToolStepCollapsible のプロジェクトのツール', () => {
+  const PROJECT_ID = '55555555-5555-5555-5555-555555555555'
+  const projectStep = (toolName: string, result: object): ToolStep => ({
+    toolCallId: 'call-project',
+    toolName,
+    status: 'completed',
+    output: { result: JSON.stringify(result) },
+  })
+  const saved = { status: 'saved', project_id: PROJECT_ID, theme: '短歌の生成', goal: null }
+
+  it.each([
+    ['create_project', 'プロジェクトを作りました'],
+    ['update_project', 'プロジェクトを変更しました'],
+  ])('%s が保存したら、したことを出し、そのプロジェクトを開ける', async (toolName, done) => {
+    const openProject = vi.fn()
+    render(
+      <PlatformProvider value={{ openProject }}>
+        <ToolStepCollapsible step={projectStep(toolName, saved)} />
+      </PlatformProvider>
+    )
+
+    expect(screen.getByText(done)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'プロジェクトを開く' }))
+
+    expect(openProject).toHaveBeenCalledWith(PROJECT_ID)
+  })
+
+  it('断ったときは、作ったと出さず、開くボタンも出さない', () => {
+    const refused = {
+      status: 'refused',
+      reason: 'too_long',
+      message: '変更していません: 長すぎます',
+    }
+    render(
+      <PlatformProvider value={{ openProject: vi.fn() }}>
+        <ToolStepCollapsible step={projectStep('create_project', refused)} />
+      </PlatformProvider>
+    )
+
+    expect(screen.getByText('変更しませんでした')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'プロジェクトを開く' })).not.toBeInTheDocument()
   })
 })

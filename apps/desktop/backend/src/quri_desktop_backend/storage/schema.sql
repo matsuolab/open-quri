@@ -9,7 +9,9 @@ CREATE TABLE threads (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     -- 現在表示中の枝の末端 sequence（内部 id）。空スレッドだけが NULL。
-    current_leaf_sequence_id INTEGER REFERENCES sequences(id)
+    current_leaf_sequence_id INTEGER REFERENCES sequences(id),
+    -- 属するプロジェクト。どれにも属さなければ NULL。
+    project_id INTEGER REFERENCES projects(id)
 );
 
 CREATE TABLE sequences (
@@ -36,4 +38,14 @@ CREATE TABLE messages (
     msg_references TEXT,
     sent_at TEXT NOT NULL,
     feedback_type TEXT
+);
+
+-- 学ぶ人が自分のテーマに取り組むための箱。講座の会話などは、どのプロジェクトにも属さないままでよい。
+CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    external_id TEXT NOT NULL UNIQUE,
+    theme TEXT NOT NULL,
+    -- まだ決まっていなければ NULL
+    goal TEXT,
+    created_at TEXT NOT NULL
 );

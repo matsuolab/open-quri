@@ -48,6 +48,7 @@ import { InstructorQuestionCoachmark } from './InstructorQuestionCoachmark'
 import { InstructorQuestionPopover } from './InstructorQuestionPopover'
 import { StreamingStatus } from './streaming-status'
 import { ThoughtStepCollapsible } from './thought-step-collapsible'
+import { withoutRetriedProjectSteps } from './tool-project'
 import { ToolStepCollapsible } from './tool-step-collapsible'
 import type {
   ChatInstructorQuestionConfig,
@@ -523,7 +524,7 @@ function UserMessage({
 }
 
 function RestoredSteps({ steps }: Readonly<{ steps: ChatMessageItem['traceSteps'] }>) {
-  return steps?.map((step, i) =>
+  return withoutRetriedProjectSteps(steps ?? []).map((step, i) =>
     step.type === 'thought' ? (
       <ThoughtStepCollapsible key={`thought-${i}`} content={step.content} />
     ) : (
@@ -715,7 +716,7 @@ export function ChatConversation({
                             {(hasRestoredSteps || liveToolSteps.length > 0) && (
                               <div className="mb-2 flex flex-col gap-2">
                                 <RestoredSteps steps={msg.traceSteps} />
-                                {liveToolSteps.map((step) => (
+                                {withoutRetriedProjectSteps(liveToolSteps).map((step) => (
                                   <ToolStepCollapsible key={step.toolCallId} step={step} />
                                 ))}
                               </div>
@@ -786,7 +787,7 @@ export function ChatConversation({
                     streamingStatus?.toolSteps &&
                     streamingStatus.toolSteps.length > 0 && (
                       <div className="flex flex-col gap-2">
-                        {streamingStatus.toolSteps.map((step) => (
+                        {withoutRetriedProjectSteps(streamingStatus.toolSteps).map((step) => (
                           <ToolStepCollapsible key={step.toolCallId} step={step} />
                         ))}
                       </div>

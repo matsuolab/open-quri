@@ -81,6 +81,27 @@ class ArtifactKind(StrEnum):
     markdown = "markdown"
 
 
+class CreateProjectThreadRequest(BaseModel):
+    message: Annotated[
+        str,
+        Field(
+            description="この会話で最初に送る質問。会話の題名に使うだけで、質問としては保存しない",
+            examples=["言語モデルのしくみの教材を作って"],
+            max_length=10000,
+            min_length=1,
+        ),
+    ]
+
+
+class CreateProjectThreadResponse(BaseModel):
+    id: Annotated[
+        UUID,
+        Field(
+            description="作った会話（スレッド）の ID。最初の質問は、これを thread_id にして /v1/chat に送る"
+        ),
+    ]
+
+
 class ErrorResponse(BaseModel):
     detail: Annotated[str, Field(description="エラーメッセージ")]
     error_code: Annotated[
@@ -89,6 +110,25 @@ class ErrorResponse(BaseModel):
             description="機械可読のエラー識別子。`active_job_exists` / `material_not_indexed` / `material_not_attached_to_lecture` / `no_topic_attached` / `lambda_invoke_failed` / `invalid_explanation` / `quiz_disabled` / `document_not_found` / `reference_document_required` / `annotation_limit_reached` / `annotation_id_conflict` のいずれか。\n既存エラーは error_code 未設定で互換。\n"
         ),
     ] = None
+
+
+class ProjectThread(BaseModel):
+    id: Annotated[UUID, Field(description="会話（スレッド）の ID")]
+    title: Annotated[
+        str,
+        Field(description="会話の題名", examples=["言語モデルのしくみの教材を作って"]),
+    ]
+
+
+class ProjectListItem(BaseModel):
+    id: Annotated[UUID, Field(description="プロジェクトの ID")]
+    theme: Annotated[
+        str,
+        Field(
+            description="学ぶ人が取り組むテーマ。一覧の名前にも使う",
+            examples=["短歌の生成"],
+        ),
+    ]
 
 
 class ArtifactBase(BaseModel):
@@ -120,6 +160,30 @@ class ArtifactListItem(BaseModel):
     title: Annotated[str, Field(description="教材の題", examples=["二分探索のしくみ"])]
     updated_at: Annotated[
         AwareDatetime, Field(description="最新のチェックポイントを保存した日時")
+    ]
+
+
+class Project(BaseModel):
+    id: Annotated[UUID, Field(description="プロジェクトの ID")]
+    theme: Annotated[
+        str, Field(description="学ぶ人が取り組むテーマ", examples=["短歌の生成"])
+    ]
+    goal: Annotated[
+        str | None,
+        Field(
+            description="テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null",
+            examples=["自分の短歌を学習させて、短歌を 10 首作る"],
+        ),
+    ]
+    threads: Annotated[
+        list[ProjectThread],
+        Field(description="プロジェクトに属する会話の一覧（最後に話した順）"),
+    ]
+
+
+class ProjectListResponse(BaseModel):
+    items: Annotated[
+        list[ProjectListItem], Field(description="プロジェクトの一覧（新しく作った順）")
     ]
 
 

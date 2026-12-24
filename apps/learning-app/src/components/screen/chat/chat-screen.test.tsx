@@ -1094,3 +1094,49 @@ describe('ChatScreen 回答のない質問', () => {
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
   })
 })
+
+describe('ChatScreen の、プロジェクトのツールのやり直し', () => {
+  const step = (toolCallId: string, toolName: string, result: object) => ({
+    type: 'tool_call' as const,
+    toolCallId,
+    toolName,
+    status: 'completed' as const,
+    output: { result: JSON.stringify(result) },
+  })
+  const refused = step('call-1', 'create_project', { status: 'refused', reason: 'too_long' })
+  const saved = step('call-2', 'create_project', { status: 'saved', project_id: 'project-1' })
+  const question: ChatMessageItem = { id: 'q', role: 'user', content: 'テーマは短歌' }
+
+  const renderSteps = (steps: (typeof refused)[], live: boolean) =>
+    render(
+      <ChatScreen
+        messages={
+          live
+            ? [question]
+            : [question, { id: 'a', role: 'assistant', content: '回答', traceSteps: steps }]
+        }
+        isLoading={live}
+        streamingStatus={live ? { phase: 'tool', toolSteps: steps } : undefined}
+        inputValue=""
+        onInputChange={() => {}}
+        onSubmit={() => {}}
+      />
+    )
+
+  it.each([
+    ['回答を作っている間', true],
+    ['保存された会話', false],
+  ])('%s: 断られた後にやり直して保存できたら、保存したことだけを出す', (_, live) => {
+    renderSteps([refused, saved], live)
+
+    expect(screen.getByText('プロジェクトを作りました')).toBeInTheDocument()
+    expect(screen.queryByText('変更しませんでした')).not.toBeInTheDocument()
+  })
+
+  it('保存した後に断られたら、変更しなかったことも出す', () => {
+    renderSteps([saved, refused], false)
+
+    expect(screen.getByText('プロジェクトを作りました')).toBeInTheDocument()
+    expect(screen.getByText('変更しませんでした')).toBeInTheDocument()
+  })
+})

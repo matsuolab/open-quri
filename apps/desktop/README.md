@@ -19,13 +19,13 @@ learning-app（app://quri/。ローカル demo-api モードでビルドし、le
    │ app://quri/v1/*
    ▼
 Electron の main（src/main/router.ts）
-   ├─ /v1/chat・/v1/threads・/v1/messages・/v1/artifacts
+   ├─ /v1/chat・/v1/threads・/v1/messages・/v1/artifacts・/v1/projects
    │                                      → バックエンド（標準入出力でつなぎ、ポートを開かない）
    └─ そのほかの /v1/*                    → クラウドの Quri。main が WorkOS のトークンを付ける
 ```
 
 バックエンドは、learning-app の契約どおりのチャット・スレッド・フィードバックの API を自分で持ち、`packages/chat-core` の
-エンジンを Pydantic AI の `openai-chatgpt` provider（Sign in with ChatGPT）で動かします。会話はバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
+エンジンを Pydantic AI の `openai-chatgpt` provider（Sign in with ChatGPT）で動かします。会話とプロジェクトはバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
 講座・講義の名前は、main にクラウドへの取得を頼みます。
 
 バックエンドだけが落ちたときは、main が待っている要求をエラーで終わらせ、次の要求が来たときに起動し直します
@@ -112,6 +112,10 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 | スライドの 1 枚 | slide | `insert_slides`・`delete_slides`、結果の `slide_count`（枚数） |
 | 原稿 | source（スライドは Marp の Markdown） | 保存する側の `source`。API の応答では種類ごとに `markdown`（スライド・テキスト教材）か `html`（HTML教材） |
 | 手元のフォルダ（学ぶ人が選んだ、AI に読ませてよいフォルダ） | local folder | `LocalFolders`、`local_files/`、ツールの `list_local_files`・`read_local_file` |
+| プロジェクト（学ぶ人が自分のテーマに取り組む箱。会話が属する） | project | `/v1/projects`、DB の `projects` の表、`create_project`・`update_project`・`read_project`、`ProjectScreen` |
+| テーマ（プロジェクトの一覧の名前にもなる） | project の `theme` | 同上 |
+| 目標（決まっていなくてもよい） | project の `goal` | 同上 |
+| チャット | thread（文書とコメントでは「会話」） | `/v1/threads`、`/v1/projects/{project_id}/threads` |
 
 ## 起動
 
@@ -166,7 +170,7 @@ OS の属性で隠れている `AppData`・`~/Library` など）、アプリ自�
 
 ## DB と移行
 
-バックエンドは、会話などの手元のデータを 1 つの SQLite に保存します。場所は、アプリのデータの場所の
+バックエンドは、会話、プロジェクトなどの手元のデータを 1 つの SQLite に保存します。場所は、アプリのデータの場所の
 `local-api/db.sqlite` です（mac では `~/Library/Application Support/Quri Desktop/local-api/db.sqlite`）。
 
 表の定義は `backend/src/quri_desktop_backend/storage/` にあります。

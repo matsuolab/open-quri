@@ -217,6 +217,31 @@ interface ChatState {
   discardStreamingTrace: (key: string) => void
 }
 
+/** 終わったストリームのステップを、到着順のまま返す。GET /v1/threads/{id} が返す trace_steps と一致させる */
+function confirmedTraceSteps(entry: ThreadEntry, attachedTo: ChatMessage['role']): TraceStepItem[] {
+  const steps = entry.traceDraft.flatMap((draft): TraceStepItem[] => {
+    if (draft.kind === 'thought') return [{ type: 'thought', content: draft.content }]
+    const tool = entry.toolSteps.find((s) => s.toolCallId === draft.toolCallId)
+    if (!tool) return []
+    return [
+      {
+        type: 'tool_call',
+        toolCallId: tool.toolCallId,
+        toolName: tool.toolName,
+        status: tool.status,
+        input: tool.input,
+        output: tool.output,
+      },
+    ]
+  })
+  if (attachedTo !== 'user') return steps
+  // 回答が残らなかった質問には、サーバーは最後に終わったツールまでを残す
+  const finished = steps.map((step) => step.type === 'tool_call' && step.status === 'completed')
+  return steps
+    .slice(0, finished.lastIndexOf(true) + 1)
+    .filter((step) => step.type === 'thought' || step.status === 'completed')
+}
+
 export const useChatStore = create<ChatState>()((set) => ({
   threads: new Map(),
   pendingRedirects: new Map(),
@@ -629,35 +654,15 @@ export const useChatStore = create<ChatState>()((set) => ({
     set((state) => {
       const entry = state.threads.get(key)
       if (!entry) return state
-      // 到着順のままなので、GET /v1/threads/{id} が返す trace_steps と一致する
-      let messages = entry.messages
-      if (entry.traceDraft.length > 0) {
-        const lastIdx = entry.messages.length - 1
-        const last = lastIdx >= 0 ? entry.messages[lastIdx] : undefined
-        if (last && last.role === 'assistant') {
-          const newSteps = entry.traceDraft.flatMap((draft): TraceStepItem[] => {
-            if (draft.kind === 'thought') {
-              return [{ type: 'thought', content: draft.content }]
-            }
-            const tool = entry.toolSteps.find((s) => s.toolCallId === draft.toolCallId)
-            if (!tool) return []
-            return [
-              {
-                type: 'tool_call',
-                toolCallId: tool.toolCallId,
-                toolName: tool.toolName,
-                status: tool.status,
-                input: tool.input,
-                output: tool.output,
-              },
+      const last = entry.messages.at(-1)
+      const steps = last ? confirmedTraceSteps(entry, last.role) : []
+      const messages =
+        last && steps.length > 0
+          ? [
+              ...entry.messages.slice(0, -1),
+              { ...last, traceSteps: [...(last.traceSteps ?? []), ...steps] },
             ]
-          })
-          messages = [
-            ...entry.messages.slice(0, -1),
-            { ...last, traceSteps: [...(last.traceSteps ?? []), ...newSteps] },
-          ]
-        }
-      }
+          : entry.messages
       const next = new Map(state.threads)
       next.set(key, { ...entry, messages, toolSteps: [], traceDraft: [], streamingPhase: null })
       return { threads: next }

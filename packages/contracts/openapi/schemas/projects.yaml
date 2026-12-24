@@ -1,0 +1,87 @@
+# 学ぶ人が自分のテーマに取り組むための箱。テーマと目標を持ち、会話が属する
+ProjectListItem:
+  type: object
+  required:
+    - id
+    - theme
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: プロジェクトの ID
+    theme:
+      type: string
+      description: 学ぶ人が取り組むテーマ。一覧の名前にも使う
+      example: 短歌の生成
+ProjectListResponse:
+  type: object
+  required:
+    - items
+  properties:
+    items:
+      type: array
+      description: プロジェクトの一覧（新しく作った順）
+      items:
+        $ref: '#/ProjectListItem'
+ProjectThread:
+  type: object
+  description: プロジェクトに属する会話
+  required:
+    - id
+    - title
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 会話（スレッド）の ID
+    title:
+      type: string
+      description: 会話の題名
+      example: 言語モデルのしくみの教材を作って
+Project:
+  type: object
+  required:
+    - id
+    - theme
+    - goal
+    - threads
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: プロジェクトの ID
+    theme:
+      type: string
+      description: 学ぶ人が取り組むテーマ
+      example: 短歌の生成
+    goal:
+      anyOf:
+        - type: string
+        - type: 'null'
+      description: テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null
+      example: 自分の短歌を学習させて、短歌を 10 首作る
+    threads:
+      type: array
+      description: プロジェクトに属する会話の一覧（最後に話した順）
+      items:
+        $ref: '#/ProjectThread'
+CreateProjectThreadRequest:
+  type: object
+  required:
+    - message
+  properties:
+    message:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: この会話で最初に送る質問。会話の題名に使うだけで、質問としては保存しない
+      example: 言語モデルのしくみの教材を作って
+CreateProjectThreadResponse:
+  type: object
+  required:
+    - id
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 作った会話（スレッド）の ID。最初の質問は、これを thread_id にして /v1/chat に送る
