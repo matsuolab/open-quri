@@ -129,6 +129,20 @@ describe("OpenAI の状態の代わり", () => {
     expect((await respond(openai, access_token)).status).toBe(200);
   });
 
+  it("期限が切れたアクセストークンは更新すると使え、使い終えた更新用トークンは断る", async () => {
+    const openai = new FakeOpenAI(() => undefined, 0);
+    const old = await signIn(openai);
+    openai.become("expired");
+    expect((await respond(openai, old.access_token)).status).toBe(401);
+    expect((await respond(openai, "sk-verify-ok")).status).toBe(200);
+
+    const renewed = (await (await refresh(openai, old.refresh_token)).json()) as { access_token: string };
+
+    expect((await respond(openai, renewed.access_token)).status).toBe(200);
+    const reused = await refresh(openai, old.refresh_token);
+    expect(await reused.json()).toMatchObject({ error: { code: "refresh_token_reused" } });
+  });
+
   it("知らない状態を断る", () => {
     expect(() => parseCondition("broken")).toThrow("どれかで渡してください");
   });

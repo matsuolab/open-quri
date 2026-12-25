@@ -26,6 +26,13 @@ CREDENTIALS = OpenAIChatGPTCredentials(
 SIGNED_IN = {"chatgpt-credentials": json.dumps(asdict(CREDENTIALS))}
 WITH_API_KEY = {"openai-api-key": "sk-test-1"}
 
+# 使い終えた更新用トークンへの応答
+REUSED = {
+    "message": "Your refresh token has already been used to generate a new access token.",
+    "type": "invalid_request_error",
+    "code": "refresh_token_reused",
+}
+
 Respond = Callable[[httpx2.Request], httpx2.Response]
 
 
@@ -59,12 +66,12 @@ def _error(status: int, code: str) -> httpx2.Response:
     )
 
 
-def _token_refused(status: int, code: str) -> Respond:
+def _token_refused(status: int, error: str | dict[str, str]) -> Respond:
     """アクセストークンの期限が切れていて、更新も断られる"""
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         if request.url.host == "auth.openai.com":
-            return httpx2.Response(status, json={"error": code})
+            return httpx2.Response(status, json={"error": error})
         return _error(401, "token_expired")
 
     return respond
@@ -98,12 +105,22 @@ async def _ask_then_status(backend: server.Backend) -> dict[str, Any]:
     return await _status(backend)
 
 
+@pytest.mark.parametrize(
+    ("status_code", "error"),
+    [
+        pytest.param(400, "invalid_grant", id="文字列のエラー"),
+        pytest.param(401, REUSED, id="入れ子のエラー"),
+    ],
+)
 def test_unusable_refresh_token_asks_to_sign_in_again(
-    main_process: FakeMainProcess, openai: Callable[[Respond], None]
+    main_process: FakeMainProcess,
+    openai: Callable[[Respond], None],
+    status_code: int,
+    error: str | dict[str, str],
 ) -> None:
     """更新用トークンが使えなくなったら、トークンを捨てて接続し直しを求める。登録済みの client_id は次に使い回す"""
     main_process.stored = dict(SIGNED_IN)
-    openai(_token_refused(400, "invalid_grant"))
+    openai(_token_refused(status_code, error))
 
     status = asyncio.run(_ask_then_status(main_process.backend))
 
@@ -111,6 +128,35 @@ def test_unusable_refresh_token_asks_to_sign_in_again(
     assert main_process.connection_requests == 1
     left = OpenAIChatGPTCredentials(**json.loads(main_process.stored["chatgpt-credentials"]))
     assert left == OpenAIChatGPTCredentials(client_id="client-1", access_token="", refresh_token="")
+
+
+def test_refresh_token_spent_by_interrupted_refresh_asks_to_sign_in_again(
+    main_process: FakeMainProcess, openai: Callable[[Respond], None]
+) -> None:
+    """トークンの更新中に画面を読み込み直して、使い終えた更新用トークンだけが残っても、接続し直せる"""
+    main_process.stored = dict(SIGNED_IN)
+    backend = main_process.backend
+
+    async def scenario() -> dict[str, Any]:
+        asking = asyncio.create_task(_ask(backend))
+
+        def interrupted(request: httpx2.Request) -> httpx2.Response:
+            if request.url.host == "auth.openai.com":
+                asking.cancel()
+            return _error(401, "token_expired")
+
+        openai(interrupted)
+        await asyncio.wait([asking])
+        assert asking.cancelled()
+        assert main_process.stored == SIGNED_IN
+
+        openai(_token_refused(401, REUSED))
+        return await _ask_then_status(backend)
+
+    status = asyncio.run(scenario())
+
+    assert (status["connection"], status["rejected"]) == (None, "chatgpt")
+    assert main_process.connection_requests == 1
 
 
 def test_disabled_api_key_asks_to_connect_again(

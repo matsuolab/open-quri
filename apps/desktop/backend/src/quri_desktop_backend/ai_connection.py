@@ -1,5 +1,6 @@
 """AI への接続。ChatGPT のプランか OpenAI の API キーの、どちらか 1 つを使う"""
 
+import re
 from collections.abc import Awaitable, Callable, Iterator
 from typing import Literal
 
@@ -20,6 +21,12 @@ from quri_desktop_backend.credentials import ChatGPTCredentialStore
 ConnectionKind = Literal["chatgpt", "api_key"]
 
 
+# 使えないトークンを表す既知のエラーコードだったときに、pydantic-ai が足す文
+_KNOWN_REJECTION = "the grant was rejected"
+# 応答の error が入れ子（{"error": {"code": ...}}）だと、pydantic-ai はコードを読めず応答をそのまま載せるので、status で決める
+_UNREAD_REJECTION = re.compile(r"failed with status 40[01]: \{")
+
+
 def _causes(error: BaseException | None) -> Iterator[BaseException]:
     while error is not None:
         yield error
@@ -30,10 +37,11 @@ def _refresh_token_rejected(error: Exception) -> bool:
     """更新用トークンが使えなくなり、サインインし直すしかない失敗か
 
     OpenAI の SDK は更新の失敗を通信エラーとして包むので、元の失敗までたどる。更新の失敗には一時的な障害も
-    含まれ、pydantic-ai は「使えないトークン」のエラーコードだったことをメッセージでだけ区別する。
+    含まれる。
     """
     return any(
-        isinstance(cause, CredentialsRefreshError) and "the grant was rejected" in str(cause)
+        isinstance(cause, CredentialsRefreshError)
+        and (_KNOWN_REJECTION in str(cause) or _UNREAD_REJECTION.search(str(cause)) is not None)
         for cause in _causes(error)
     )
 

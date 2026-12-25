@@ -14,9 +14,11 @@ const REJECTED_API_KEYS = new Map([
   ["sk-verify-invalid", { status: 401, code: "invalid_api_key" }],
   ["sk-verify-no-credit", { status: 429, code: "insufficient_quota" }],
 ]);
-// 本物の OpenAI で起こる、質問に答えられない状態。接続し直しが要るのは revoked だけ
-const CONDITIONS = ["normal", "revoked", "unavailable", "usage-limit"] as const;
+// 本物の OpenAI で起こる、質問にそのままでは答えられない状態。接続し直しが要るのは revoked だけ
+const CONDITIONS = ["normal", "revoked", "expired", "unavailable", "usage-limit"] as const;
 export type OpenAICondition = (typeof CONDITIONS)[number];
+// トークンを更新している途中で、画面の読み込み直しや終了を起こせるだけの長さ
+const SLOW_REFRESH_MS = 5_000;
 const CLIENT_ID = "verify-chatgpt-client";
 const PLAN_USAGE_SCOPE = "chatgpt.tokens.use.direct";
 const CALLBACK_ATTEMPTS = 50;
@@ -137,13 +139,19 @@ export class FakeOpenAI {
   private readonly nonces = new Map<string, string>();
   private readonly onModelRequest: (body: unknown) => void;
   private count = 0;
-  private condition: Exclude<OpenAICondition, "revoked"> = "normal";
+  private condition: Exclude<OpenAICondition, "revoked" | "expired"> = "normal";
   // 取り消したあとに使えるようになったトークンと API キー。取り消すまでは null で、前の起動で保存されたものも含めてどれも受け付ける
   private usable: Set<string> | null = null;
   private readonly refusedKeys = new Set<string>();
+  // 期限が切れたあとに発行したアクセストークン。期限を切らすまでは null
+  private unexpired: Set<string> | null = null;
+  // 更新用トークンは 1 回しか使えない
+  private readonly spent = new Set<string>();
+  private readonly slowRefreshMs: number;
 
-  constructor(onModelRequest: (body: unknown) => void) {
+  constructor(onModelRequest: (body: unknown) => void, slowRefreshMs = SLOW_REFRESH_MS) {
     this.onModelRequest = onModelRequest;
+    this.slowRefreshMs = slowRefreshMs;
   }
 
   /** モデルへの次の要求に返すものを足す。足したものがなくなったら、固定の文を返す */
@@ -151,10 +159,11 @@ export class FakeOpenAI {
     this.replies.push(reply);
   }
 
-  /** 次の要求からの状態を決める。revoked は今の資格情報だけを取り消し、接続し直すと使える */
+  /** 次の要求からの状態を決める。revoked は今の資格情報を取り消し、expired は今のアクセストークンだけを期限切れにする */
   become(condition: OpenAICondition): void {
     if (condition === "revoked") this.usable = new Set();
-    this.condition = condition === "revoked" ? "normal" : condition;
+    if (condition === "expired") this.unexpired = new Set();
+    this.condition = condition === "revoked" || condition === "expired" ? "normal" : condition;
   }
 
   /** 開いたサインイン画面（signIn）で許可した・拒んだときと同じ通知を、バックエンドの受け口へ送る */
@@ -193,17 +202,23 @@ export class FakeOpenAI {
     return this.usable !== null && !this.usable.has(credential);
   }
 
-  private token(params: URLSearchParams): Response {
+  private async token(params: URLSearchParams): Promise<Response> {
     if (this.condition === "unavailable") return Response.json({ error: "server_error" }, { status: 503 });
     const refreshToken = params.get("refresh_token");
     if (refreshToken !== null && this.isRevoked(refreshToken)) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
+    if (refreshToken !== null) {
+      if (this.spent.has(refreshToken)) return refuse(401, "refresh_token_reused");
+      this.spent.add(refreshToken);
+      if (this.unexpired) await sleep(this.slowRefreshMs);
     }
     const number = ++this.count;
     const nonce = this.nonces.get(params.get("code") ?? "");
     const access_token = `verify-chatgpt-access-${number}`;
     const refresh_token = `verify-chatgpt-refresh-${number}`;
     this.usable?.add(access_token).add(refresh_token);
+    this.unexpired?.add(access_token);
     return Response.json({
       access_token,
       refresh_token,
@@ -220,6 +235,9 @@ export class FakeOpenAI {
     // 期限の切れたアクセストークンと同じく断り、トークンの取り直しまで進ませる
     if (this.condition === "unavailable") return refuse(credential.startsWith("sk-") ? 503 : 401, "unavailable");
     if (this.condition === "usage-limit") return refuse(429, "subscription_sharing_usage_limit_exceeded");
+    if (credential.startsWith("verify-chatgpt-") && this.unexpired?.has(credential) === false) {
+      return refuse(401, "token_expired");
+    }
     const body = (await request.json()) as { model: string; stream?: boolean };
     // 接続するときの確認（ストリームを使わない）で初めて見る API キーは、新しいキーとして受け付ける
     if (!body.stream && !this.refusedKeys.has(credential)) this.usable?.add(credential);
