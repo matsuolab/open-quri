@@ -96,12 +96,12 @@ describe("API キーの確認の代わり", () => {
 });
 
 describe("OpenAI の状態の代わり", () => {
-  const respond = (openai: FakeOpenAI, credential: string, stream = true) =>
+  const respond = (openai: FakeOpenAI, credential: string, stream = true, tools: unknown[] = []) =>
     openai.handle(
       new Request("http://fakes/openai/v1/responses", {
         method: "POST",
         headers: { authorization: `Bearer ${credential}` },
-        body: JSON.stringify({ model: "m", stream }),
+        body: JSON.stringify({ model: "m", stream, tools }),
       }),
       "/v1/responses",
     );
@@ -129,6 +129,14 @@ describe("OpenAI の状態の代わり", () => {
     expect((await respond(openai, "sk-old", false)).status).toBe(401);
     expect((await respond(openai, "sk-new", false)).status).toBe(200);
     expect((await respond(openai, "sk-new")).status).toBe(200);
+  });
+
+  it("取り消した API キーは、ツールを渡すメモリの更新が先に届いても、新しいキーとして受け付けない", async () => {
+    const openai = new FakeOpenAI(() => undefined);
+    openai.become("revoked");
+
+    expect((await respond(openai, "sk-old", false, [{ type: "function", name: "skip" }])).status).toBe(401);
+    expect((await respond(openai, "sk-old")).status).toBe(401);
   });
 
   it("障害と利用上限は、元に戻すと同じトークンで答える", async () => {
