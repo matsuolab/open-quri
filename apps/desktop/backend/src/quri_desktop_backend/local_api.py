@@ -8,7 +8,7 @@ Electron のメインプロセスが app:// で受けた要求を標準入出力
 頼んで取得する（クラウドのトークンはメインプロセスだけが持つ）。教材検索は、クラウドに検索の API がまだないので使わない。
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,9 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
 from pydantic_ai.usage import UsageLimits
 from quri_chat_core.application.chat_engine import ChatEngine
+from quri_chat_core.application.chat_stream_event import ChatEvent, StreamCompleted, ThreadConfirmed
 from quri_chat_core.domain.errors import ScopeResolutionError
+from quri_chat_core.domain.value_objects.message_id import MessageId
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.domain.value_objects.scope import LectureScope, Scope
 from quri_chat_core.domain.value_objects.thread_id import ThreadId
@@ -33,11 +35,12 @@ from quri_desktop_backend.artifacts import (
     ArtifactReader,
     artifacts_router,
 )
+from quri_desktop_backend.chat.dependencies import SINGLE_USER
 from quri_desktop_backend.chat.messages_api import router as messages_router
 from quri_desktop_backend.chat.sqlite_thread_repository import SqliteThreadRepository
 from quri_desktop_backend.chat.stream_api import router as chat_router
 from quri_desktop_backend.chat.threads_api import router as threads_router
-from quri_desktop_backend.chat.use_case import ChatUseCase
+from quri_desktop_backend.chat.use_case import ChatInput, ChatUseCase
 from quri_desktop_backend.engine import credential_store, model_name
 from quri_desktop_backend.html.tools import HTML_INSTRUCTIONS, VISIBLE_HTML_TOOLS, html_tools
 from quri_desktop_backend.local_files.folders import LocalFolders
@@ -47,6 +50,10 @@ from quri_desktop_backend.markdown.tools import (
     VISIBLE_MARKDOWN_TOOLS,
     markdown_tools,
 )
+from quri_desktop_backend.memory_background import MemoryAfterResponse, MemoryJobs, record_delivery
+from quri_desktop_backend.memory_source import read_repository
+from quri_desktop_backend.memory_store import MemoryRepository
+from quri_desktop_backend.memory_update import update_memory
 from quri_desktop_backend.project.api import router as projects_router
 from quri_desktop_backend.project.repository import ProjectRepository
 from quri_desktop_backend.project.tools import (
@@ -123,6 +130,19 @@ def create_chat_engine(
     )
 
 
+class MemoryChatUseCase(ChatUseCase):
+    async def execute(
+        self, input_data: ChatInput, *, assistant_message_id: MessageId
+    ) -> AsyncIterator[ChatEvent]:
+        thread_id = None
+        async for event in super().execute(input_data, assistant_message_id=assistant_message_id):
+            if isinstance(event, ThreadConfirmed):
+                thread_id = event.thread_id.value
+            if isinstance(event, StreamCompleted) and thread_id is not None:
+                record_delivery(thread_id, event.sequence_id.value)
+            yield event
+
+
 def create_local_api(
     *,
     data_dir: Path,
@@ -130,6 +150,7 @@ def create_local_api(
     slide_check: Check,
     html_check: Check,
     local_folders: LocalFolders,
+    memory_destination: Path | None = None,
 ) -> FastAPI:
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = data_dir / "db.sqlite"
@@ -168,7 +189,22 @@ def create_local_api(
         )
 
     app.state.thread_repo = thread_repo
-    app.state.chat_use_case = ChatUseCase(thread_repo, engine_for, CloudScopeResolver(cloud_get))
+    use_case = ChatUseCase if memory_destination is None else MemoryChatUseCase
+    app.state.chat_use_case = use_case(thread_repo, engine_for, CloudScopeResolver(cloud_get))
+    if memory_destination is not None:
+        memory_repository = MemoryRepository(memory_destination, base=Path.home())
+
+        async def process(thread_id, revision):
+            conversations = await read_repository(thread_repo, SINGLE_USER, thread_ids=(thread_id,))
+            if not jobs.current(thread_id, revision):
+                return False
+            await update_memory(conversations, repository=memory_repository, model=model)
+
+            return True
+
+        jobs = MemoryJobs(db_path, process=process)
+        app.state.memory_jobs = jobs
+        app.add_middleware(MemoryAfterResponse, jobs=jobs)
     app.include_router(threads_router)
     app.include_router(messages_router)
     app.include_router(chat_router)
