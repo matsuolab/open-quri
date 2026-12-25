@@ -17,6 +17,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from quri_desktop_backend import local_api
 from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.storage.database import open_database
+from tests.credential_helpers import empty_credentials
 
 THEME = {"theme": "短歌の生成", "goal": "短歌を 10 首作る"}
 
@@ -55,6 +56,7 @@ def _answer_without_chatgpt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def _client(tmp_path: Path) -> AsyncClient:
     app: FastAPI = local_api.create_local_api(
         data_dir=tmp_path / "local-api",
+        credential_source=empty_credentials(),
         cloud_get=_no_cloud,
         slide_check=_no_check,
         html_check=_no_check,
