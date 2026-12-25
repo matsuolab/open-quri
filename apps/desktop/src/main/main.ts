@@ -165,7 +165,11 @@ ipcMain.handle("setup:status", async (event): Promise<SetupStatus> => {
     quriSignedIn: (await cloudAuth.accessToken()).kind !== "login_required",
     quriLoginUnreadable: cloudAuth.storedLoginUnreadable(),
     // 保管の状態は、バックエンドが status に答えるために秘密を読み込んだあとに決まる
-    ai: aiStatus(status, { chatgpt: chatgptCredentials.storage(), api_key: openaiApiKey.storage() }),
+    ai: aiStatus(
+      status,
+      { chatgpt: chatgptCredentials.storage(), api_key: openaiApiKey.storage() },
+      [...secrets.values()].some((secret) => secret.hasLeftover()),
+    ),
     folders: Array.isArray(folders?.folders) ? folders.folders.map(String) : [],
   };
 });
@@ -215,6 +219,16 @@ ipcMain.handle("setup:connect-api-key", async (event, apiKey: string) => {
 ipcMain.handle("setup:disconnect-ai", async (event) => {
   assertFromSetupPage(event);
   await backend.call("disconnect");
+});
+
+ipcMain.handle("setup:delete-ai-leftover", (event) => {
+  assertFromSetupPage(event);
+  const left = [...secrets].filter(([, secret]) => !secret.deleteLeftover()).map(([name]) => `${name}.bin`);
+  if (left.length > 0) {
+    throw new Error(
+      `前の接続の情報を消せませんでした。アプリのデータのフォルダ（${app.getPath("userData")}）にある ${left.join("、")} が、保護されていないか、ほかのアプリで開かれていないかを確かめて、もう一度お試しください。`,
+    );
+  }
 });
 
 // フォルダは OS のダイアログで学ぶ人が選んだものだけを足す（準備画面から任意のパスを渡させない）

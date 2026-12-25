@@ -9,22 +9,22 @@ function noticeOf(
   connection: AiConnectionKind | null,
   storage: Record<AiConnectionKind, SecretStorage>,
 ): SecretStorage {
-  if (connection && storage[connection] !== "ok") return storage[connection];
-  const states = Object.values(storage);
-  if (states.includes("undeleted")) return "undeleted";
+  if (connection) return storage[connection];
   // 接続していれば、使っていないほうを読めなかったことは知らせなくてよい
-  return !connection && states.includes("unreadable") ? "unreadable" : "ok";
+  return Object.values(storage).includes("unreadable") ? "unreadable" : "ok";
 }
 
 export function aiStatus(
   status: BackendEvent | null,
   storage: Record<AiConnectionKind, SecretStorage>,
+  leftover: boolean,
 ): SetupStatus["ai"] {
   const connection = connectionKind(status?.connection);
   return {
     connection,
     model: typeof status?.model === "string" ? status.model : "",
     storage: noticeOf(connection, storage),
+    leftover,
     rejected: connectionKind(status?.rejected),
   };
 }

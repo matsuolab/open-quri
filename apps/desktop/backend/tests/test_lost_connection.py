@@ -245,7 +245,7 @@ def test_new_connection_clears_rejection(
 
     async def scenario() -> dict[str, Any]:
         await _ask(backend)
-        await backend.connection.use_chatgpt(replace(CREDENTIALS, refresh_token="refresh-2"))
+        backend.connection.use_chatgpt(replace(CREDENTIALS, refresh_token="refresh-2"))
         return await _status(backend)
 
     status = asyncio.run(scenario())
