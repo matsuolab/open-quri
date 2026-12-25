@@ -777,6 +777,38 @@ describe('useChatStream', () => {
     expect(entry.messages[1].content).toBe('途中まで生成された')
   })
 
+  it('SSE error イベント(chatgpt_plan_limit_exceeded)で、理由と、時間をおくかAPIキーで接続する方法を表示する', async () => {
+    const requestId = 'req-plan-limit'
+    vi.spyOn(await import('../stores/chatStore'), 'generateId').mockReturnValue(requestId)
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createSSEResponse([
+        sseEvent({ type: 'start', messageId: 'm-1' }),
+        sseEvent({
+          type: 'data-thread',
+          data: { threadId: 'srv-plan-limit', requestToken: requestId },
+        }),
+        sseEvent({ type: 'error', errorCode: 'chatgpt_plan_limit_exceeded', errorText: 'test' }),
+        sseEvent({ type: 'finish', reason: 'error' }),
+        'data: [DONE]\n\n',
+      ])
+    )
+
+    const { result } = renderHook(() => useChatStream(), { wrapper: TestWrapper })
+
+    act(() => {
+      result.current.sendMessage('テスト')
+    })
+
+    await waitForStreamComplete('srv-plan-limit')
+
+    const { error } = useChatStore.getState().threads.get('srv-plan-limit')!
+    expect(error).toContain('ChatGPTのプランの利用上限に達した')
+    expect(error).toContain('時間をおいて')
+    expect(error).toContain('OpenAIのAPIキー')
+    expect(error).toContain('接続を解除')
+  })
+
   it('SSE error イベント(weekly_usage_limit_exceeded)で理由とリセット時刻を表示し生成済みテキストを保持する(quri#1639)', async () => {
     const requestId = 'req-weekly-limit'
     vi.spyOn(await import('../stores/chatStore'), 'generateId').mockReturnValue(requestId)

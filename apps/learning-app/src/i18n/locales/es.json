@@ -253,6 +253,7 @@
   "chat_stream_save_result_unconfirmed": "No pudimos confirmar si se guardó tu mensaje. Recarga la página para ver el estado correcto.",
   "chat_stream_generation_error": "No se pudo generar una respuesta de la IA. Vuelve a intentarlo más tarde.",
   "chat_stream_usage_limit_exceeded": "Esta conversación es demasiado larga para continuar. Inicia un nuevo chat.",
+  "chat_stream_chatgpt_plan_limit_exceeded": "Tu plan de ChatGPT ha alcanzado su límite de uso y no se pudo generar una respuesta. Vuelve a intentarlo más tarde o conéctate con una clave de API de OpenAI. Para cambiar a una clave de API, reinicia la aplicación y pulsa «接続を解除» (Desconectar) en la pantalla de configuración.",
   "chat_stream_weekly_usage_limit_exceeded": "Has alcanzado el límite de uso semanal y no se pudo generar el resto de la respuesta. El límite se restablece en: {resetTime}",
   "chat_send_weekly_usage_limit_exceeded": "Has alcanzado el límite de uso semanal y no se puede enviar este mensaje. El límite se restablece en: {resetTime}",
   "chat_scroll_to_bottom": "Ir al final",

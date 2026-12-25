@@ -1,4 +1,4 @@
-"""質問したときに、AI への接続が無効になっていたと分かったときのテスト（OpenAI には接続しない）"""
+"""AI への接続の無効化や利用上限で、質問に答えられなかったときのテスト（OpenAI には接続しない）"""
 
 import asyncio
 import base64
@@ -81,16 +81,23 @@ def _unreachable(_request: httpx2.Request) -> httpx2.Response:
     raise httpx2.ConnectError("つながらない")
 
 
-async def _ask(backend: server.Backend) -> None:
+async def _ask(backend: server.Backend) -> str:
+    """質問して、画面に届いた SSE を返す"""
+    events: list[dict[str, Any]] = []
     body = {"message": "質問", "request_token": "550e8400-e29b-41d4-a716-446655440000"}
     await backend.http(
-        lambda _event: None,
+        events.append,
         {
             "method": "POST",
             "path": "/v1/chat",
             "headers": [["content-type", "application/json"]],
             "body": base64.b64encode(json.dumps(body).encode()).decode(),
         },
+    )
+    return "".join(
+        base64.b64decode(event["data"]).decode()
+        for event in events
+        if event["event"] == "http_body"
     )
 
 
@@ -251,3 +258,99 @@ def test_new_connection_clears_rejection(
     status = asyncio.run(scenario())
 
     assert (status["connection"], status["rejected"]) == ("chatgpt", None)
+
+
+# 本物の OpenAI が、プランの利用上限に達したときに返した文
+PLAN_LIMIT_MESSAGE = (
+    "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try "
+    "again after their usage limit resets or use an API key instead."
+)
+
+
+def _error_in_stream(error: dict[str, str]) -> httpx2.Response:
+    """200 で始まったストリームの途中で届くエラー"""
+    event = {"type": "error", "error": error}
+    return httpx2.Response(
+        200,
+        content=f"event: error\ndata: {json.dumps(event)}\n\n".encode(),
+        headers={"content-type": "text/event-stream"},
+    )
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        pytest.param(_error_in_stream({"message": PLAN_LIMIT_MESSAGE}), id="途中-文だけ"),
+        pytest.param(
+            _error_in_stream({"message": PLAN_LIMIT_MESSAGE, "code": "unknown_code"}),
+            id="途中-知らないコード",
+        ),
+        pytest.param(
+            _error_in_stream(
+                {"message": "Limit.", "code": "subscription_sharing_usage_limit_exceeded"}
+            ),
+            id="途中-文書のコード",
+        ),
+        pytest.param(_error(429, "subscription_sharing_usage_limit_exceeded"), id="始まる前"),
+    ],
+)
+def test_plan_usage_limit_is_told_to_the_screen(
+    main_process: FakeMainProcess,
+    openai: Callable[[Respond], None],
+    refusal: httpx2.Response,
+) -> None:
+    """ChatGPT のプランの利用上限で断られたら、ほかの失敗と区別できるコードを画面に送り、接続は残す"""
+    main_process.stored = dict(SIGNED_IN)
+    openai(lambda _request: refusal)
+
+    sse = asyncio.run(_ask(main_process.backend))
+
+    assert '"errorCode":"chatgpt_plan_limit_exceeded"' in sse
+    assert main_process.connection_requests == 0
+    assert main_process.stored == SIGNED_IN
+
+
+@pytest.mark.parametrize(
+    ("stored", "refusal"),
+    [
+        pytest.param(SIGNED_IN, _error(429, "rate_limit_exceeded"), id="プランの短い間の制限"),
+        pytest.param(
+            SIGNED_IN,
+            _error(503, "subscription_sharing_usage_unavailable"),
+            id="プランの使用量を確かめられない",
+        ),
+        pytest.param(WITH_API_KEY, _error(429, "rate_limit_exceeded"), id="api-key-短い間の制限"),
+        pytest.param(WITH_API_KEY, _error(429, "insufficient_quota"), id="api-key-残高がない"),
+    ],
+)
+def test_other_refusals_are_not_told_as_plan_usage_limit(
+    main_process: FakeMainProcess,
+    openai: Callable[[Respond], None],
+    stored: dict[str, str],
+    refusal: httpx2.Response,
+) -> None:
+    """対処の違う失敗を、プランの利用上限とは伝えない"""
+    main_process.stored = dict(stored)
+    openai(lambda _request: refusal)
+
+    sse = asyncio.run(_ask(main_process.backend))
+
+    assert '"errorCode":"generation_failed"' in sse
+
+
+def test_plan_usage_limit_logs_shape_of_refusal(
+    main_process: FakeMainProcess,
+    openai: Callable[[Respond], None],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """文書にない届き方なので、コードと項目の名前をログに残す"""
+    main_process.stored = dict(SIGNED_IN)
+    error = {"message": PLAN_LIMIT_MESSAGE, "code": "unknown_code", "resets_at": "value-1"}
+    openai(lambda _request: _error_in_stream(error))
+
+    asyncio.run(_ask(main_process.backend))
+
+    [log] = [r.getMessage() for r in caplog.records if r.name.endswith("local_api")]
+    assert "unknown_code" in log
+    assert "resets_at" in log
+    assert "value-1" not in log
