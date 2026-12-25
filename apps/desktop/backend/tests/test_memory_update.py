@@ -189,7 +189,7 @@ def test_公開後の掃除失敗でも更新結果と退避原本を保持す�
     remove = memory_store.shutil.rmtree
 
     def fail(path, *args, **kwargs):
-        if ".previous-" in Path(path).name:
+        if ".replaced-" in Path(path).name:
             raise OSError("合成の掃除失敗")
         return remove(path, *args, **kwargs)
 
@@ -197,7 +197,7 @@ def test_公開後の掃除失敗でも更新結果と退避原本を保持す�
     with pytest.warns(UserWarning, match="退避"):
         assert repository.replace(candidate, previous=original)
     assert repository.get() == candidate
-    backup = next(destination.parent.glob(".memory.previous-*"))
+    backup = next(destination.parent.glob(".memory.replaced-*"))
     assert MemoryRepository(backup, base=destination.parent).get() == original
 
 
@@ -257,27 +257,29 @@ def test_退避した直後に強制終了しても_次の更新で原本を戻�
     assert not list(destination.parent.glob(".memory.previous-*"))
 
 
-def test_入れ替えた直後に強制終了したら_次の更新で残った退避だけを消す(stored, monkeypatch):
+def test_退避の掃除中に強制終了したら_次の更新で残りだけを消す(stored, monkeypatch):
     repository, original, candidate = stored
     destination = repository.destination
-    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=2)
-    assert repository.get() == candidate
-    assert list(destination.parent.glob(".memory.previous-*"))
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=3)
+    assert list(destination.parent.glob(".memory.replaced-*"))
 
     repository.recover()
 
     assert repository.get() == candidate
-    assert not list(destination.parent.glob(".memory.previous-*"))
+    assert not list(destination.parent.glob(".memory.replaced-*"))
 
 
-def test_保存先がメモリとして読めなければ_退避した原本を消さない(stored, monkeypatch):
+@pytest.mark.parametrize("restored", [{}, {"memory.md": ""}, {"memory.md": "# 戻す途中\n"}])
+def test_保存先があっても_済んだ印のない退避は消さない(stored, monkeypatch, restored):
+    """強制終了のあとに人が手で戻している途中など、保存先より退避のほうが完全なことがある。"""
     repository, original, candidate = stored
     destination = repository.destination
     _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=1)
     destination.mkdir()
+    for name, text in restored.items():
+        (destination / name).write_text(text, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="memory.md"):
-        repository.recover()
+    repository.recover()
 
     backup = next(destination.parent.glob(".memory.previous-*"))
     assert MemoryRepository(backup, base=destination.parent).get() == original
