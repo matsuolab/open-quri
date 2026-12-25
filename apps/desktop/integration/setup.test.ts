@@ -207,9 +207,26 @@ describe("AI への接続が無効になったとき", () => {
     expect(await page.isVisible("#api-key-connect")).toBe(true);
     expect(await page.isDisabled("#open-app")).toBe(true);
   });
+
+  it("無効になったキーのファイルを消せなければ、理由に続けて、前の接続に戻ることがあると知らせる", async () => {
+    const running = opened();
+    const userData = await running.app.evaluate(({ app }) => app.getPath("userData"));
+    // 同じ名前のフォルダは、ファイルとして消せない
+    fs.mkdirSync(path.join(userData, "openai-api-key.bin"));
+    await running.sendFromBackend({ event: "secret_save", name: "openai-api-key", value: null });
+
+    running.answerStatus({ event: "status", connection: null, model: "test-model", rejected: "api_key" });
+    await running.page.reload();
+
+    await expect
+      .poll(() => running.page.textContent("#ai-status"))
+      .toBe(
+        "OpenAI の API キーが無効になりました（キーを削除したなど）。使えるキーで、もう一度接続してください。前の接続の情報をファイルから消せなかったため、次に起動したときに、前の接続に戻ることがあります。",
+      );
+  });
 });
 
-// 画面のない Linux には鍵を預ける先がなく、safeStorage は暗号化を断る。利用者がキーチェーンの使用を許可しなかったときと同じ道を通る
+// 鍵を使えるかどうかは実行する環境で違うので、使えないとき（利用者がキーチェーンの使用を許可しなかったときなど）と同じく、safeStorage に暗号化を断らせる
 describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
   const opened = openForEachTest();
   const CREDENTIALS = JSON.stringify({ refresh_token: "refresh-secret" });
@@ -233,6 +250,11 @@ describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
 
   it("ファイルに残さずにバックエンドへ返し、次に起動したときに接続し直しが要ることを見せる", async () => {
     const running = opened();
+    await running.app.evaluate(({ safeStorage }) => {
+      safeStorage.encryptString = () => {
+        throw new Error("Encryption is not available.");
+      };
+    });
     await running.sendFromBackend({ event: "secret_save", name: "chatgpt-credentials", value: CREDENTIALS });
 
     expect(await loadFromBackend(running)).toEqual({

@@ -27,17 +27,21 @@ const REJECTED_TEXTS: Record<AiConnectionKind, string> = {
     "OpenAI の API キーが無効になりました（キーを削除したなど）。使えるキーで、もう一度接続してください。",
 };
 
+const UNDELETED_TEXT =
+  "前の接続の情報をファイルから消せなかったため、次に起動したときに、前の接続に戻ることがあります。";
+
 function aiStatusText({ connection, model, storage, rejected }: SetupStatus["ai"]): string {
-  if (connection) {
-    const connected = `${CONNECTION_NAMES[connection]}で接続済み（モデル ${model}）`;
-    if (storage !== "unsaved") return connected;
-    return `${connected}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
+  if (!connection && rejected) {
+    return storage === "undeleted" ? REJECTED_TEXTS[rejected] + UNDELETED_TEXT : REJECTED_TEXTS[rejected];
   }
-  if (rejected) return REJECTED_TEXTS[rejected];
   if (storage === "unreadable") {
     return "保存した接続の情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
   }
-  return "接続していません";
+  const current = connection ? `${CONNECTION_NAMES[connection]}で接続済み（モデル ${model}）` : "接続していません";
+  if (storage === "unsaved") {
+    return `${current}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
+  }
+  return storage === "undeleted" ? `${current}。${UNDELETED_TEXT}` : current;
 }
 
 function renderFolders(folders: string[]): void {
