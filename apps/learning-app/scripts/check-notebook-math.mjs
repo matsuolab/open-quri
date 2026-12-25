@@ -39,11 +39,14 @@ const measureMath = () => {
     const html = formula.querySelector('.katex-html')
     // 横スクロールする箱。別行立てなら .katex-display。インラインは、baseline-source がある
     // ブラウザでは .base ごと、ないブラウザでは .katex-html 全体
-    const scrollers = displayFormula
-      ? [displayFormula]
-      : getComputedStyle(html).overflowX !== 'visible'
-        ? [html]
-        : [...html.querySelectorAll(':scope > .base')]
+    let scrollers
+    if (displayFormula) {
+      scrollers = [displayFormula]
+    } else if (getComputedStyle(html).overflowX === 'visible') {
+      scrollers = [...html.querySelectorAll(':scope > .base')]
+    } else {
+      scrollers = [html]
+    }
     const scrollports = scrollers.map((scroller) => {
       const scrollWidth = scroller.scrollWidth
       const clientWidth = scroller.clientWidth

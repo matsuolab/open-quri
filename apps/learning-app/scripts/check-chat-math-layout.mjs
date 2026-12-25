@@ -51,11 +51,14 @@ try {
         const visible = formula.querySelector('.katex-html')
         // 横スクロールする箱。インライン数式は、baseline-source があるブラウザでは .base ごと、
         // ないブラウザでは .katex-html 全体
-        const boxes = displayFormula
-          ? [displayFormula]
-          : getComputedStyle(visible).overflowX !== 'visible'
-            ? [visible]
-            : [...visible.querySelectorAll(':scope > .base')]
+        let boxes
+        if (displayFormula) {
+          boxes = [displayFormula]
+        } else if (getComputedStyle(visible).overflowX === 'visible') {
+          boxes = [...visible.querySelectorAll(':scope > .base')]
+        } else {
+          boxes = [visible]
+        }
         const scrollports = boxes.map((scrollport) => {
           const box = scrollport.getBoundingClientRect()
           const glyphs = [...scrollport.querySelectorAll('span')]
