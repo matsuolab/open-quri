@@ -98,7 +98,7 @@ describe("準備画面の ChatGPT へのサインイン", () => {
   });
 });
 
-// 画面のない Linux には鍵を預ける先がなく、safeStorage は暗号化を断る。利用者がキーチェーンの使用を許可しなかったときと同じ道を通る
+// 鍵を使えるかどうかは実行する環境で違うので、使えないとき（利用者がキーチェーンの使用を許可しなかったときなど）と同じく、safeStorage に暗号化を断らせる
 describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
   const opened = openForEachTest();
   const CREDENTIALS = JSON.stringify({ refresh_token: "refresh-secret" });
@@ -122,6 +122,11 @@ describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
 
   it("ファイルに残さずにバックエンドへ返し、次に起動したときに接続し直しが要ることを見せる", async () => {
     const running = opened();
+    await running.app.evaluate(({ safeStorage }) => {
+      safeStorage.encryptString = () => {
+        throw new Error("Encryption is not available.");
+      };
+    });
     await running.sendFromBackend({ event: "secret_save", name: "chatgpt-credentials", value: CREDENTIALS });
 
     expect(await loadFromBackend(running)).toEqual({

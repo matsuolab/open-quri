@@ -4,6 +4,7 @@
 """
 
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -14,6 +15,8 @@ from pathlib import Path
 
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials
+
+logger = logging.getLogger(__name__)
 
 
 def default_data_dir() -> Path:
@@ -72,7 +75,14 @@ class ChatGPTCredentialStore:
 
     async def find(self) -> OpenAIChatGPTCredentials | None:
         text = await self._read()
-        return None if text is None else OpenAIChatGPTCredentials(**json.loads(text))
+        if text is None:
+            return None
+        try:
+            return OpenAIChatGPTCredentials(**json.loads(text))
+        except (TypeError, ValueError):
+            # 例外は中身を含みうるので、ログに出さない。接続していないものとして扱い、接続し直せるようにする
+            logger.warning("保存した ChatGPT の資格情報の形が合わないため、使いません")
+            return None
 
     async def load(self) -> OpenAIChatGPTCredentials:
         credentials = await self.find()
