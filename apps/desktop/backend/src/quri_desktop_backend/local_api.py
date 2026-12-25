@@ -8,6 +8,7 @@ Electron のメインプロセスが app:// で受けた要求を標準入出力
 頼んで取得する（クラウドのトークンはメインプロセスだけが持つ）。教材検索は、クラウドに検索の API がまだないので使わない。
 """
 
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import partial
 from pathlib import Path
@@ -16,11 +17,17 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 from quri_chat_core.application.chat_engine import ChatEngine
 from quri_chat_core.application.chat_engine_event import ChatEngineEvent
-from quri_chat_core.application.chat_stream_event import ChatEvent, StreamCompleted, ThreadConfirmed
+from quri_chat_core.application.chat_stream_event import (
+    ChatEvent,
+    ChatGPTPlanLimitExceededError,
+    StreamCompleted,
+    ThreadConfirmed,
+)
 from quri_chat_core.domain.entities.message import Message
 from quri_chat_core.domain.errors import ScopeResolutionError
 from quri_chat_core.domain.value_objects.message_id import MessageId
@@ -28,6 +35,7 @@ from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.domain.value_objects.scope import LectureScope, Scope
 from quri_chat_core.infrastructure.pydantic_ai_engine import PydanticAIChatEngine
 
+from quri_desktop_backend.ai_connection import plan_limit_exceeded
 from quri_desktop_backend.artifacts import (
     HTML,
     MARKDOWN,
@@ -61,6 +69,8 @@ from quri_desktop_backend.slides.tools import (
     slide_tools,
 )
 from quri_desktop_backend.storage.database import open_database
+
+logger = logging.getLogger(__name__)
 
 # メインプロセスにクラウドへの GET を頼む関数。パスを渡すと JSON（見つからなければ None）を返す
 CloudGet = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -126,6 +136,17 @@ def create_chat_engine(
     )
 
 
+def _log_plan_limit(error: ModelAPIError) -> None:
+    """断られ方は文書にないので、見分け方を直せるようにコードと項目の名前を残す。値は利用者の情報を含みうるので残さない"""
+    logger.warning(
+        "ChatGPT のプランの利用上限に達しました: in_stream=%s, code=%s, type=%s, keys=%s",
+        error.in_stream,
+        error.provider_error_code,
+        error.provider_error_type,
+        sorted(error.body) if isinstance(error.body, dict) else None,
+    )
+
+
 class ConnectedChatEngine:
     """質問を受けたときの AI への接続で答える（ChatEngine）
 
@@ -156,8 +177,11 @@ class ConnectedChatEngine:
             ):
                 yield event
         except Exception as error:
-            # 失敗の理由は画面まで届かない（SSE の契約にない）ので、接続が切れたかをここで確かめてもらう
+            # 接続が切れたことは画面まで届かない（SSE の契約にない）ので、ここで確かめてもらう
             await self._on_failure(model, error)
+            if plan_limit_exceeded(error):
+                _log_plan_limit(error)
+                raise ChatGPTPlanLimitExceededError from error
             raise
 
 

@@ -147,9 +147,22 @@ describe("OpenAI の状態の代わり", () => {
     expect((await respond(openai, access_token)).status).toBe(401);
     expect((await refresh(openai, refresh_token)).status).toBe(503);
     openai.become("usage-limit");
-    expect((await respond(openai, access_token)).status).toBe(429);
+    expect(await (await respond(openai, access_token)).text()).toContain("Subscription Sharing usage limit");
     openai.become("normal");
     expect((await respond(openai, access_token)).status).toBe(200);
+  });
+
+  it("プランの利用上限は 200 で始めたストリームの途中で伝え、API キーは残高不足として先に断る", async () => {
+    const openai = new FakeOpenAI(() => undefined);
+    const { access_token } = await signIn(openai);
+    openai.become("usage-limit");
+
+    const refused = await respond(openai, access_token);
+    expect(refused.status).toBe(200);
+    expect(await refused.text()).toMatch(/response\.created[^]*event: error/);
+    const refusedKey = await respond(openai, "sk-verify-ok");
+    expect(refusedKey.status).toBe(429);
+    expect(await refusedKey.json()).toMatchObject({ error: { code: "insufficient_quota" } });
   });
 
   it("期限が切れたアクセストークンは更新すると使え、使い終えた更新用トークンは断る", async () => {
