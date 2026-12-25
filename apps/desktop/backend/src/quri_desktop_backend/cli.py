@@ -80,6 +80,8 @@ async def _generate_memory(args: argparse.Namespace, *, update: bool = False) ->
                 **status,
             },
             ensure_ascii=False,
+            # 料金が分かるモデルでは usage.cost が Decimal になり、そのままでは JSON にできない
+            default=str,
         )
     )
 
