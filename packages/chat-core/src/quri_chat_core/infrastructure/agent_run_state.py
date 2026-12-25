@@ -54,9 +54,12 @@ class AgentRunState:
         ]
 
     def resolve_source_ref(self, ref: str) -> UUID | None:
-        """申告時点までに返した参照番号をブロック ID に戻す。返していなければ None"""
+        """申告時点までに返した参照番号をブロック ID に戻す。返していなければ None
+
+        検索結果に見えている表記のまま（[quri:source:S1]）申告されても、同じ番号として読む
+        """
         for block_id, source_ref in self._source_refs.items():
-            if source_ref == ref:
+            if ref in (source_ref, f"quri:source:{source_ref}", f"[quri:source:{source_ref}]"):
                 return block_id
         return None
 

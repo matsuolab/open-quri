@@ -7,6 +7,7 @@ import hashlib
 from collections.abc import Sequence
 from uuid import UUID
 
+import pytest
 from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
 
@@ -191,6 +192,18 @@ class TestAnswerBasis:
 
         assert record.answer_basis is None
         assert record.citations == ()
+
+    @pytest.mark.parametrize("ref", ["quri:source:S1", "[quri:source:S1]"])
+    async def test_検索結果の表記のまま申告された参照番号も引用に出す(self, ref: str) -> None:
+        record = await _answer(
+            _declaring_model([ref]),
+            retrievers={"keyword_search": [_make_block()]},
+        )
+
+        assert record.answer_basis is not None
+        assert record.answer_basis.accepted_ids == (VISIBLE_ID,)
+        assert record.answer_basis.rejected == ()
+        assert record.citations == (TraceCitation(block_id=VISIBLE_ID, title="第1章"),)
 
     async def test_返していない参照番号はnot_returnedとして外し_書かれたとおりに残す(self) -> None:
         record = await _answer(
