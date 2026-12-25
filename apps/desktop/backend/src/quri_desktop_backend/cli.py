@@ -32,10 +32,8 @@ async def _generate_memory(args: argparse.Namespace, *, update: bool = False) ->
     home = Path.home()
     repository = MemoryRepository(args.output, base=home)
     output = repository.destination
-    if update:
-        repository.get()
-    elif output.exists():
-        raise FileExistsError("保存先が存在します。新しいディレクトリを指定してください。")
+    if not update:
+        repository.ensure_absent()
     if update and not args.from_export and not args.thread_id:
         raise ValueError(
             "更新する--thread-idまたは--from-exportを指定してください。全会話は自動取得しません。"
