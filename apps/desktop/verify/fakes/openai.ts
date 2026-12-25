@@ -238,20 +238,21 @@ export class FakeOpenAI {
     if (credential.startsWith("verify-chatgpt-") && this.unexpired?.has(credential) === false) {
       return refuse(401, "token_expired");
     }
-    const body = (await request.json()) as { model: string; stream?: boolean };
-    // 接続するときの確認（ストリームを使わない）で初めて見る API キーは、新しいキーとして受け付ける
-    if (!body.stream && !this.refusedKeys.has(credential)) this.usable?.add(credential);
+    const body = (await request.json()) as { model: string; stream?: boolean; tools?: unknown[] };
+    // API キーの確認だけが、ストリームもツールも使わない
+    const isKeyCheck = !body.stream && !body.tools?.length;
+    // 確認で初めて見る API キーは、新しいキーとして受け付ける
+    if (isKeyCheck && !this.refusedKeys.has(credential)) this.usable?.add(credential);
     if (this.isRevoked(credential)) {
       this.refusedKeys.add(credential);
       return refuse(401, "invalid_api_key");
     }
     this.onModelRequest(body);
-    // API キーの確認だけがストリームを使わない。会話のために足した回答を使い切らないよう、固定の応答を返す
-    if (!body.stream) {
-      const completed = [...responseEvents(DEFAULT_REPLY, ++this.count, body.model)].at(-1);
-      return Response.json(completed?.response);
-    }
-    const events = responseEvents(this.replies.shift() ?? DEFAULT_REPLY, ++this.count, body.model);
+    // API キーの確認には固定の応答を返し、会話などのために足した回答を使い切らない
+    const reply = (isKeyCheck ? undefined : this.replies.shift()) ?? DEFAULT_REPLY;
+    const events = responseEvents(reply, ++this.count, body.model);
+    // API キーで接続しているときのメモリの更新は、ツールを使うが、ストリームは使わない
+    if (!body.stream) return Response.json([...events].at(-1)?.response);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {

@@ -22,6 +22,21 @@ describe("モデルの回答の代わり", () => {
     expect(await ask(openai)).toContain("動作確認用の固定の回答です。");
   });
 
+  it("ツールを渡す要求がストリームを使わなければ、足した回答を JSON で返す", async () => {
+    const openai = new FakeOpenAI(() => undefined);
+    openai.enqueue([{ type: "tool_call", name: "skip", arguments: { reason: "新しい情報がない" } }]);
+
+    const response = await openai.handle(
+      new Request("http://fakes/openai/v1/responses", {
+        method: "POST",
+        body: JSON.stringify({ model: "m", tools: [{ type: "function", name: "skip" }] }),
+      }),
+      "/v1/responses",
+    );
+
+    expect(await response.json()).toMatchObject({ output: [{ type: "function_call", name: "skip" }] });
+  });
+
   it("モデルに届いた要求の本文を知らせる", async () => {
     const requests: unknown[] = [];
     await ask(new FakeOpenAI((body) => requests.push(body)));
