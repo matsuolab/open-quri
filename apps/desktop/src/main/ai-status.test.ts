@@ -22,6 +22,12 @@ describe("aiStatus", () => {
     expect(aiStatus(status(null), { chatgpt: "ok", api_key: "ok" }).storage).toBe("ok");
   });
 
+  it("前の接続の情報を消せずに残っていれば、接続していてもいなくても、そのことを見せる（いまの接続を保存できなかった知らせを優先する）", () => {
+    expect(aiStatus(status(null), { chatgpt: "unreadable", api_key: "undeleted" }).storage).toBe("undeleted");
+    expect(aiStatus(status("chatgpt"), { chatgpt: "ok", api_key: "undeleted" }).storage).toBe("undeleted");
+    expect(aiStatus(status("api_key"), { chatgpt: "undeleted", api_key: "unsaved" }).storage).toBe("unsaved");
+  });
+
   it("バックエンドが答えなければ、接続していないとして扱う", () => {
     expect(aiStatus(null, { chatgpt: "ok", api_key: "ok" })).toEqual({
       connection: null,

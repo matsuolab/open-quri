@@ -69,19 +69,20 @@ export class SecretFile {
   }
 
   // 消せなくても、メモリに持ったもので使い続けられるようにする
-  private discard(file: string): void {
+  private discard(file: string): boolean {
     try {
       fs.rmSync(file, { force: true });
+      return true;
     } catch (error) {
       console.error(`[secret-file] ${path.basename(file)} を消せませんでした`, error);
+      return false;
     }
   }
 
   delete(): void {
     this.loaded = true;
     this.current = null;
-    this.state = "ok";
-    fs.rmSync(this.file, { force: true });
+    this.state = this.discard(this.file) ? "ok" : "undeleted";
   }
 
   storage(): SecretStorage {

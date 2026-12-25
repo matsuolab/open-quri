@@ -124,4 +124,19 @@ describe("SecretFile", () => {
     expect(secret.load()).toBeNull();
     expect(fs.readdirSync(dir)).toEqual([]);
   });
+
+  it("ファイルを消せなくても例外を投げず、残っていることを知らせ、次に消せたら知らせをやめる", () => {
+    const secret = new SecretFile(file, working);
+    // 同じ名前のフォルダは、rmSync で消せない
+    fs.mkdirSync(file);
+
+    secret.delete();
+
+    expect(secret.load()).toBeNull();
+    expect(secret.storage()).toBe("undeleted");
+
+    fs.rmdirSync(file);
+    secret.delete();
+    expect(secret.storage()).toBe("ok");
+  });
 });
