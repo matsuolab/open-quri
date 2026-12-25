@@ -183,14 +183,14 @@ export class FakeOpenAI {
       const { status, code } = rejected;
       return Response.json({ error: { message: `動作確認用に断るキーです: ${code}`, code } }, { status });
     }
-    const body = (await request.json()) as { model: string; stream?: boolean };
+    const body = (await request.json()) as { model: string; stream?: boolean; tools?: unknown[] };
     this.onModelRequest(body);
-    // API キーの確認だけがストリームを使わない。会話のために足した回答を使い切らないよう、固定の応答を返す
-    if (!body.stream) {
-      const completed = [...responseEvents(DEFAULT_REPLY, ++this.count, body.model)].at(-1);
-      return Response.json(completed?.response);
-    }
-    const events = responseEvents(this.replies.shift() ?? DEFAULT_REPLY, ++this.count, body.model);
+    // API キーの確認（ストリームもツールも使わない）には固定の応答を返し、会話などのために足した回答を使い切らない
+    const isKeyCheck = !body.stream && !body.tools?.length;
+    const reply = (isKeyCheck ? undefined : this.replies.shift()) ?? DEFAULT_REPLY;
+    const events = responseEvents(reply, ++this.count, body.model);
+    // API キーで接続しているときのメモリの更新は、ツールを使うが、ストリームは使わない
+    if (!body.stream) return Response.json([...events].at(-1)?.response);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
