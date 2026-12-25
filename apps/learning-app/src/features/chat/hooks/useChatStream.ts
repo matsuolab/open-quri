@@ -10,7 +10,7 @@ import { t } from '@/i18n/messages'
 import { useLocaleStore } from '@/stores/localeStore'
 import { generateId, useChatStore, type ChatMessage, type ToolStep } from '../stores/chatStore'
 import { ARTIFACTS, writtenArtifactOf } from '../components/tool-artifact'
-import { savedProjectIdOf } from '../components/tool-project'
+import { projectProposalIdOf, savedProjectIdOf } from '../components/tool-project'
 import {
   collectKnownReferenceLabels,
   restoreReferenceLabels,
@@ -241,7 +241,9 @@ export function useChatStream(trackingThreadId?: string) {
                     ?.toolSteps.find((s) => s.toolCallId === event.toolCallId)
                   const written = step ? writtenArtifactOf(step) : null
                   if (written) platform[ARTIFACTS[written.artifact].changed]?.(written.id)
-                  if (step && savedProjectIdOf(step) !== null) platform.projectsChanged?.()
+                  if (step && (savedProjectIdOf(step) ?? projectProposalIdOf(step)) !== null) {
+                    platform.projectsChanged?.()
+                  }
                   store.setStreamingPhase(key, null)
                 } else if (event.type === 'text-start') {
                   if (pendingAssistantMessageId === null) {
@@ -353,7 +355,7 @@ export function useChatStream(trackingThreadId?: string) {
           }
         }
       } finally {
-        useChatStore.getState().discardStreamingTrace(currentKey)
+        useChatStore.getState().settleInterruptedTrace(currentKey)
         useChatStore.getState().setThreadStatus(currentKey, 'idle')
         abortRef.current = null
 

@@ -55,6 +55,8 @@ from quri_desktop_backend.memory_source import read_repository
 from quri_desktop_backend.memory_store import MemoryRepository
 from quri_desktop_backend.memory_update import update_memory
 from quri_desktop_backend.project.api import router as projects_router
+from quri_desktop_backend.project.proposals import ProposalRepository
+from quri_desktop_backend.project.proposals_api import router as proposals_router
 from quri_desktop_backend.project.repository import ProjectRepository
 from quri_desktop_backend.project.tools import (
     PROJECT_INSTRUCTIONS,
@@ -156,6 +158,7 @@ def create_local_api(
     db_path = data_dir / "db.sqlite"
     thread_repo = SqliteThreadRepository(open_database(db_path))
     project_repo = ProjectRepository(open_database(db_path))
+    proposal_repo = ProposalRepository(open_database(db_path))
     # 読む API はすべての種類を読み、AI のツールは種類ごとに読み書きする
     artifact_reader = ArtifactReader(data_dir / "artifacts")
     model = OpenAIResponsesModel(
@@ -173,7 +176,9 @@ def create_local_api(
         return create_chat_engine(
             model,
             shared_tools=shared_tools,
-            project_tools=project_tools(repo=project_repo, thread_id=thread_id),
+            project_tools=project_tools(
+                repo=project_repo, proposals=proposal_repo, thread_id=thread_id
+            ),
         )
 
     app = FastAPI(title="Quri Desktop local API")
@@ -212,4 +217,6 @@ def create_local_api(
     app.include_router(artifacts_router)
     app.state.project_repo = project_repo
     app.include_router(projects_router)
+    app.state.proposal_repo = proposal_repo
+    app.include_router(proposals_router)
     return app

@@ -834,39 +834,40 @@ describe('chatStore', () => {
     ])
   })
 
-  describe('discardStreamingTrace', () => {
-    it('traceDraft / toolSteps / streamingPhase を破棄し、確定済み traceSteps とメッセージは変更しない', () => {
-      const existingTrace = [{ type: 'thought' as const, content: '確定済みの思考' }]
-      useChatStore.getState().setMessages('thread-1', [
-        { id: 'u-1', role: 'user' as const, content: 'q', timestamp: 1 },
-        {
-          id: 'a-1',
-          role: 'assistant' as const,
-          content: 'a',
-          timestamp: 2,
-          traceSteps: existingTrace,
-        },
-      ])
-      useChatStore.getState().setStreamingPhase('thread-1', 'reasoning')
-      useChatStore.getState().appendReasoningDelta('thread-1', 'r1', '中断された思考')
-      useChatStore.getState().addToolStep('thread-1', {
-        toolCallId: 'call_1',
-        toolName: 'search_materials',
-        status: 'running',
-      })
+  describe('settleInterruptedTrace', () => {
+    it.each(['user', 'assistant'] as const)(
+      '途切れたストリームの下書きから、最後に終わったツールまでを最後の %s メッセージに残し、残りを破棄する',
+      (role) => {
+        const store = useChatStore.getState()
+        store.setMessages('thread-1', [{ id: 'm-1', role, content: 'x', timestamp: 1 }])
+        const completed = {
+          toolCallId: 'done',
+          toolName: 'update_project',
+          status: 'completed' as const,
+        }
+        store.addToolStep('thread-1', completed)
+        store.appendReasoningDelta('thread-1', 'r1', '中断された思考')
+        store.addToolStep('thread-1', {
+          toolCallId: 'running',
+          toolName: 'search_materials',
+          status: 'running',
+        })
+        store.setStreamingPhase('thread-1', 'tool')
 
-      useChatStore.getState().discardStreamingTrace('thread-1')
+        store.settleInterruptedTrace('thread-1')
 
-      const entry = useChatStore.getState().threads.get('thread-1')!
-      expect(entry.traceDraft).toEqual([])
-      expect(entry.toolSteps).toEqual([])
-      expect(entry.streamingPhase).toBeNull()
-      const last = entry.messages[entry.messages.length - 1]
-      expect(last.traceSteps).toEqual(existingTrace)
-    })
+        const entry = useChatStore.getState().threads.get('thread-1')!
+        expect(entry.messages[0].traceSteps).toEqual([
+          { type: 'tool_call', ...completed, input: undefined, output: undefined },
+        ])
+        expect(entry.traceDraft).toEqual([])
+        expect(entry.toolSteps).toEqual([])
+        expect(entry.streamingPhase).toBeNull()
+      }
+    )
 
     it('存在しないスレッドでは何もしない', () => {
-      useChatStore.getState().discardStreamingTrace('missing')
+      useChatStore.getState().settleInterruptedTrace('missing')
       expect(useChatStore.getState().threads.has('missing')).toBe(false)
     })
   })

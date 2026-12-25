@@ -123,7 +123,7 @@ paths:
       operationId: listProjects
       summary: プロジェクトの一覧を取得する
       description: |
-        手元にあるプロジェクトを、新しく作った順に返す。プロジェクトは、学ぶ人が会話でテーマを話したときに AI が作る。
+        手元にあるプロジェクトを、新しく作った順に返す。プロジェクトは、AI が会話の中に出した提案を、学ぶ人が受け入れると作られる。
       tags:
         - projects
       security: []
@@ -219,6 +219,132 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       x-authz-gate: none
       x-authz-filter: none
+  /v1/project-proposals/{proposal_id}:
+    get:
+      operationId: getProjectProposal
+      summary: プロジェクトの提案を取得する
+      description: |
+        AI が会話の中に出したプロジェクトの案と、学ぶ人が受け入れたか見送ったかを返す。
+      tags:
+        - projects
+      security: []
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 提案の ID
+      responses:
+        '200':
+          description: 提案の今の状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectProposal'
+        '404':
+          description: 指定された提案が存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: proposal_id が UUID でない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-authz-gate: none
+      x-authz-filter: none
+  /v1/project-proposals/{proposal_id}/accept:
+    post:
+      operationId: acceptProjectProposal
+      summary: 提案を受け入れて、プロジェクトを作る
+      description: |
+        提案のテーマと目標でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず今の状態を返す。
+      tags:
+        - projects
+      security: []
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 提案の ID
+      responses:
+        '200':
+          description: 提案の今の状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectProposal'
+        '404':
+          description: 指定された提案が存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 会話が、別の提案から作ったプロジェクトに入っていて、もう受け入れられない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: proposal_id が UUID でない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-authz-gate: none
+      x-authz-filter: none
+  /v1/project-proposals/{proposal_id}/dismiss:
+    post:
+      operationId: dismissProjectProposal
+      summary: 提案を見送る
+      description: |
+        プロジェクトを作らずに提案を閉じる。AI は同じ会話で提案を出せなくなる。もう見送った提案なら、今の状態を返す。
+      tags:
+        - projects
+      security: []
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 提案の ID
+      responses:
+        '200':
+          description: 提案の今の状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectProposal'
+        '404':
+          description: 指定された提案が存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 会話がもうプロジェクトに入っていて、見送れない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: proposal_id が UUID でない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-authz-gate: none
+      x-authz-filter: none
 components:
   schemas:
     Artifact:
@@ -235,5 +361,7 @@ components:
       $ref: schemas/common.yaml#/ErrorResponse
     Project:
       $ref: schemas/projects.yaml#/Project
+    ProjectProposal:
+      $ref: schemas/projects.yaml#/ProjectProposal
     ProjectListResponse:
       $ref: schemas/projects.yaml#/ProjectListResponse

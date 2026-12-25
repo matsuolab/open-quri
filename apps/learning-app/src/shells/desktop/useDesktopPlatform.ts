@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useProjectsRefetch } from '@/features/projects'
+import { ProjectProposal, useProjectsRefetch } from '@/features/projects'
 import { useHtmlArtifactPanelStore } from '@/features/html-artifacts'
 import { useMarkdownArtifactPanelStore } from '@/features/markdown-artifacts'
 import { useSlideArtifactPanelStore } from '@/features/slide-artifacts'
@@ -48,6 +48,7 @@ export function useDesktopPlatform(): Platform {
       openMarkdownArtifact: (artifactId) => open('markdown', artifactId),
       markdownArtifactChanged: refetch,
       openProject: (projectId) => navigate(`/projects/${projectId}`),
+      ProjectProposal,
       projectsChanged: refetchProjects,
     }
   }, [queryClient, navigate, refetchProjects])

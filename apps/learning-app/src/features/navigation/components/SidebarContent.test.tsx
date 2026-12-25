@@ -188,7 +188,7 @@ describe('SidebarContent の提供終了したコース', () => {
       render(<SidebarContent projects={{ items: [], onClick: vi.fn() }} />)
 
       expect(
-        screen.getByText('学びたいテーマをチャットで伝えると、ここにプロジェクトができます。')
+        screen.getByText('学びたいテーマをチャットで伝えると、AIがプロジェクトを提案します。')
       ).toBeInTheDocument()
     })
 

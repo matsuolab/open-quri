@@ -39,7 +39,7 @@ const ARTIFACT_TOOL_LABELS = {
 } as const satisfies Record<string, Record<string, Labels>>
 
 const PROJECT_TOOL_LABELS = {
-  create: ['chat_tool_create_project_running', 'chat_tool_create_project_completed'],
+  propose: ['chat_tool_propose_project_running', 'chat_tool_propose_project_completed'],
   update: ['chat_tool_update_project_running', 'chat_tool_update_project_completed'],
 } as const satisfies Record<string, Labels>
 
@@ -54,7 +54,7 @@ function labelsOf(toolName: string): Labels {
   return ['chat_tool_default_running', 'chat_tool_default_completed']
 }
 
-/** 新規 tool kind 追加時は `chat_tool_<name>_{running,completed}` を全言語の辞書に追加する。教材を書くツールは tool-artifact.ts、プロジェクトを書くツールは tool-project.ts の表に足す */
+/** 新規 tool kind 追加時は `chat_tool_<name>_{running,completed}` を全言語の辞書に追加する。教材を書くツールは tool-artifact.ts、プロジェクトのツールは tool-project.ts の表に足す */
 export function getToolLabel(toolName: string, status: ToolStep['status']): string {
   const [running, completed] = labelsOf(toolName)
   return t(status === 'running' ? running : completed)

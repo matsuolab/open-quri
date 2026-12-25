@@ -47,26 +47,6 @@ class ProjectRepository:
         self._conn = conn
         self._lock = Lock()
 
-    def create_for_thread(
-        self, thread_id: ThreadId, *, theme: str, goal: str | None
-    ) -> Project | None:
-        """プロジェクトを作り、会話を入れる。会話がもうプロジェクトに属していれば、何も作らず None を返す"""
-        project = Project(id=uuid4(), theme=theme, goal=goal)
-        with self._lock, self._conn:
-            # 確かめてから書き終えるまでに、ほかの接続が同じ会話を別のプロジェクトに入れないようにする
-            self._conn.execute("BEGIN IMMEDIATE")
-            if self._find_of_thread(thread_id) is not None:
-                return None
-            created = self._conn.execute(
-                "INSERT INTO projects (external_id, theme, goal, created_at) VALUES (?, ?, ?, ?)",
-                (str(project.id), theme, goal, datetime.now(UTC).isoformat()),
-            )
-            self._conn.execute(
-                "UPDATE threads SET project_id = ? WHERE external_id = ?",
-                (created.lastrowid, str(thread_id.value)),
-            )
-        return project
-
     def find_of_thread(self, thread_id: ThreadId) -> Project | None:
         with self._lock:
             return self._find_of_thread(thread_id)

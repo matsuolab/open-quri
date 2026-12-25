@@ -30,6 +30,11 @@ const PROJECT_KEY = [
   '/v1/projects/{project_id}',
   { params: { path: { project_id: OTHER_ID } } },
 ]
+const PROPOSAL_KEY = [
+  'get',
+  '/v1/project-proposals/{proposal_id}',
+  { params: { path: { proposal_id: OTHER_ID } } },
+]
 
 function setup() {
   const queryClient = new QueryClient()
@@ -42,6 +47,7 @@ function setup() {
     artifactCheckpointKey(TEXT_ID),
     PROJECTS_KEY,
     PROJECT_KEY,
+    PROPOSAL_KEY,
   ]) {
     queryClient.setQueryData(key, {})
   }
@@ -152,13 +158,14 @@ describe('useDesktopPlatform', () => {
     expect(invalidated(artifactKey(ARTIFACT_ID))).toBe(false)
   })
 
-  it('AI がプロジェクトを作った・変えたら、プロジェクトの一覧と画面だけを読み直させる', () => {
+  it('AI がプロジェクトを提案した・変えたら、プロジェクトの一覧と画面と提案だけを読み直させる', () => {
     const { platform, invalidated } = setup()
 
     platform.projectsChanged?.()
 
     expect(invalidated(PROJECTS_KEY)).toBe(true)
     expect(invalidated(PROJECT_KEY)).toBe(true)
+    expect(invalidated(PROPOSAL_KEY)).toBe(true)
     expect(invalidated(artifactKey(SLIDE_ID))).toBe(false)
   })
 

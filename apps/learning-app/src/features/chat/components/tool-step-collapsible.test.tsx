@@ -275,7 +275,6 @@ describe('ToolStepCollapsible の、書くツールが引数の誤りで受け�
     ['write_slide_artifact', 'スライドを書きました'],
     ['write_html_artifact', 'HTML教材を作りました'],
     ['edit_markdown_artifact', 'テキスト教材を直しました'],
-    ['create_project', 'プロジェクトを作りました'],
     ['update_project', 'プロジェクトを変更しました'],
   ])(
     '%s の結果が引数のエラーなら、したことの文ではなく、変更しなかったことを出す',
@@ -339,24 +338,21 @@ describe('ToolStepCollapsible のプロジェクトのツール', () => {
   })
   const saved = { status: 'saved', project_id: PROJECT_ID, theme: '短歌の生成', goal: null }
 
-  it.each([
-    ['create_project', 'プロジェクトを作りました'],
-    ['update_project', 'プロジェクトを変更しました'],
-  ])('%s が保存したら、したことを出し、そのプロジェクトを開ける', async (toolName, done) => {
+  it('変更を保存したら、したことを出し、そのプロジェクトを開ける', async () => {
     const openProject = vi.fn()
     render(
       <PlatformProvider value={{ openProject }}>
-        <ToolStepCollapsible step={projectStep(toolName, saved)} />
+        <ToolStepCollapsible step={projectStep('update_project', saved)} />
       </PlatformProvider>
     )
 
-    expect(screen.getByText(done)).toBeInTheDocument()
+    expect(screen.getByText('プロジェクトを変更しました')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'プロジェクトを開く' }))
 
     expect(openProject).toHaveBeenCalledWith(PROJECT_ID)
   })
 
-  it('断ったときは、作ったと出さず、開くボタンも出さない', () => {
+  it('断ったときは、変更したと出さず、開くボタンも出さない', () => {
     const refused = {
       status: 'refused',
       reason: 'too_long',
@@ -364,11 +360,22 @@ describe('ToolStepCollapsible のプロジェクトのツール', () => {
     }
     render(
       <PlatformProvider value={{ openProject: vi.fn() }}>
-        <ToolStepCollapsible step={projectStep('create_project', refused)} />
+        <ToolStepCollapsible step={projectStep('update_project', refused)} />
       </PlatformProvider>
     )
 
     expect(screen.getByText('変更しませんでした')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'プロジェクトを開く' })).not.toBeInTheDocument()
+  })
+
+  it('提案したら、返事のできるカードを出す', () => {
+    const proposed = { status: 'proposed', proposal_id: 'proposal-1', theme: '短歌', goal: null }
+    render(
+      <PlatformProvider value={{ ProjectProposal: ({ proposalId }) => <p>提案 {proposalId}</p> }}>
+        <ToolStepCollapsible step={projectStep('propose_project', proposed)} />
+      </PlatformProvider>
+    )
+
+    expect(screen.getByText('提案 proposal-1')).toBeInTheDocument()
   })
 })

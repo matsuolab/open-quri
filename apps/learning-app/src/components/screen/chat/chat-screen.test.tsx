@@ -1095,19 +1095,27 @@ describe('ChatScreen 回答のない質問', () => {
   })
 })
 
-describe('ChatScreen の、プロジェクトのツールのやり直し', () => {
+describe('ChatScreen の、断られたプロジェクトのツール', () => {
   const step = (toolCallId: string, toolName: string, result: object) => ({
     type: 'tool_call' as const,
     toolCallId,
     toolName,
     status: 'completed' as const,
+    input: { theme: '短歌' },
     output: { result: JSON.stringify(result) },
   })
-  const refused = step('call-1', 'create_project', { status: 'refused', reason: 'too_long' })
-  const saved = step('call-2', 'create_project', { status: 'saved', project_id: 'project-1' })
+  const refused = step('call-1', 'update_project', { status: 'refused', reason: 'too_long' })
+  const saved = step('call-2', 'update_project', { status: 'saved', project_id: 'project-1' })
+  const withheld = step('call-3', 'propose_project', { status: 'refused', reason: 'dismissed' })
+  const proposing = {
+    ...withheld,
+    toolCallId: 'call-4',
+    status: 'running' as const,
+    output: undefined,
+  }
   const question: ChatMessageItem = { id: 'q', role: 'user', content: 'テーマは短歌' }
 
-  const renderSteps = (steps: (typeof refused)[], live: boolean) =>
+  const renderSteps = (steps: (typeof refused | typeof proposing)[], live: boolean) =>
     render(
       <ChatScreen
         messages={
@@ -1129,14 +1137,30 @@ describe('ChatScreen の、プロジェクトのツールのやり直し', () =>
   ])('%s: 断られた後にやり直して保存できたら、保存したことだけを出す', (_, live) => {
     renderSteps([refused, saved], live)
 
-    expect(screen.getByText('プロジェクトを作りました')).toBeInTheDocument()
+    expect(screen.getByText('プロジェクトを変更しました')).toBeInTheDocument()
     expect(screen.queryByText('変更しませんでした')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['回答を作っている間', true],
+    ['保存された会話', false],
+  ])('%s: 出せなかった提案は、画面に出さない', (_, live) => {
+    renderSteps([withheld], live)
+
+    expect(screen.queryByText('変更しませんでした')).not.toBeInTheDocument()
+    expect(screen.queryByText('プロジェクトを提案しました')).not.toBeInTheDocument()
+  })
+
+  it('提案している途中は、断られるかもしれないので、まだ画面に出さない', () => {
+    renderSteps([proposing], true)
+
+    expect(screen.queryByText('プロジェクトを提案しています...')).not.toBeInTheDocument()
   })
 
   it('保存した後に断られたら、変更しなかったことも出す', () => {
     renderSteps([saved, refused], false)
 
-    expect(screen.getByText('プロジェクトを作りました')).toBeInTheDocument()
+    expect(screen.getByText('プロジェクトを変更しました')).toBeInTheDocument()
     expect(screen.getByText('変更しませんでした')).toBeInTheDocument()
   })
 })

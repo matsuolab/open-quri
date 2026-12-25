@@ -24,12 +24,12 @@ THEME = {"theme": "短歌の生成", "goal": "短歌を 10 首作る"}
 async def _model(
     messages: list[ModelMessage], _info: AgentInfo
 ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-    """「テーマは」で始まる質問ではプロジェクトを作り、ほかの質問では read_project の結果をそのまま答える"""
+    """「テーマは」で始まる質問ではプロジェクトを提案し、ほかの質問では read_project の結果をそのまま答える"""
     last = messages[-1].parts[-1]
     if isinstance(last, ToolReturnPart):
         yield str(last.content)
     elif str(getattr(last, "content", "")).startswith("テーマは"):
-        yield {0: DeltaToolCall(name="create_project", json_args=json.dumps(THEME))}
+        yield {0: DeltaToolCall(name="propose_project", json_args=json.dumps(THEME))}
     else:
         yield {0: DeltaToolCall(name="read_project", json_args="{}")}
 
@@ -83,30 +83,110 @@ async def _last_answer(client: AsyncClient, thread_id: str) -> str:
     return thread["messages"][-1]["content"]
 
 
-async def test_会話でテーマを話すと_その会話の入ったプロジェクトができる(
-    client: AsyncClient,
-) -> None:
+async def _propose(client: AsyncClient) -> str:
+    """新しい会話でテーマを話し、AI の出した提案の ID を返す"""
+    await _ask(client, "テーマは短歌の生成です")
+    threads = (await client.get("/v1/threads")).json()["threads"]
+    return json.loads(await _last_answer(client, threads[0]["id"]))["proposal_id"]
+
+
+async def _create_project(client: AsyncClient) -> None:
+    """新しい会話で出た提案を受け入れる"""
+    accepted = await client.post(f"/v1/project-proposals/{await _propose(client)}/accept")
+    assert accepted.status_code == 200
+
+
+async def test_提案を受け入れるまで_プロジェクトはできない(client: AsyncClient) -> None:
+    proposal_id = await _propose(client)
+
+    assert (await client.get(f"/v1/project-proposals/{proposal_id}")).json() == {
+        "id": proposal_id,
+        **THEME,
+        "status": "open",
+    }
     assert (await client.get("/v1/projects")).json() == {"items": []}
 
-    stream = await _ask(client, "テーマは短歌の生成です")
 
-    # 作ったことを、学ぶ人が画面で確かめられる
-    assert "create_project" in stream
+async def test_提案を受け入れると_その会話の入ったプロジェクトができる(
+    client: AsyncClient,
+) -> None:
+    proposal_id = await _propose(client)
+    accept = f"/v1/project-proposals/{proposal_id}/accept"
+
+    accepted = (await client.post(accept)).json()
+
     [item] = (await client.get("/v1/projects")).json()["items"]
     [thread] = (await client.get("/v1/threads")).json()["threads"]
-    assert item["theme"] == THEME["theme"]
+    assert accepted == {
+        "id": proposal_id,
+        **THEME,
+        "status": "accepted",
+        "project_id": item["id"],
+    }
     assert (await client.get(f"/v1/projects/{item['id']}")).json() == {
         "id": item["id"],
         **THEME,
         "threads": [{"id": thread["id"], "title": "テーマは短歌の生成です"}],
     }
+    # 続けて押しても、2 つ目は作らない
+    assert (await client.post(accept)).json() == accepted
+    assert len((await client.get("/v1/projects")).json()["items"]) == 1
+
+
+async def test_見送った提案は_再起動した後も見送ったままで_後から受け入れられる(
+    tmp_path: Path,
+) -> None:
+    async with _client(tmp_path) as client:
+        proposal = f"/v1/project-proposals/{await _propose(client)}"
+        dismissed = await client.post(f"{proposal}/dismiss")
+        assert (dismissed.status_code, dismissed.json()["status"]) == (200, "dismissed")
+
+    async with _client(tmp_path) as client:
+        assert (await client.get(proposal)).json() == dismissed.json()
+        assert (await client.get("/v1/projects")).json() == {"items": []}
+
+        assert (await client.post(f"{proposal}/accept")).json()["status"] == "accepted"
+        assert len((await client.get("/v1/projects")).json()["items"]) == 1
+
+
+async def test_同じ会話の提案は_どれか1つだけ受け入れられる(client: AsyncClient) -> None:
+    first = f"/v1/project-proposals/{await _propose(client)}"
+    [thread] = (await client.get("/v1/threads")).json()["threads"]
+    await _ask(client, "テーマは短歌の生成です", thread["id"])
+    second_id = json.loads(await _last_answer(client, thread["id"]))["proposal_id"]
+    second = f"/v1/project-proposals/{second_id}"
+
+    # 質問を編集した回答が失敗すると、前の提案だけが見える枝に戻る
+    assert (await client.get(first)).json()["status"] == "open"
+    assert (await client.post(f"{first}/accept")).status_code == 200
+
+    assert (await client.get(second)).json()["status"] == "closed"
+    assert (await client.post(f"{second}/accept")).status_code == 409
+    assert (await client.post(f"{second}/dismiss")).status_code == 409
+    assert len((await client.get("/v1/projects")).json()["items"]) == 1
+
+
+async def test_受け入れた提案は_見送れない(client: AsyncClient) -> None:
+    proposal = f"/v1/project-proposals/{await _propose(client)}"
+    await client.post(f"{proposal}/accept")
+
+    assert (await client.post(f"{proposal}/dismiss")).status_code == 409
+    assert (await client.get(proposal)).json()["status"] == "accepted"
+
+
+async def test_ない提案は_404を返す(client: AsyncClient) -> None:
+    missing = f"/v1/project-proposals/{uuid4()}"
+
+    assert (await client.get(missing)).status_code == 404
+    assert (await client.post(f"{missing}/accept")).status_code == 404
+    assert (await client.post(f"{missing}/dismiss")).status_code == 404
 
 
 async def test_プロジェクトの中に作った会話で_再起動した後もAIがテーマと目標を読める(
     tmp_path: Path,
 ) -> None:
     async with _client(tmp_path) as client:
-        await _ask(client, "テーマは短歌の生成です")
+        await _create_project(client)
 
     async with _client(tmp_path) as client:
         [item] = (await client.get("/v1/projects")).json()["items"]
@@ -127,17 +207,20 @@ async def test_プロジェクトの中に作った会話で_再起動した後�
 
 
 async def test_プロジェクトの外の会話では_AIはテーマを読めない(client: AsyncClient) -> None:
-    await _ask(client, "テーマは短歌の生成です")
+    await _create_project(client)
     await _ask(client, "教材を作って")
 
     outside = (await client.get("/v1/threads")).json()["threads"][0]
     assert outside["title"] == "教材を作って"
-    assert json.loads(await _last_answer(client, outside["id"])) == {"status": "no_project"}
+    assert json.loads(await _last_answer(client, outside["id"])) == {
+        "status": "no_project",
+        "proposal": None,
+    }
 
 
 async def test_新しく作ったプロジェクトを先に並べる(client: AsyncClient) -> None:
-    await _ask(client, "テーマは短歌の生成です")
-    await _ask(client, "テーマは短歌の生成です")
+    await _create_project(client)
+    await _create_project(client)
 
     items = (await client.get("/v1/projects")).json()["items"]
     threads = (await client.get("/v1/threads")).json()["threads"]
@@ -160,7 +243,7 @@ async def test_ないプロジェクトは_404を返し会話を作らない(cli
 async def test_チャットで送れない長さの質問では_会話を作らない(
     client: AsyncClient, message: str
 ) -> None:
-    await _ask(client, "テーマは短歌の生成です")
+    await _create_project(client)
     [item] = (await client.get("/v1/projects")).json()["items"]
 
     response = await client.post(f"/v1/projects/{item['id']}/threads", json={"message": message})
@@ -172,7 +255,7 @@ async def test_チャットで送れない長さの質問では_会話を作ら�
 async def test_プロジェクトに入れられなければ_会話も残さない(
     client: AsyncClient, tmp_path: Path
 ) -> None:
-    await _ask(client, "テーマは短歌の生成です")
+    await _create_project(client)
     [item] = (await client.get("/v1/projects")).json()["items"]
     with closing(open_database(tmp_path / "local-api" / "db.sqlite")) as conn, conn:
         conn.execute(

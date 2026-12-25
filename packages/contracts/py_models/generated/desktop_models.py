@@ -120,6 +120,28 @@ class ProjectThread(BaseModel):
     ]
 
 
+class Status(StrEnum):
+    accepted = "accepted"
+
+
+class Status1(StrEnum):
+    open = "open"
+    dismissed = "dismissed"
+    closed = "closed"
+
+
+class ProjectProposalBase(BaseModel):
+    id: Annotated[UUID, Field(description="提案の ID")]
+    theme: Annotated[str, Field(description="提案したテーマ", examples=["短歌の生成"])]
+    goal: Annotated[
+        str | None,
+        Field(
+            description="提案した目標。まだ決まっていなければ null",
+            examples=["自分の短歌を学習させて、短歌を 10 首作る"],
+        ),
+    ]
+
+
 class ProjectListItem(BaseModel):
     id: Annotated[UUID, Field(description="プロジェクトの ID")]
     theme: Annotated[
@@ -181,6 +203,22 @@ class Project(BaseModel):
     ]
 
 
+class AcceptedProjectProposal(ProjectProposalBase):
+    status: Literal["accepted"]
+    project_id: Annotated[
+        UUID, Field(description="この提案から作ったプロジェクトの ID")
+    ]
+
+
+class UnacceptedProjectProposal(ProjectProposalBase):
+    status: Annotated[
+        Literal["open", "dismissed", "closed"],
+        Field(
+            description="open は返事を待っている。dismissed は学ぶ人が見送った（後から受け入れられる）。closed は同じ会話の別の提案からプロジェクトを作ったので、もう受け入れられない"
+        ),
+    ]
+
+
 class ProjectListResponse(BaseModel):
     items: Annotated[
         list[ProjectListItem], Field(description="プロジェクトの一覧（新しく作った順）")
@@ -221,6 +259,13 @@ class ArtifactListResponse(BaseModel):
     items: Annotated[
         list[ArtifactListItem],
         Field(description="教材の一覧（新しく作った・直した順）"),
+    ]
+
+
+class ProjectProposal(RootModel[UnacceptedProjectProposal | AcceptedProjectProposal]):
+    root: Annotated[
+        UnacceptedProjectProposal | AcceptedProjectProposal,
+        Field(discriminator="status"),
     ]
 
 

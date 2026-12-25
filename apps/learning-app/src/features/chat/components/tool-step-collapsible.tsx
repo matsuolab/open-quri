@@ -15,7 +15,7 @@ import { usePlatform, type Platform } from '@/lib/platform'
 import type { ToolStep } from '../stores/chatStore'
 import { getToolLabel } from './tool-labels'
 import { ARTIFACTS, artifactToolOf, writtenArtifactOf } from './tool-artifact'
-import { projectToolOf, savedProjectIdOf } from './tool-project'
+import { projectProposalIdOf, projectToolOf, savedProjectIdOf } from './tool-project'
 import { toolResultOf } from './tool-result'
 
 const OPEN_PROJECT_BUTTON = { icon: FolderOpen, label: 'chat_tool_open_project' } as const
@@ -28,7 +28,7 @@ const OPEN_BUTTONS = {
 
 /** 書くツールが、変更せずに終わったか。引数の誤りで受け付けなかった呼び出しは、結果が status のないエラーの文で届くので、saved でないことで決める */
 function toolRefused(step: ToolStep): boolean {
-  const writes = artifactToolOf(step.toolName) !== null || projectToolOf(step.toolName) !== null
+  const writes = artifactToolOf(step.toolName) !== null || projectToolOf(step.toolName) === 'update'
   return writes && step.status === 'completed' && toolResultOf(step)?.status !== 'saved'
 }
 
@@ -50,7 +50,18 @@ export type ToolStepCollapsibleProps = {
   step: ToolStep
 }
 
-export function ToolStepCollapsible({ step }: ToolStepCollapsibleProps) {
+/** 終わった提案は、返事のできるカードで出す。カードのない場所と、そのほかのツールは、したことを 1 行で出す */
+export function ToolStepCollapsible({ step }: Readonly<ToolStepCollapsibleProps>) {
+  const { ProjectProposal } = usePlatform()
+  const proposalId = projectProposalIdOf(step)
+  return proposalId !== null && ProjectProposal ? (
+    <ProjectProposal proposalId={proposalId} />
+  ) : (
+    <ToolStepRow step={step} />
+  )
+}
+
+function ToolStepRow({ step }: Readonly<ToolStepCollapsibleProps>) {
   const t = useTranslation()
   const [expanded, setExpanded] = useState(false)
   // 断ったときに「直しました」と出すと、変わっていないものを変わったと読ませてしまう

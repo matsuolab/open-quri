@@ -1135,13 +1135,49 @@ describe('useChatStream', () => {
     expect(entry.editingMessageId).toBe('u-follow')
   })
 
+  const FAILED = [
+    sseEvent({ type: 'error', errorCode: 'generation_failed', errorText: 'failed' }),
+    sseEvent({ type: 'finish', reason: 'error' }),
+    'data: [DONE]\n\n',
+  ]
+  const GENERATION_ERROR = 'AIの応答を生成できませんでした'
   it.each([
-    ['プロジェクト', 'update_project', { status: 'saved', project_id: 'p-1' }, true],
-    ['教材', 'write_html_artifact', { status: 'saved', artifact_id: 'a-1' }, true],
-    ['断られた変更', 'update_project', { status: 'refused' }, false],
+    [
+      'プロジェクト',
+      'update_project',
+      { status: 'saved', project_id: 'p-1' },
+      FAILED,
+      GENERATION_ERROR,
+      true,
+    ],
+    [
+      '教材',
+      'write_html_artifact',
+      { status: 'saved', artifact_id: 'a-1' },
+      FAILED,
+      GENERATION_ERROR,
+      true,
+    ],
+    ['断られた変更', 'update_project', { status: 'refused' }, FAILED, GENERATION_ERROR, false],
+    [
+      '提案',
+      'propose_project',
+      { status: 'proposed', proposal_id: 'pp-1' },
+      FAILED,
+      GENERATION_ERROR,
+      false,
+    ],
+    [
+      '終了通知が届かずに閉じたとき',
+      'update_project',
+      { status: 'saved', project_id: 'p-1' },
+      [],
+      '保存結果を確認できませんでした',
+      true,
+    ],
   ])(
     '編集送信が失敗して置換前へ戻るとき、済んだ変更があれば保存されていることを伝える: %s',
-    async (_, toolName, result, saved) => {
+    async (_, toolName, result, ending, error, saved) => {
       const threadId = 'thread-edit-saved'
       useChatStore
         .getState()
@@ -1158,9 +1194,7 @@ describe('useChatStream', () => {
             toolCallId: 'call-1',
             output: { result: JSON.stringify(result) },
           }),
-          sseEvent({ type: 'error', errorCode: 'generation_failed', errorText: 'failed' }),
-          sseEvent({ type: 'finish', reason: 'error' }),
-          'data: [DONE]\n\n',
+          ...ending,
         ])
       )
       const { result: hook } = renderHook(() => useChatStream(threadId), { wrapper: TestWrapper })
@@ -1176,7 +1210,7 @@ describe('useChatStream', () => {
 
       const entry = useChatStore.getState().threads.get(threadId)!
       expect(entry.messages.map((message) => message.content)).toEqual(['old'])
-      expect(entry.error).toContain('AIの応答を生成できませんでした')
+      expect(entry.error).toContain(error)
       expect(entry.error?.includes('それまでに行った変更は保存されています。')).toBe(saved)
     }
   )
@@ -2333,25 +2367,34 @@ describe('useChatStream が教材の変更を知らせる', () => {
   })
 
   it.each([
-    ['保存したら 1 回知らせる', 'saved', 1],
-    ['断ったら知らせない', 'refused', 0],
-  ] as const)('プロジェクトのツールが%s', async (_, status, times) => {
+    ['変更を保存したら 1 回知らせる', 'update_project', 'saved', 1],
+    ['変更を断ったら知らせない', 'update_project', 'refused', 0],
+    ['提案したら 1 回知らせる', 'propose_project', 'proposed', 1],
+  ] as const)('プロジェクトのツールが%s', async (_, toolName, status, times) => {
     const { projectsChanged } = await sendAndWatch(
-      toolEvents('create_project', JSON.stringify({ status, project_id: ARTIFACT_ID }))
+      toolEvents(
+        toolName,
+        JSON.stringify({ status, project_id: ARTIFACT_ID, proposal_id: ARTIFACT_ID })
+      )
     )
 
     expect(projectsChanged).toHaveBeenCalledTimes(times)
   })
 
-  it('回答が届く前に生成が失敗しても、済んだ変更の記録を質問に残す', async () => {
+  it.each([
+    [
+      '生成が失敗して',
+      [
+        sseEvent({ type: 'error', errorText: '失敗', errorCode: 'generation_failed' }),
+        sseEvent({ type: 'finish', reason: 'error' }),
+        'data: [DONE]\n\n',
+      ],
+    ],
+    ['終了通知が届かずに閉じて', []],
+  ])('回答が届く前に%sも、済んだ変更の記録を質問に残す', async (_, ending) => {
     const result = JSON.stringify({ status: 'saved', project_id: ARTIFACT_ID })
     const beforeAnswer = toolEvents('update_project', result).slice(0, 5)
-    await sendAndWatch([
-      ...beforeAnswer,
-      sseEvent({ type: 'error', errorText: '失敗', errorCode: 'generation_failed' }),
-      sseEvent({ type: 'finish', reason: 'error' }),
-      'data: [DONE]\n\n',
-    ])
+    await sendAndWatch([...beforeAnswer, ...ending])
 
     const { messages } = useChatStore.getState().threads.get('server-thread-1')!
     expect(messages.map((message) => message.role)).toEqual(['user'])
