@@ -1,6 +1,7 @@
 """AI への接続（ChatGPT のプランか OpenAI の API キー）を切り替えることのテスト（OpenAI には接続しない）"""
 
 import asyncio
+import base64
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, replace
@@ -373,3 +374,165 @@ def test_disconnect_stops_waiting_chatgpt_login(
 
     assert asyncio.run(asyncio.wait_for(scenario(), 10))
     assert main_process.stored == {}
+
+
+OK_RESPONSE = {
+    "id": "resp_1",
+    "object": "response",
+    "created_at": 0,
+    "status": "completed",
+    "model": "test-model",
+    "output": [
+        {
+            "type": "message",
+            "id": "msg_1",
+            "role": "assistant",
+            "status": "completed",
+            "content": [{"type": "output_text", "text": "答え", "annotations": []}],
+        }
+    ],
+    "parallel_tool_calls": True,
+    "tool_choice": "auto",
+    "tools": [],
+}
+
+
+def test_api_key_is_sent_only_to_openai(
+    main_process: FakeMainProcess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ほかのツールのために OPENAI_BASE_URL があっても、確認でも回答でも、キーは OpenAI にだけ送る"""
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://other-service.invalid/v1")
+    sent: list[tuple[str, str]] = []
+
+    async def answer(
+        _transport: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
+        sent.append((str(request.url), request.headers["authorization"]))
+        return httpx2.Response(200, json=OK_RESPONSE)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", answer)
+    backend = main_process.backend
+
+    async def scenario() -> None:
+        await _last_event(backend.connect_api_key, api_key="sk-test-1")
+        await Agent(await backend.connection.model()).run("質問")
+
+    asyncio.run(asyncio.wait_for(scenario(), 10))
+
+    assert sent == [("https://api.openai.com/v1/responses", "Bearer sk-test-1")] * 2
+
+
+def _expired_access_token() -> str:
+    claims = base64.urlsafe_b64encode(json.dumps({"exp": 1}).encode()).decode().rstrip("=")
+    return f"header.{claims}.signature"
+
+
+ANOTHER_ACCOUNT = replace(CREDENTIALS, access_token="access-another")
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "stored"),
+    [
+        ("disconnect", {}),
+        ("connect_api_key", {"openai-api-key": "sk-test-1"}),
+        ("sign_in_again", {"chatgpt-credentials": json.dumps(asdict(ANOTHER_ACCOUNT))}),
+    ],
+)
+def test_token_refresh_does_not_bring_back_replaced_chatgpt_connection(
+    main_process: FakeMainProcess,
+    checked_keys: list[str],
+    sign_in: Callable[..., Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+    meanwhile: str,
+    stored: dict[str, str],
+) -> None:
+    """トークンの更新を待つ間に接続を解除するか替えたら、更新が終わっても前の接続の資格情報を預けない"""
+    refreshing = asyncio.Event()
+    refreshed = asyncio.Event()
+
+    async def refresh_slowly(
+        _transport: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
+        if request.url.host != "auth.openai.com":
+            return httpx2.Response(400, json={"error": {"message": "ここまで届けばよい"}})
+        refreshing.set()
+        await refreshed.wait()
+        return httpx2.Response(
+            200,
+            json={
+                "access_token": "access-refreshed",
+                "refresh_token": "refresh-refreshed",
+                "id_token": "id-refreshed",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+                "scope": CREDENTIALS.scope,
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", refresh_slowly)
+    backend = main_process.backend
+
+    async def scenario() -> None:
+        await sign_in(backend, replace(CREDENTIALS, access_token=_expired_access_token()))
+        model = await backend.connection.model()
+        answering = asyncio.create_task(Agent(model).run("質問"))
+        await refreshing.wait()
+        if meanwhile == "sign_in_again":
+            await sign_in(backend, ANOTHER_ACCOUNT)
+        else:
+            await _last_event(getattr(backend, meanwhile), api_key="sk-test-1")
+        refreshed.set()
+        with pytest.raises(ModelHTTPError):
+            await answering
+
+    asyncio.run(asyncio.wait_for(scenario(), 10))
+
+    assert main_process.stored == stored
+
+
+def test_model_from_before_sign_in_does_not_use_next_account(
+    main_process: FakeMainProcess,
+    sign_in: Callable[..., Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """前の接続で受け取ったモデルを、サインインし直したあとで初めて使っても、新しいアカウントでは答えない"""
+
+    async def refuse(
+        _transport: httpx2.AsyncHTTPTransport, _request: httpx2.Request
+    ) -> httpx2.Response:
+        return httpx2.Response(400, json={"error": {"message": "ここまで届いてはいけない"}})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", refuse)
+    backend = main_process.backend
+
+    async def scenario() -> None:
+        await sign_in(backend, CREDENTIALS)
+        agent = Agent(await backend.connection.model())
+        await sign_in(backend, replace(CREDENTIALS, access_token="access-2"))
+        with pytest.raises(UserError, match="接続を解除したか、替えた"):
+            await agent.run("質問")
+
+    asyncio.run(asyncio.wait_for(scenario(), 10))
+
+
+def test_model_is_not_chatgpt_when_api_key_is_connected_while_choosing(
+    main_process: FakeMainProcess,
+) -> None:
+    """モデルを選ぶ途中で API キーに替わっても、使わなくなった ChatGPT のモデルは返さない"""
+    main_process.stored = dict(SIGNED_IN)
+    backend = main_process.backend
+    answer = main_process.receive
+
+    def connect_key_after_first_read(message: dict[str, Any]) -> None:
+        answer(message)
+        if message["event"] == "secret_load" and "openai-api-key" not in main_process.stored:
+            backend.connection.use_api_key("sk-test-1")
+
+    async def scenario() -> None:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(server, "_emit", connect_key_after_first_read)
+            with pytest.raises(UserError, match="接続していません"):
+                await backend.connection.model()
+        assert await _key_of(backend) == "sk-test-1"
+
+    asyncio.run(asyncio.wait_for(scenario(), 10))

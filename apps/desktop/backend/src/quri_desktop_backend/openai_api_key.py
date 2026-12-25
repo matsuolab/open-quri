@@ -1,12 +1,23 @@
-"""利用者が入力した OpenAI の API キーを、保存する前に確かめる"""
+"""利用者が入力した OpenAI の API キーの、送り先と、保存する前の確認"""
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 from pydantic_ai.exceptions import UserError
+from quri_chat_core.infrastructure.config import OpenAICredentials
 
+_OPENAI_API_URL = "https://api.openai.com/v1"
 # Responses API が受け付ける最小の値
 _MIN_OUTPUT_TOKENS = 16
 # SDK の既定（10 分を 3 回まで）では、つながりにくいときに画面が確かめている表示のまま止まって見える
 _TIMEOUT_SECONDS = 30
+
+
+def openai_credentials(api_key: str) -> OpenAICredentials:
+    """送り先を OpenAI の公式 API に固定した資格情報
+
+    固定しないと、ほかのツールのために設定した環境変数 OPENAI_BASE_URL の宛先に、キーと質問が渡る。
+    準備画面では、送り先を OpenAI と説明している。
+    """
+    return OpenAICredentials(api_key=api_key, base_url=_OPENAI_API_URL)
 
 
 def parse_api_key(text: str) -> str:

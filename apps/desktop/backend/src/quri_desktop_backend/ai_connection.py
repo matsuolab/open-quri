@@ -9,9 +9,9 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTProvider
 from quri_chat_core.domain.model_policy import ModelPolicy
 from quri_chat_core.infrastructure.agent_factory import create_openai_model
-from quri_chat_core.infrastructure.config import OpenAICredentials
 
-from quri_desktop_backend.credentials import ChatGPTCredentialStore
+from quri_desktop_backend.credentials import ChatGPTConnection, ChatGPTCredentialStore
+from quri_desktop_backend.openai_api_key import openai_credentials
 
 ConnectionKind = Literal["chatgpt", "api_key"]
 
@@ -29,24 +29,31 @@ class AIConnection:
         self._chatgpt = chatgpt
         self._read_api_key = read_api_key
         self._write_api_key = write_api_key
-        self._chatgpt_model = self._create_chatgpt_model()
+        self._open_chatgpt()
 
-    def _create_chatgpt_model(self) -> Model:
-        """1 回のサインインの間は同じものを使う（1 回しか使えない更新用トークンの取り直しを、順に行わせるため）
+    def _open_chatgpt(self) -> None:
+        """1 回の接続の間は同じモデルを使う（1 回しか使えない更新用トークンの取り直しを、順に行わせるため）
 
         provider は資格情報を一度しか読まない。サインインし直したときに作り直さないと、前のアカウントで答え続ける。
         """
-        return OpenAIResponsesModel(
-            self._model_name, provider=OpenAIChatGPTProvider(credential_source=self._chatgpt)
+        self._chatgpt_connection = ChatGPTConnection(self._chatgpt)
+        self._chatgpt_model: Model = OpenAIResponsesModel(
+            self._model_name,
+            provider=OpenAIChatGPTProvider(credential_source=self._chatgpt_connection),
         )
+
+    def _reopen_chatgpt(self) -> None:
+        self._chatgpt_connection.close()
+        self._open_chatgpt()
+
+    async def _chatgpt_usable(self) -> bool:
+        credentials = await self._chatgpt.find()
+        return credentials is not None and credentials.plan_usage_granted
 
     async def kind(self) -> ConnectionKind | None:
         if await self._read_api_key() is not None:
             return "api_key"
-        credentials = await self._chatgpt.find()
-        if credentials is not None and credentials.plan_usage_granted:
-            return "chatgpt"
-        return None
+        return "chatgpt" if await self._chatgpt_usable() else None
 
     async def model(self) -> Model:
         """いまの接続で答えるモデル"""
@@ -54,23 +61,26 @@ class AIConnection:
         if api_key is not None:
             return create_openai_model(
                 ModelPolicy(answer_agent_model_name=self._model_name),
-                OpenAICredentials(api_key=api_key),
+                openai_credentials(api_key),
             )
-        if await self.kind() is None:
+        # kind() で確かめると、キーを読み直す間に API キーへ替わったとき、ChatGPT のモデルを返してしまう
+        if not await self._chatgpt_usable():
             raise UserError("AI に接続していません。準備画面で接続してください。")
         return self._chatgpt_model
 
-    async def use_chatgpt(self, credentials: OpenAIChatGPTCredentials) -> None:
-        await self._chatgpt.save(credentials)
-        self._chatgpt_model = self._create_chatgpt_model()
+    def use_chatgpt(self, credentials: OpenAIChatGPTCredentials) -> None:
+        self._reopen_chatgpt()
+        self._chatgpt.save(credentials)
         # プランの利用を許可しなかったときは、使えている API キーを残す
         if credentials.plan_usage_granted:
             self._write_api_key(None)
 
     def use_api_key(self, api_key: str) -> None:
+        self._reopen_chatgpt()
         self._write_api_key(api_key)
         self._chatgpt.delete()
 
     def disconnect(self) -> None:
+        self._reopen_chatgpt()
         self._write_api_key(None)
         self._chatgpt.delete()
