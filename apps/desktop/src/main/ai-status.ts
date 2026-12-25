@@ -5,16 +5,26 @@ function connectionKind(value: unknown): AiConnectionKind | null {
   return value === "chatgpt" || value === "api_key" ? value : null;
 }
 
+function noticeOf(
+  connection: AiConnectionKind | null,
+  storage: Record<AiConnectionKind, SecretStorage>,
+): SecretStorage {
+  if (connection && storage[connection] !== "ok") return storage[connection];
+  const states = Object.values(storage);
+  if (states.includes("undeleted")) return "undeleted";
+  // 接続していれば、使っていないほうを読めなかったことは知らせなくてよい
+  return !connection && states.includes("unreadable") ? "unreadable" : "ok";
+}
+
 export function aiStatus(
   status: BackendEvent | null,
   storage: Record<AiConnectionKind, SecretStorage>,
 ): SetupStatus["ai"] {
   const connection = connectionKind(status?.connection);
-  const unconnected = Object.values(storage).includes("unreadable") ? "unreadable" : "ok";
   return {
     connection,
     model: typeof status?.model === "string" ? status.model : "",
-    storage: connection ? storage[connection] : unconnected,
+    storage: noticeOf(connection, storage),
     rejected: connectionKind(status?.rejected),
   };
 }

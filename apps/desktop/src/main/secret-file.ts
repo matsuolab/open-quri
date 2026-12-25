@@ -1,21 +1,27 @@
 // 秘密の文字列（ChatGPT の資格情報など）を 1 つ、中身を見ずに OS の鍵で暗号化してファイルに保存する。クラウドのトークン（cloud-auth.ts）と同じ safeStorage を使い、キーチェーンの確認を 1 つにまとめる
 import type { SafeStorage } from "electron";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-// 鍵が変わると、復号はまれに失敗せずでたらめな文字を返す。見分けられるよう、決まった形の JSON に包んで暗号化する
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+
+// 鍵が変わったりファイルの一部が壊れたりすると、復号はまれに失敗せず、変わった中身を返す。見分けられるよう、ハッシュを添えて暗号化する
 function wrap(value: string): string {
-  return JSON.stringify({ value });
+  return JSON.stringify({ value, sha256: digest(value) });
 }
 
 function unwrap(text: string): string {
   let value: unknown;
+  let sha256: unknown;
   try {
-    ({ value } = JSON.parse(text) as { value?: unknown });
+    ({ value, sha256 } = JSON.parse(text) as { value?: unknown; sha256?: unknown });
   } catch {
     // JSON.parse のエラーは中身の一部を含み、ログに秘密が出かねないので、そのまま投げない
   }
-  if (typeof value !== "string") throw new Error("復号した中身が想定の形ではありません");
+  if (typeof value !== "string" || sha256 !== digest(value)) {
+    throw new Error("復号した中身が、保存したものと違います");
+  }
   return value;
 }
 
@@ -57,16 +63,26 @@ export class SecretFile {
       console.error(`[secret-file] ${path.basename(this.file)} を保存できませんでした`, error);
       this.state = "unsaved";
       // 前のものを残すと、次に起動したときに古い値（使い捨ての更新用トークンなど）を読んでしまう
-      fs.rmSync(temporary, { force: true });
-      fs.rmSync(this.file, { force: true });
+      this.discard(temporary);
+      this.discard(this.file);
+    }
+  }
+
+  // 消せなくても、メモリに持ったもので使い続けられるようにする
+  private discard(file: string): boolean {
+    try {
+      fs.rmSync(file, { force: true });
+      return true;
+    } catch (error) {
+      console.error(`[secret-file] ${path.basename(file)} を消せませんでした`, error);
+      return false;
     }
   }
 
   delete(): void {
     this.loaded = true;
     this.current = null;
-    this.state = "ok";
-    fs.rmSync(this.file, { force: true });
+    this.state = this.discard(this.file) ? "ok" : "undeleted";
   }
 
   storage(): SecretStorage {
