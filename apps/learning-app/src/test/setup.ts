@@ -7,6 +7,11 @@ class ResizeObserverStub {
   disconnect(): void {}
 }
 
+// jsdom には scrollIntoView が無い。DOM のない node 環境のテストもこのファイルを読む
+if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) {
+  Object.assign(Element.prototype, { scrollIntoView() {} })
+}
+
 if (!('ResizeObserver' in globalThis)) {
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver
 }

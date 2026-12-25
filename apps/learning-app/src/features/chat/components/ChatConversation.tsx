@@ -43,6 +43,7 @@ import { useCopiedFlag } from '@/lib/useCopiedFlag'
 import { useTranslation } from '@/i18n/messages'
 import { getContentLocaleAttributes } from '@/lib/content-locale'
 import { ScrollToBottomButton } from '@/components/ui/scroll-to-bottom-button'
+import { ChatErrorNotice } from './ChatErrorNotice'
 import { InstructorQuestionDetailPanel } from './InstructorQuestionDetailPanel'
 import { InstructorQuestionCoachmark } from './InstructorQuestionCoachmark'
 import { InstructorQuestionPopover } from './InstructorQuestionPopover'
@@ -54,7 +55,7 @@ import type {
   ChatInstructorQuestionDetailConfig,
   ChatMessageItem,
 } from '../types'
-import type { StreamingState } from '../stores/chatStore'
+import type { ChatError, StreamingState } from '../stores/chatStore'
 
 // --- 型定義 ---
 
@@ -82,8 +83,8 @@ export type ChatConversationProps = {
   isLoading?: boolean
   /** バージョン切替の通信中かどうか */
   isSwitchingVersion?: boolean
-  /** エラーメッセージ */
-  error?: string | null
+  /** 回答できなかった理由。編集中はその質問の下、それ以外は会話の最後に出す */
+  error?: ChatError | null
   /** 操作失敗を通知するダイアログ */
   operationError?: { message: string; onDismiss: () => void } | null
   /** 入力値 */
@@ -628,7 +629,7 @@ export function ChatConversation({
           data-slot="chat-screen-messages"
           className="flex-1 overflow-y-auto [scrollbar-gutter:stable]"
         >
-          {!hasMessages && !isLoading ? (
+          {!hasMessages && !isLoading && !error ? (
             <div className="flex h-full flex-col items-center justify-center gap-8 px-4">
               <div className="flex flex-col items-center gap-4">
                 <p className="text-sm text-muted-foreground">
@@ -703,6 +704,9 @@ export function ChatConversation({
                             <div className="flex flex-col gap-2">
                               <RestoredSteps steps={msg.traceSteps} />
                             </div>
+                          )}
+                          {error && editingMessageId === msg.id && (
+                            <ChatErrorNotice error={error} />
                           )}
                         </Fragment>
                       )
@@ -794,6 +798,7 @@ export function ChatConversation({
                   {isAnswerInterrupted && (
                     <p className="text-sm text-muted-foreground">{t('chat_answer_interrupted')}</p>
                   )}
+                  {error && !editingMessageId && <ChatErrorNotice error={error} />}
                   {/* 最初のトークン待ちも phase=null で表示し、応答ターン完了まで進行中表示を途切れさせない */}
                   {isLoading && <StreamingStatus phase={streamingStatus?.phase ?? null} />}
                 </div>
@@ -802,13 +807,6 @@ export function ChatConversation({
             </div>
           )}
         </div>
-
-        {/* エラーバナー */}
-        {error && (
-          <div className="border-t border-destructive/20 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">
-            {error}
-          </div>
-        )}
 
         {/* safe-area を確保済みの親（教材パネル）が data-slot 経由で pb を上書きできるようにしてある */}
         <div

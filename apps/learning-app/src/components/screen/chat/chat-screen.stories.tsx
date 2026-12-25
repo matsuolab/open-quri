@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { ChatScreen } from './chat-screen'
+import { ChatScreen, type ChatScreenProps } from './chat-screen'
 import { applyLocale } from '@/lib/i18n'
 import { PlatformProvider } from '@/lib/platform'
 import type {
@@ -477,14 +477,13 @@ export const Loading: Story = {
   render: () => <LoadingStory />,
 }
 
-/** エラー表示 */
-function WithErrorStory() {
+function WithErrorStory({ error }: Readonly<Pick<ChatScreenProps, 'error'>>) {
   const [input, setInput] = useState('')
   return (
     <ChatLayout>
       <ChatScreen
-        messages={mockMessages.slice(0, 2)}
-        error="メッセージの送信に失敗しました。もう一度お試しください。"
+        messages={mockMessages.slice(0, 1)}
+        error={error}
         inputValue={input}
         onInputChange={setInput}
         onSubmit={() => setInput('')}
@@ -494,8 +493,24 @@ function WithErrorStory() {
   )
 }
 
+/** 回答できなかったとき。回答の代わりに、質問の下へ理由を出す */
 export const WithError: Story = {
-  render: () => <WithErrorStory />,
+  render: () => (
+    <WithErrorStory error="AIの応答を生成できませんでした。しばらくしてからもう一度お試しください。" />
+  ),
+}
+
+/** 対処の説明が長いエラー（デスクトップ版で、ChatGPTのプランの利用上限に達したとき）。理由を見出しにする */
+export const WithErrorAndDescription: Story = {
+  render: () => (
+    <WithErrorStory
+      error={{
+        title: 'ChatGPTのプランの利用上限に達しました',
+        description:
+          '時間をおいてからもう一度送ってください。すぐに続けるには、アプリを起動し直し、準備画面で「接続を解除」を押してから、OpenAIのAPIキーで接続してください。',
+      }}
+    />
+  ),
 }
 
 function AnswerInterruptedStory({ traceSteps }: Readonly<Pick<ChatMessageItem, 'traceSteps'>>) {

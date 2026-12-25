@@ -8,7 +8,7 @@ import { usePlatform } from '@/lib/platform'
 import { isAttachableReference, type ScopeRef, type ContextReference } from '../threadContext'
 import { t } from '@/i18n/messages'
 import { useLocaleStore } from '@/stores/localeStore'
-import { generateId, useChatStore, type ChatMessage } from '../stores/chatStore'
+import { generateId, useChatStore, type ChatError, type ChatMessage } from '../stores/chatStore'
 import { ARTIFACTS, writtenArtifactOf } from '../components/tool-artifact'
 import {
   collectKnownReferenceLabels,
@@ -20,14 +20,17 @@ import {
   nextWeeklyUsageLimitResetAt,
 } from '../utils/weeklyUsageLimitReset'
 
-function streamErrorMessage(errorCode: StreamErrorCode): string {
+function streamErrorMessage(errorCode: StreamErrorCode): ChatError {
   switch (errorCode) {
     case 'generation_failed':
       return t('chat_stream_generation_error')
     case 'usage_limit_exceeded':
       return t('chat_stream_usage_limit_exceeded')
     case 'chatgpt_plan_limit_exceeded':
-      return t('chat_stream_chatgpt_plan_limit_exceeded')
+      return {
+        title: t('chat_stream_chatgpt_plan_limit_exceeded_title'),
+        description: t('chat_stream_chatgpt_plan_limit_exceeded_description'),
+      }
     case 'weekly_usage_limit_exceeded':
       return t('chat_stream_weekly_usage_limit_exceeded', {
         resetTime: formatWeeklyUsageLimitResetTime(
@@ -360,15 +363,15 @@ export function useChatStream(trackingThreadId?: string) {
         // スレッド一覧をinvalidate
         await queryClient.invalidateQueries({ queryKey: ['get', '/v1/threads'] })
 
-        // サーバーが表示中とする枝も編集前のままなので、画面の枝を戻す。setMessages が error を消すため退避して再設定する
+        // サーバーが表示中とする枝も編集前のままなので、画面の枝を戻す。setMessages と startEditing が error を消すため退避して再設定する
         if (editRollback && shouldRollbackEdit) {
           const rollbackError = useChatStore.getState().threads.get(currentKey)?.error ?? null
           useChatStore
             .getState()
             .setMessages(currentKey, editRollback.messages, editRollback.currentLeafSequenceId)
-          if (rollbackError) useChatStore.getState().setThreadError(currentKey, rollbackError)
           // 編集文を失わないよう、復元した枝で編集モードを開き直して下書きを再表示する
           useChatStore.getState().startEditing(currentKey, editRollback.editMessageId)
+          if (rollbackError) useChatStore.getState().setThreadError(currentKey, rollbackError)
         }
       }
     },

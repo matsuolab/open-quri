@@ -185,6 +185,18 @@ describe('chatStore', () => {
       expect(useChatStore.getState().threads.get('thread-1')!.editingMessageId).toBeNull()
     })
 
+    it('編集を始めると、前の質問のエラーを編集する質問のものに見せないように消す', () => {
+      const store = useChatStore.getState()
+      store.setMessages('thread-1', [
+        { id: 'msg-1', role: 'user', content: 'first', timestamp: 1000 },
+      ])
+      store.setThreadError('thread-1', '前の質問のエラー')
+
+      store.startEditing('thread-1', 'msg-1')
+
+      expect(useChatStore.getState().threads.get('thread-1')!.error).toBeNull()
+    })
+
     it('applyOptimisticEdit removes the edited sequence tail and appends the replacement user message', () => {
       useChatStore.getState().setMessages('thread-1', [
         {

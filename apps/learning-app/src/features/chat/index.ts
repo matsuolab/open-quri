@@ -35,6 +35,7 @@ export { useInstructorQuestionCoachmarkStore } from './stores/instructorQuestion
 export { InstructorQuestionDetailPanel } from './components/InstructorQuestionDetailPanel'
 export type { InstructorQuestionDetailItem } from './components/InstructorQuestionDetailPanel'
 export type {
+  ChatError,
   ChatMessage,
   InstructorQuestionEntry,
   ToolStep,

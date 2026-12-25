@@ -803,10 +803,10 @@ describe('useChatStream', () => {
     await waitForStreamComplete('srv-plan-limit')
 
     const { error } = useChatStore.getState().threads.get('srv-plan-limit')!
-    expect(error).toContain('ChatGPTのプランの利用上限に達した')
-    expect(error).toContain('時間をおいて')
-    expect(error).toContain('OpenAIのAPIキー')
-    expect(error).toContain('接続を解除')
+    expect(error).toEqual({
+      title: 'ChatGPTのプランの利用上限に達しました',
+      description: expect.stringMatching(/時間をおいて.*接続を解除.*OpenAIのAPIキー/),
+    })
   })
 
   it('SSE error イベント(weekly_usage_limit_exceeded)で理由とリセット時刻を表示し生成済みテキストを保持する(quri#1639)', async () => {

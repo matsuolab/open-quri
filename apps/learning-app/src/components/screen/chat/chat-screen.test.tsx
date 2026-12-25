@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { ChatScreen } from './chat-screen'
@@ -1092,5 +1092,55 @@ describe('ChatScreen 回答のない質問', () => {
   ])('%sには出さない', (_case, messages, props) => {
     renderChat(messages, props)
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+})
+
+describe('ChatScreen 回答できなかったときのエラー', () => {
+  const question: ChatMessageItem = { id: 'q1', role: 'user', content: '最初の質問' }
+  const answer: ChatMessageItem = { id: 'a1', role: 'assistant', content: '最初の回答' }
+  const failed: ChatMessageItem = { id: 'q2', role: 'user', content: '答えられなかった質問' }
+  const renderChat = (props: Partial<Parameters<typeof ChatScreen>[0]>) =>
+    render(
+      <ChatScreen
+        messages={[question, answer, failed]}
+        inputValue=""
+        onInputChange={() => {}}
+        onSubmit={() => {}}
+        {...props}
+      />
+    )
+  const isBefore = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('会話の中の、答えられなかった質問の下に出す', () => {
+    const { container } = renderChat({ error: 'AIの応答を生成できませんでした。' })
+
+    const notice = screen.getByRole('alert')
+    expect(notice).toHaveTextContent('AIの応答を生成できませんでした。')
+    expect(container.querySelector('[data-slot="chat-screen-messages"]')).toContainElement(notice)
+    expect(isBefore(screen.getByText('答えられなかった質問'), notice)).toBe(true)
+  })
+
+  it('理由と対処を分けたエラーは、両方を出す', () => {
+    renderChat({ error: { title: '上限に達しました', description: '時間をおいてください。' } })
+
+    const notice = screen.getByRole('alert')
+    expect(within(notice).getByText('上限に達しました')).toBeInTheDocument()
+    expect(within(notice).getByText('時間をおいてください。')).toBeInTheDocument()
+  })
+
+  it('編集の送信に失敗したときは、開き直した編集欄のすぐ下に出す', () => {
+    renderChat({ error: '失敗しました', editingMessageId: 'q1', editDraft: '直した質問' })
+
+    const notice = screen.getByRole('alert')
+    expect(isBefore(screen.getByRole('textbox', { name: '編集内容' }), notice)).toBe(true)
+    expect(isBefore(notice, screen.getByText('最初の回答'))).toBe(true)
+  })
+
+  it('画面の外にあっても見えるように、出したときにそこまで送る', () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderChat({ error: '失敗しました' })
+
+    expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('alert')])
   })
 })

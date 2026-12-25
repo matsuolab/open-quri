@@ -143,13 +143,16 @@ export interface SequenceMetadata {
   siblingSequenceIds: string[]
 }
 
+/** 回答できなかった理由。1 文で済むものは文字列、対処の説明が長いものは見出しと説明に分ける。 */
+export type ChatError = string | { title: string; description: string }
+
 /** スレッドごとの状態 */
 export interface ThreadEntry {
   status: 'idle' | 'streaming'
   messages: ChatMessage[]
   scope: ScopeRef | null
   references: ContextReference[]
-  error: string | null
+  error: ChatError | null
   /** ストリーミング中の処理フェーズ（idle 時は null） */
   streamingPhase: StreamingPhase
   /** ストリーミング中のツール呼び出しステップ（時系列順） */
@@ -183,7 +186,7 @@ interface ChatState {
   removeLastEmptyAssistantMessage: (key: string) => void
   /** 指定メッセージのフィードバックを更新する。存在しない場合は no-op。 */
   setMessageFeedback: (key: string, messageId: string, feedback: 'good' | 'bad' | null) => void
-  setThreadError: (key: string, error: string | null) => void
+  setThreadError: (key: string, error: ChatError | null) => void
   setVersionStateIsStale: (key: string, isStale: boolean) => void
   setVersionSwitchIsPending: (key: string, isPending: boolean) => void
   // サーバーデータからストアをhydrate（1回のsetで完結）
@@ -301,7 +304,7 @@ export const useChatStore = create<ChatState>()((set) => ({
       const entry = state.threads.get(key)
       if (!entry) return state
       const next = new Map(state.threads)
-      next.set(key, { ...entry, editingMessageId: messageId })
+      next.set(key, { ...entry, editingMessageId: messageId, error: null })
       return { threads: next }
     })
   },
@@ -461,7 +464,7 @@ export const useChatStore = create<ChatState>()((set) => ({
     })
   },
 
-  setThreadError: (key: string, error: string | null) => {
+  setThreadError: (key: string, error: ChatError | null) => {
     set((state) => {
       const entry = state.threads.get(key)
       if (!entry) return state
