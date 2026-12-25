@@ -60,6 +60,23 @@ describe("SecretFile", () => {
     expect(secret.storage()).toBe("unsaved");
   });
 
+  it.each(["secret.bin.tmp", "secret.bin"])(
+    "保存に失敗し、%s も消せなくても、もう一方を消し、閉じるまでメモリに持つ",
+    (undeletable) => {
+      fs.writeFileSync(file, "前のもの");
+      fs.rmSync(path.join(dir, undeletable), { force: true });
+      // 同じ名前のフォルダは、書き込みも rmSync での削除もできない
+      fs.mkdirSync(path.join(dir, undeletable));
+      const secret = new SecretFile(file, working);
+
+      secret.save(SECOND);
+
+      expect(fs.readdirSync(dir)).toEqual([undeletable]);
+      expect(secret.load()).toBe(SECOND);
+      expect(secret.storage()).toBe("unsaved");
+    },
+  );
+
   it("保存したものを復号できなければ、一度だけ試し、次の起動で読めるようファイルは残す", () => {
     new SecretFile(file, working).save(FIRST);
     const decryptString = vi.fn(refuse);
@@ -78,9 +95,21 @@ describe("SecretFile", () => {
     ["でたらめな文字", "\u0003\ufffd~x"],
     ["空の文字", ""],
     ["ほかの形の JSON", "1"],
+    ["一部が壊れ、形だけは合っている JSON", JSON.stringify({ value: "{" })],
   ])("復号が失敗せずに%sを返しても、読めなかったものとして扱う", (_name, decrypted) => {
     new SecretFile(file, working).save(FIRST);
     const secret = new SecretFile(file, { ...working, decryptString: () => decrypted });
+
+    expect(secret.load()).toBeNull();
+    expect(secret.storage()).toBe("unreadable");
+  });
+
+  it("復号した中身が 1 文字でも変わっていれば、読めなかったものとして扱う", () => {
+    new SecretFile(file, working).save(FIRST);
+    const secret = new SecretFile(file, {
+      ...working,
+      decryptString: (encrypted) => working.decryptString(encrypted).replace("refresh-1", "refresh-7"),
+    });
 
     expect(secret.load()).toBeNull();
     expect(secret.storage()).toBe("unreadable");

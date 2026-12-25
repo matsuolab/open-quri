@@ -86,6 +86,27 @@ def test_next_login_reuses_issued_client_id(main_process: FakeMainProcess) -> No
     assert "client_id=client-1" in asyncio.run(asyncio.wait_for(scenario(), 10))
 
 
+@pytest.mark.parametrize("stored", ["{", "1", '{"unknown_field": "x"}'])
+def test_malformed_credentials_do_not_block_status_and_login(
+    main_process: FakeMainProcess, stored: str
+) -> None:
+    """預けた資格情報の形が合わなくても、接続していないものとして、サインインを始められる"""
+    backend = main_process.backend
+    main_process.stored["chatgpt-credentials"] = stored
+
+    async def scenario() -> tuple[str | None, str]:
+        connection = await _connection(backend)
+        events: list[dict[str, Any]] = []
+        login = asyncio.create_task(backend.login(events.append, {}))
+        while not events and not login.done():
+            await asyncio.sleep(0.01)
+        login.cancel()
+        await asyncio.wait([login])
+        return connection, events[0]["event"]
+
+    assert asyncio.run(asyncio.wait_for(scenario(), 10)) == (None, "open_url")
+
+
 def test_store_returns_what_was_saved() -> None:
     """更新されたトークンを預け、同じ中身を読み戻す"""
     saved: list[str | None] = [None]
