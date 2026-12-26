@@ -10,89 +10,146 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main>
-      <h1>Quri デスクトップ（検証版）</h1>
-      <p class="lead">
-        講座と教材はクラウドの Quri（staging）から読み込み、AI への質問はあなたの ChatGPT のプランか OpenAI の API キーを使って、この PC で処理します。
-      </p>
+    <main id="panel" tabindex="-1">
+      <ol id="steps" class="steps setup-only">
+        <li id="step-quri"><span class="step-mark">1</span>Quriにログイン</li>
+        <li id="step-ai"><span class="step-mark">2</span>AIに接続</li>
+      </ol>
 
-      <section>
-        <h2>1. Quri にログイン</h2>
-        <p id="quri-status">確認しています…</p>
-        <p id="quri-code" class="code" hidden></p>
-        <button id="quri-login" type="button" hidden>ブラウザで Quri にログイン</button>
-        <div id="quri-url-row" class="url-row" hidden>
-          <span id="quri-url" class="url"></span>
-          <button id="quri-copy" type="button" class="copy" title="URL をコピー" aria-label="URL をコピー">
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <rect x="9" y="9" width="11" height="11" rx="2" />
-              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-            </svg>
-          </button>
+      <div class="panel">
+        <div class="sidebar settings-only">
+          <h1>設定</h1>
+          <nav id="nav" aria-label="設定の種類">
+          <button type="button" data-section="ai"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" /></svg>AIへの接続</button>
+          <button type="button" data-section="folders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>手元のフォルダ</button>
+          <button type="button" data-section="display"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" /></svg>表示</button>
+          <button type="button" data-section="account"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>アカウント</button>
+          </nav>
         </div>
-        <p class="note">ログイン情報は、OS が管理する鍵（mac ではキーチェーン）で暗号化してこのパソコンに保存されます。</p>
-      </section>
+        <button id="close-settings" type="button" class="close settings-only" aria-label="設定を閉じる">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
 
-      <section aria-labelledby="ai-data-heading">
-        <h2 id="ai-data-heading">AI に送られるもの</h2>
-        <ul class="note">
-          <li>質問と会話、開いている講座と講義の名前、AI が答えるために読んだ教材や手元のファイルなどの内容は、OpenAI に送られます。</li>
-          <li>
-            どう記録されるか、AI の学習に使われるかは、お使いのプランや契約、設定によって変わります。学習への利用は、<a href="https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance" target="_blank" rel="noreferrer">OpenAI の公式の説明</a>（英語）で確かめられます。
-          </li>
-          <li>機密情報を入れてよいかは、OpenAI との契約と所属先の決まりに沿って、ご自身で判断してください。</li>
-        </ul>
-      </section>
+        <div class="content">
+          <p id="loading" class="note">Quriを開いています…</p>
 
-      <section>
-        <h2>2. AI に接続</h2>
-        <p id="ai-status">確認しています…</p>
-        <button id="ai-disconnect" type="button" hidden>接続を解除</button>
-        <button id="ai-delete-leftover" type="button" hidden>前の接続の情報を消す</button>
-        <div id="ai-connect" hidden>
-          <h3>ChatGPT の Plus / Pro を契約している場合</h3>
-          <button id="chatgpt-login" type="button">ブラウザで ChatGPT にサインイン</button>
-          <p id="chatgpt-retry" class="note" hidden>
-            サインインの画面を閉じてしまったときは、もう一度押すとやり直せます。違うブラウザで開いたときは、URL をコピーして使うブラウザに貼り付けてください。
-          </p>
-          <div id="chatgpt-url-row" class="url-row" hidden>
-            <span id="chatgpt-url" class="url"></span>
-            <button id="chatgpt-copy" type="button" class="copy" title="URL をコピー" aria-label="URL をコピー">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <rect x="9" y="9" width="11" height="11" rx="2" />
-                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-              </svg>
-            </button>
-          </div>
-          <p class="note">個人の Plus / Pro のアカウントで、「Quri Desktop」にプランの利用を許可してください。</p>
-          <h3>契約していない場合</h3>
-          <form id="api-key-form">
-            <label for="api-key">OpenAI の API キー</label>
-            <div class="api-key-row">
-              <input id="api-key" type="password" autocomplete="off" spellcheck="false" />
-              <button id="api-key-connect" type="submit">API キーで接続</button>
+          <section id="quri" aria-labelledby="quri-heading" hidden>
+            <h2 id="quri-heading">Quriへようこそ</h2>
+            <p id="quri-status">はじめに、Quriのアカウントでログインします。ブラウザが開くので、画面の案内に沿って進めてください。</p>
+            <p id="quri-code" class="code" hidden></p>
+            <button id="quri-login" type="button" class="primary wide">ブラウザでログイン</button>
+            <div id="quri-url-row" class="url-row" hidden>
+              <span id="quri-url" class="url"></span>
+              <button id="quri-copy" type="button" class="copy" title="URLをコピー" aria-label="URLをコピー">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+              </button>
             </div>
-            <p id="api-key-error" class="error" role="alert"></p>
-          </form>
-          <p class="note">
-            使った分の料金が、キーの持ち主に OpenAI から請求されます。接続するときに、キーを使えるか確かめるため、短い質問を 1 回送ります。
-          </p>
+            <p class="note">ログイン情報は、OSが管理する鍵（macではキーチェーン）で暗号化してこのパソコンに保存します。</p>
+          </section>
+
+          <section id="ai" aria-labelledby="ai-heading" hidden>
+            <h2 id="ai-heading">AIへの接続</h2>
+            <p class="setup-only">質問への回答や教材づくりに使います。あとから設定で変えられます。</p>
+            <output id="ai-status" class="notice" hidden></output>
+            <button id="ai-delete-leftover" type="button" hidden>前の接続の情報を消す</button>
+
+            <div id="method-chatgpt" class="method">
+              <label class="method-name">
+                <input type="radio" name="method" value="chatgpt" class="setup-only" checked />
+                ChatGPTのプラン
+                <span class="badge" hidden>使用中</span>
+              </label>
+              <p class="note">PlusかProを契約している場合。プランの利用上限の範囲で使えます。</p>
+              <div class="method-body">
+                <button id="chatgpt-login" type="button" class="primary">ブラウザでサインイン</button>
+                <p class="note">個人のPlusかProのアカウントで、「Quri Desktop」にプランの利用を許可してください。</p>
+                <p id="chatgpt-retry" class="note" hidden>
+                  サインインの画面を閉じてしまったときは、もう一度押すとやり直せます。違うブラウザで開いたときは、URLをコピーして使うブラウザに貼り付けてください。
+                </p>
+                <div id="chatgpt-url-row" class="url-row" hidden>
+              <span id="chatgpt-url" class="url"></span>
+              <button id="chatgpt-copy" type="button" class="copy" title="URLをコピー" aria-label="URLをコピー">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+              </button>
+            </div>
+              </div>
+            </div>
+
+            <div id="method-api_key" class="method">
+              <label class="method-name">
+                <input type="radio" name="method" value="api_key" class="setup-only" />
+                OpenAIのAPIキー
+                <span class="badge" hidden>使用中</span>
+              </label>
+              <p class="note">ChatGPTのプランを契約していない場合。使った分の料金が、キーの持ち主に請求されます。</p>
+              <form id="api-key-form" class="method-body">
+                <label for="api-key">APIキー</label>
+                <div class="api-key-row">
+                  <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+                  <button id="api-key-connect" type="submit" class="primary">このキーで接続</button>
+                </div>
+                <p id="api-key-error" class="error" role="alert"></p>
+                <p class="note">キーを使えるか、短い質問を1回送って確かめます。<span class="settings-only">使えなければ、いまの接続は変わりません。</span></p>
+              </form>
+            </div>
+
+            <p id="ai-model" class="note" hidden></p>
+            <button id="ai-disconnect" type="button" hidden>接続を解除</button>
+
+            <details id="ai-data">
+              <summary>AIに送られるもの</summary>
+              <ul class="note">
+                <li>質問と会話、開いている講座と講義の名前、AIが答えるために読んだ教材や手元のファイルなどの内容は、OpenAIに送られます。</li>
+                <li>
+                  どう記録されるか、AIの学習に使われるかは、お使いのプランや契約、設定によって変わります。学習への利用は、<a href="https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance" target="_blank" rel="noreferrer">OpenAIの公式の説明</a>（英語）で確かめられます。
+                </li>
+                <li>機密情報を入れてよいかは、OpenAIとの契約と所属先の決まりに沿って、ご自身で判断してください。</li>
+              </ul>
+            </details>
+          </section>
+
+          <section id="folders" aria-labelledby="folders-heading" hidden>
+            <h2 id="folders-heading">手元のフォルダ</h2>
+            <p>選んだフォルダのファイルを、AIが質問に答えるときに読みます。</p>
+            <ul id="folder-list" class="folders"></ul>
+            <button id="add-folder" type="button">フォルダを追加</button>
+            <p class="note">
+              読むのはPDF、PowerPoint、テキスト（メモやソースコードなど）です。隠しファイル（.envなど）は読みません。読んだ内容は、回答のためにOpenAIに送られます。
+            </p>
+          </section>
+
+          <section id="display" aria-labelledby="display-heading" hidden>
+            <h2 id="display-heading">表示</h2>
+            <div class="field">
+              <label for="locale">言語</label>
+              <select id="locale" disabled></select>
+              <p class="note">学習の画面の言語が変わります。この設定画面は日本語だけです。</p>
+            </div>
+            <fieldset id="theme" class="field" disabled>
+              <legend>外観</legend>
+              <label><input type="radio" name="theme" value="light" />ライト</label>
+              <label><input type="radio" name="theme" value="dark" />ダーク</label>
+            </fieldset>
+          </section>
+
+          <section id="account" aria-labelledby="account-heading" hidden>
+            <h2 id="account-heading">アカウント</h2>
+            <p>Quriにログイン済みです。講座と教材を読み込むために使います。</p>
+            <button id="quri-logout" type="button">ログアウト</button>
+            <p class="note">ログアウトしても、会話と作った教材、AIへの接続はこのパソコンに残ります。</p>
+          </section>
+
+          <p id="error" class="error" role="alert"></p>
+          <button id="retry" type="button" hidden>もう一度試す</button>
+          <button id="open-app" type="button" class="primary wide" hidden>Quriを開く</button>
         </div>
-      </section>
-
-      <section>
-        <h2>3. 手元のフォルダ（任意）</h2>
-        <ul id="folders" class="folders"></ul>
-        <button id="add-folder" type="button">フォルダを追加</button>
-        <p class="note">
-          選んだフォルダの PDF・PowerPoint・テキストのファイル（メモやソースコードなど）を、AI が質問に答えるときに読みます。隠しファイル（.env など）は読みません。読んだ内容は回答のために OpenAI に送られます。
-        </p>
-      </section>
-
-      <button id="open-app" type="button" class="primary" disabled>Quri を開く</button>
-      <p id="error" class="error" role="alert"></p>
-      <button id="retry" type="button" hidden>もう一度試す</button>
+      </div>
     </main>
-    <script src="setup.js"></script>
+    <script src="dom.js"></script>
+    <script src="quri-login.js"></script>
+    <script src="ai-connection.js"></script>
+    <script src="folders.js"></script>
+    <script src="display.js"></script>
+    <script src="page.js"></script>
   </body>
 </html>
