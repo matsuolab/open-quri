@@ -19,6 +19,9 @@ const CONDITIONS = ["normal", "revoked", "expired", "unavailable", "usage-limit"
 export type OpenAICondition = (typeof CONDITIONS)[number];
 // トークンを更新している途中で、画面の読み込み直しや終了を起こせるだけの長さ
 const SLOW_REFRESH_MS = 5_000;
+// 本物の OpenAI がプランの利用上限で返した文。コードはわかっていないので付けない
+const PLAN_LIMIT_MESSAGE =
+  "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.";
 const CLIENT_ID = "verify-chatgpt-client";
 const PLAN_USAGE_SCOPE = "chatgpt.tokens.use.direct";
 const CALLBACK_ATTEMPTS = 50;
@@ -134,6 +137,31 @@ export function* responseEvents(
   yield event("response.completed", { response: response("completed", items, usage) });
 }
 
+/** 本物と同じく、200 で始めたストリームの途中で利用上限を伝える */
+function* planLimitEvents(responseNumber: number, model: string): Generator<{ type: string }> {
+  for (const event of responseEvents([], responseNumber, model)) {
+    if (event.type === "response.created") yield event;
+  }
+  const refusal = { type: "error", error: { message: PLAN_LIMIT_MESSAGE } };
+  yield refusal;
+}
+
+function eventStream(events: Iterator<{ type: string }>): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = events.next();
+      if (next.done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(encoder.encode(`event: ${next.value.type}\ndata: ${JSON.stringify(next.value)}\n\n`));
+      await sleep(DELTA_INTERVAL_MS);
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+}
+
 export class FakeOpenAI {
   private readonly replies: ModelReply[] = [];
   private readonly nonces = new Map<string, string>();
@@ -234,11 +262,13 @@ export class FakeOpenAI {
     if (rejected) return refuse(rejected.status, rejected.code);
     // 期限の切れたアクセストークンと同じく断り、トークンの取り直しまで進ませる
     if (this.condition === "unavailable") return refuse(credential.startsWith("sk-") ? 503 : 401, "unavailable");
-    if (this.condition === "usage-limit") return refuse(429, "subscription_sharing_usage_limit_exceeded");
-    if (credential.startsWith("verify-chatgpt-") && this.unexpired?.has(credential) === false) {
+    const isPlan = credential.startsWith("verify-chatgpt-");
+    if (this.condition === "usage-limit" && !isPlan) return refuse(429, "insufficient_quota");
+    if (isPlan && this.unexpired?.has(credential) === false) {
       return refuse(401, "token_expired");
     }
     const body = (await request.json()) as { model: string; stream?: boolean; tools?: unknown[] };
+    if (this.condition === "usage-limit") return eventStream(planLimitEvents(++this.count, body.model));
     // API キーの確認だけが、ストリームもツールも使わない
     const isKeyCheck = !body.stream && !body.tools?.length;
     // 確認で初めて見る API キーは、新しいキーとして受け付ける
@@ -253,18 +283,6 @@ export class FakeOpenAI {
     const events = responseEvents(reply, ++this.count, body.model);
     // API キーで接続しているときのメモリの更新は、ツールを使うが、ストリームは使わない
     if (!body.stream) return Response.json([...events].at(-1)?.response);
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const next = events.next();
-        if (next.done) {
-          controller.close();
-          return;
-        }
-        controller.enqueue(encoder.encode(`event: ${next.value.type}\ndata: ${JSON.stringify(next.value)}\n\n`));
-        await sleep(DELTA_INTERVAL_MS);
-      },
-    });
-    return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+    return eventStream(events);
   }
 }

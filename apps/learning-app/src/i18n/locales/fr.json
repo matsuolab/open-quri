@@ -253,6 +253,7 @@
   "chat_stream_save_result_unconfirmed": "Nous n’avons pas pu confirmer l’enregistrement de votre message. Veuillez recharger la page pour afficher l’état actuel.",
   "chat_stream_generation_error": "Impossible de générer une réponse de l’IA. Veuillez réessayer plus tard.",
   "chat_stream_usage_limit_exceeded": "Cette conversation est devenue trop longue pour continuer. Veuillez commencer une nouvelle discussion.",
+  "chat_stream_chatgpt_plan_limit_exceeded": "Votre forfait ChatGPT a atteint sa limite d’utilisation. La réponse n’a donc pas pu être générée.",
   "chat_stream_weekly_usage_limit_exceeded": "Vous avez atteint la limite d’utilisation de cette semaine. La suite de la réponse n’a donc pas pu être générée. Réinitialisation : {resetTime}",
   "chat_send_weekly_usage_limit_exceeded": "Vous avez atteint la limite d’utilisation de cette semaine. Ce message ne peut donc pas être envoyé. Réinitialisation : {resetTime}",
   "chat_scroll_to_bottom": "Faire défiler jusqu’en bas",

@@ -4,7 +4,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterator
 from typing import Literal
 
-from pydantic_ai.exceptions import ModelHTTPError, UserError
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UserError
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.openai_chatgpt import (
@@ -52,6 +52,22 @@ def _api_key_rejected(error: Exception) -> bool:
         isinstance(error, ModelHTTPError)
         and error.status_code == 401
         and error.provider_error_code == "invalid_api_key"
+    )
+
+
+# プランをほかのアプリで使う分の上限。文書にあるコードと、本物の応答の文にある言い方
+_PLAN_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded"
+_PLAN_LIMIT_PHRASE = "subscription sharing usage limit"
+
+
+def plan_limit_exceeded(error: Exception) -> bool:
+    """ChatGPT のプランの利用上限で断られた失敗か
+
+    本物の OpenAI は、文書にある 429 ではなく 200 で始めたストリームの途中で断ることがあり、そのときのコードは
+    わかっていない。status では決めず、コードか文のどちらかで見分ける。
+    """
+    return isinstance(error, ModelAPIError) and (
+        error.provider_error_code == _PLAN_LIMIT_CODE or _PLAN_LIMIT_PHRASE in str(error).lower()
     )
 
 
