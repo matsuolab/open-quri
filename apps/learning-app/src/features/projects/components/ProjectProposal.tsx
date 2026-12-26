@@ -37,7 +37,7 @@ export function ProjectProposal({ proposalId }: Readonly<{ proposalId: string }>
   return (
     <section
       aria-label={heading}
-      className="flex flex-col gap-3 rounded-lg border border-border px-4 py-3 text-sm"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4 text-sm"
     >
       <p className={isOpen ? 'font-medium text-foreground' : 'text-muted-foreground'}>{heading}</p>
       {isOpen || proposal.status === 'dismissed' ? (
@@ -66,28 +66,34 @@ export function ProjectProposal({ proposalId }: Readonly<{ proposalId: string }>
 function ProposalContent({ content }: Readonly<{ content: ProjectContent }>) {
   const t = useTranslation()
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-      <dt className="text-muted-foreground">{t('project_title_heading')}</dt>
-      <dd dir="auto" className="min-w-0 break-words">
-        {content.title}
-      </dd>
+    <dl className="flex flex-col gap-4">
+      <ContentItem label={t('project_title_heading')}>
+        <p dir="auto" className="break-words">
+          {content.title}
+        </p>
+      </ContentItem>
       {content.goal !== null && (
-        <>
-          <dt className="text-muted-foreground">{t('project_goal_heading')}</dt>
-          <dd dir="auto" className="min-w-0 break-words whitespace-pre-wrap">
+        <ContentItem label={t('project_goal_heading')}>
+          <p dir="auto" className="break-words whitespace-pre-wrap">
             {content.goal}
-          </dd>
-        </>
+          </p>
+        </ContentItem>
       )}
       {content.description !== null && (
-        <>
-          <dt className="text-muted-foreground">{t('project_description_heading')}</dt>
-          <dd className="min-w-0">
-            <ProjectDescription markdown={content.description} />
-          </dd>
-        </>
+        <ContentItem label={t('project_description_heading')}>
+          <ProjectDescription markdown={content.description} />
+        </ContentItem>
       )}
     </dl>
+  )
+}
+
+function ContentItem({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
   )
 }
 
@@ -149,31 +155,29 @@ function ProposalReply({
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setDraft(proposed.id, { ...draft, [name]: event.target.value }),
   })
-  const row = (name: keyof ProposalDraft, label: string, input: React.ReactNode) => (
-    <>
-      <label htmlFor={`${id}-${name}`} className="pt-2 text-muted-foreground">
+  const field = (name: keyof ProposalDraft, label: string, input: React.ReactNode) => (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-${name}`} className="text-xs text-muted-foreground">
         {label}
       </label>
-      <div className="min-w-0">
-        {input}
-        {errors[name] !== null && (
-          <p id={`${id}-${name}-error`} className="mt-1 text-xs text-destructive">
-            {errors[name]}
-          </p>
-        )}
-      </div>
-    </>
+      {input}
+      {errors[name] !== null && (
+        <p id={`${id}-${name}-error`} className="text-xs text-destructive">
+          {errors[name]}
+        </p>
+      )}
+    </div>
   )
 
   return (
     <>
-      <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        {row(
+      <div className="flex flex-col gap-4">
+        {field(
           'title',
           t('project_title_heading'),
           <Input {...fieldProps('title')} className="rounded-xl px-3" />
         )}
-        {row(
+        {field(
           'goal',
           t('project_goal_heading'),
           <Textarea
@@ -183,7 +187,7 @@ function ProposalReply({
             className="min-h-9 resize-none px-3"
           />
         )}
-        {row(
+        {field(
           'description',
           t('project_description_heading'),
           <Textarea

@@ -6,7 +6,7 @@ export function ProjectDescription({ markdown }: Readonly<{ markdown: string }>)
     <div
       dir="auto"
       lang=""
-      className="chat-markdown min-w-0 break-words text-sm [&>:first-child]:mt-0"
+      className="chat-markdown min-w-0 break-words text-sm [&_table]:block [&_table]:overflow-x-auto [&>:first-child]:mt-0"
     >
       <ChatMarkdown dataImagesOnly>{markdown}</ChatMarkdown>
     </div>
