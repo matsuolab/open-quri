@@ -1,6 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
+import type { components } from '@quri/contracts/desktop-types'
 import { $desktopApi } from '@/lib/desktop-api'
 import { useProjectsRefetch } from './useProjectsRefetch'
+
+/** プロジェクトにするテーマと目標 */
+export type ProjectContent = components['schemas']['AcceptProjectProposalRequest']
 
 /** AI がチャットに出したプロジェクトの提案と、受け入れる・見送る操作 */
 export function useProjectProposal(proposalId: string) {
@@ -33,9 +37,9 @@ export function useProjectProposal(proposalId: string) {
   return {
     proposal,
     isLoadError,
-    accept: () => {
+    accept: (body: ProjectContent) => {
       dismiss.reset()
-      accept.mutate(init)
+      accept.mutate({ ...init, body })
     },
     dismiss: () => {
       accept.reset()

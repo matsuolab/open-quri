@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from py_models.generated.desktop_models import (
     AcceptedProjectProposal,
+    AcceptProjectProposalRequest,
     ErrorResponse,
     UnacceptedProjectProposal,
 )
@@ -58,9 +59,12 @@ def get_project_proposal(proposal_id: UUID, repo: ProposalRepoDep) -> ProjectPro
 
 
 @router.post("/{proposal_id}/accept", responses=_NOT_FOUND | _CLOSED)
-def accept_project_proposal(proposal_id: UUID, repo: ProposalRepoDep) -> ProjectProposalModel:
+def accept_project_proposal(
+    proposal_id: UUID, request: AcceptProjectProposalRequest, repo: ProposalRepoDep
+) -> ProjectProposalModel:
+    goal = (request.goal or "").strip() or None
     try:
-        return _response(repo.accept(proposal_id))
+        return _response(repo.accept(proposal_id, theme=request.theme.strip(), goal=goal))
     except ProposalClosedError as exc:
         raise _closed() from exc
 

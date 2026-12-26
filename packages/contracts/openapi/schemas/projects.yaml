@@ -110,13 +110,33 @@ ProjectProposalBase:
       description: 提案の ID
     theme:
       type: string
-      description: 提案したテーマ
+      description: 提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ
       example: 短歌の生成
     goal:
       anyOf:
         - type: string
         - type: 'null'
-      description: 提案した目標。まだ決まっていなければ null
+      description: 提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null
+      example: 自分の短歌を学習させて、短歌を 10 首作る
+AcceptProjectProposalRequest:
+  type: object
+  description: プロジェクトにするテーマと目標。学ぶ人が提案を書き換えていれば、書き換えた後のもの
+  required:
+    - theme
+    - goal
+  properties:
+    theme:
+      type: string
+      maxLength: 100
+      pattern: '\S'
+      description: 取り組むテーマ。前後の空白は除く。空白だけにはできない
+      example: 短歌の生成
+    goal:
+      type:
+        - string
+        - 'null'
+      maxLength: 500
+      description: できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
       example: 自分の短歌を学習させて、短歌を 10 首作る
 UnacceptedProjectProposal:
   allOf:

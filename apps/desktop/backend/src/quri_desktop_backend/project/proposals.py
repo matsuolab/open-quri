@@ -119,8 +119,10 @@ class ProposalRepository:
         with self._lock:
             return self._get(proposal_id)
 
-    def accept(self, proposal_id: UUID) -> Proposal | None:
-        """プロジェクトを作り、提案の出た会話を入れる。もう受け入れていれば何も作らない。提案がなければ None を返す
+    def accept(self, proposal_id: UUID, *, theme: str, goal: str | None) -> Proposal | None:
+        """渡したテーマと目標でプロジェクトを作り、提案の出た会話を入れる。提案がなければ None を返す
+
+        提案の内容も、作ったときのものに置き換える。もう受け入れていれば、何も作らず、置き換えない。
 
         Raises:
             ProposalClosedError: 会話が、別の提案から作ったプロジェクトに入っている場合
@@ -137,15 +139,16 @@ class ProposalRepository:
             project_id = uuid4()
             created = self._conn.execute(
                 "INSERT INTO projects (external_id, theme, goal, created_at) VALUES (?, ?, ?, ?)",
-                (str(project_id), proposal.theme, proposal.goal, datetime.now(UTC).isoformat()),
+                (str(project_id), theme, goal, datetime.now(UTC).isoformat()),
             )
             self._conn.execute(
                 "UPDATE threads SET project_id = ? WHERE id = ?",
                 (created.lastrowid, row["thread_id"]),
             )
             self._conn.execute(
-                "UPDATE project_proposals SET project_id = ?, dismissed = 0 WHERE id = ?",
-                (created.lastrowid, row["row_id"]),
+                "UPDATE project_proposals SET project_id = ?, theme = ?, goal = ?, dismissed = 0 "
+                "WHERE id = ?",
+                (created.lastrowid, theme, goal, row["row_id"]),
             )
             return self._get(proposal_id)
 

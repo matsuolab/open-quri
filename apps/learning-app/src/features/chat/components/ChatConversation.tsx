@@ -1,4 +1,4 @@
-import { Fragment, useState, useRef, useCallback, type ReactNode } from 'react'
+import { useState, useRef, useCallback, type ReactNode } from 'react'
 import {
   ArrowUp,
   Check,
@@ -55,7 +55,7 @@ import type {
   ChatInstructorQuestionDetailConfig,
   ChatMessageItem,
 } from '../types'
-import type { StreamingState } from '../stores/chatStore'
+import type { StreamingState, TraceStepItem } from '../stores/chatStore'
 
 // --- 型定義 ---
 
@@ -523,14 +523,30 @@ function UserMessage({
   )
 }
 
-function RestoredSteps({ steps }: Readonly<{ steps: ChatMessageItem['traceSteps'] }>) {
-  return shownSteps(steps ?? []).map((step, i) =>
-    step.type === 'thought' ? (
-      <ThoughtStepCollapsible key={`thought-${i}`} content={step.content} />
-    ) : (
-      <ToolStepCollapsible key={step.toolCallId} step={step} />
-    )
+/** 1 つの質問への回答のステップ。終わったものに、動いている途中のものを続ける */
+function AnswerSteps({
+  steps,
+  className,
+}: Readonly<{ steps: readonly TraceStepItem[]; className?: string }>) {
+  return (
+    <div className={cn('flex flex-col gap-2', className)}>
+      {shownSteps(steps).map((step, i) =>
+        step.type === 'thought' ? (
+          <ThoughtStepCollapsible key={`thought-${i}`} content={step.content} />
+        ) : (
+          <ToolStepCollapsible key={step.toolCallId} step={step} />
+        )
+      )}
+    </div>
   )
+}
+
+/** ステップの key。回答が届く前は質問、届いた後は回答に付くので、書きかけの入力を失わないよう、どちらでも質問の ID を使う */
+function answerStepsKey(messages: readonly ChatMessageItem[], idx: number): string {
+  const previous = messages[idx - 1]
+  const belongsToQuestion =
+    messages[idx].role === 'assistant' && previous?.role === 'user' && !previous.traceSteps?.length
+  return `steps-${belongsToQuestion ? previous.id : messages[idx].id}`
 }
 
 // --- メインコンポーネント ---
@@ -651,9 +667,8 @@ export function ChatConversation({
             <div className={cn('px-4', courses.length > 0 ? 'pt-14' : 'pt-6')}>
               <div className="mx-auto max-w-2xl">
                 <div className="space-y-4 pb-6">
-                  {messages.map((msg, idx) => {
-                    const isLastMessage = idx === messages.length - 1
-                    const isStreaming = isLoading && isLastMessage
+                  {messages.flatMap((msg, idx) => {
+                    const isStreaming = isLoading && idx === latestConversationMessageIndex
                     const coachmark =
                       !isLoading &&
                       idx === latestConversationMessageIndex &&
@@ -662,12 +677,18 @@ export function ChatConversation({
                       instructorQuestion?.canAskInstructor
                         ? instructorQuestion.coachmark
                         : undefined
-                    // 復元時と同じ順序にそろえるため、ストリーミング中のツールステップを本文の前に置く
-                    const liveToolSteps =
-                      isStreaming && msg.role === 'assistant'
-                        ? (streamingStatus?.toolSteps ?? [])
-                        : []
-                    const hasRestoredSteps = (msg.traceSteps?.length ?? 0) > 0
+                    const liveSteps = isStreaming ? (streamingStatus?.toolSteps ?? []) : []
+                    const steps: TraceStepItem[] = [
+                      ...(msg.traceSteps ?? []),
+                      ...liveSteps.map((step) => ({ type: 'tool_call' as const, ...step })),
+                    ]
+                    const answerSteps = steps.length > 0 && (
+                      <AnswerSteps
+                        key={answerStepsKey(messages, idx)}
+                        steps={steps}
+                        className={msg.role === 'assistant' ? 'mb-2' : undefined}
+                      />
+                    )
                     if (msg.role === 'instructor_question_status') {
                       const instructorQuestionId = msg.instructorQuestionId
                       return (
@@ -686,41 +707,29 @@ export function ChatConversation({
                       )
                     }
                     if (msg.role === 'user') {
-                      return (
-                        <Fragment key={msg.id}>
-                          <UserMessage
-                            message={msg}
-                            isEditing={editingMessageId === msg.id}
-                            editDraft={editDraft}
-                            actionsDisabled={isLoading || isSwitchingVersion}
-                            onStartEdit={msg.sequenceId != null ? onStartEditMessage : undefined}
-                            onEditDraftChange={onEditDraftChange}
-                            onCancelEdit={onCancelEdit}
-                            onSubmitEdit={onSubmitEdit}
-                            onSwitchVersion={onSwitchVersion}
-                          />
-                          {/* 回答の途中で止まった質問には、それまでに終わったステップだけが残る */}
-                          {hasRestoredSteps && (
-                            <div className="flex flex-col gap-2">
-                              <RestoredSteps steps={msg.traceSteps} />
-                            </div>
-                          )}
-                        </Fragment>
-                      )
+                      // 回答が届くまでと、届かずに止まった質問では、ステップを質問の下に出す
+                      return [
+                        <UserMessage
+                          key={msg.id}
+                          message={msg}
+                          isEditing={editingMessageId === msg.id}
+                          editDraft={editDraft}
+                          actionsDisabled={isLoading || isSwitchingVersion}
+                          onStartEdit={msg.sequenceId != null ? onStartEditMessage : undefined}
+                          onEditDraftChange={onEditDraftChange}
+                          onCancelEdit={onCancelEdit}
+                          onSubmitEdit={onSubmitEdit}
+                          onSwitchVersion={onSwitchVersion}
+                        />,
+                        answerSteps,
+                      ]
                     }
-                    return (
+                    // 回答のステップは本文の前に出す
+                    return [
+                      answerSteps,
                       <ChatMessage key={msg.id} role={msg.role}>
                         {msg.role === 'assistant' ? (
                           <>
-                            {/* 復元されたトレースステップ（スレッド再開時）またはストリーミング中のツールステップ */}
-                            {(hasRestoredSteps || liveToolSteps.length > 0) && (
-                              <div className="mb-2 flex flex-col gap-2">
-                                <RestoredSteps steps={msg.traceSteps} />
-                                {shownSteps(liveToolSteps).map((step) => (
-                                  <ToolStepCollapsible key={step.toolCallId} step={step} />
-                                ))}
-                              </div>
-                            )}
                             <ChatMarkdown dataImagesOnly>{msg.content}</ChatMarkdown>
                             {msg.citations && msg.citations.length > 0 && (
                               <CitationSources
@@ -778,20 +787,9 @@ export function ChatConversation({
                         ) : (
                           msg.content
                         )}
-                      </ChatMessage>
-                    )
+                      </ChatMessage>,
+                    ]
                   })}
-                  {/* text-start 前（assistant メッセージ未開始）のみ後置: ユーザーメッセージの直後に並ぶ */}
-                  {isLoading &&
-                    messages[messages.length - 1]?.role !== 'assistant' &&
-                    streamingStatus?.toolSteps &&
-                    streamingStatus.toolSteps.length > 0 && (
-                      <div className="flex flex-col gap-2">
-                        {shownSteps(streamingStatus.toolSteps).map((step) => (
-                          <ToolStepCollapsible key={step.toolCallId} step={step} />
-                        ))}
-                      </div>
-                    )}
                   {isAnswerInterrupted && (
                     <p className="text-sm text-muted-foreground">{t('chat_answer_interrupted')}</p>
                   )}

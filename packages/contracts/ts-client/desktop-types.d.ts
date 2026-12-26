@@ -156,7 +156,7 @@ export interface paths {
         put?: never;
         /**
          * 提案を受け入れて、プロジェクトを作る
-         * @description 提案のテーマと目標でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず今の状態を返す。
+         * @description 送ったテーマと目標でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず、送った内容も使わずに、今の状態を返す。
          */
         post: operations["acceptProjectProposal"];
         delete?: never;
@@ -189,6 +189,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description プロジェクトにするテーマと目標。学ぶ人が提案を書き換えていれば、書き換えた後のもの */
+        AcceptProjectProposalRequest: {
+            /**
+             * @description 取り組むテーマ。前後の空白は除く。空白だけにはできない
+             * @example 短歌の生成
+             */
+            theme: string;
+            /**
+             * @description できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
+             * @example 自分の短歌を学習させて、短歌を 10 首作る
+             */
+            goal: string | null;
+        };
         Artifact: components["schemas"]["SlidesArtifact"] | components["schemas"]["HtmlArtifact"] | components["schemas"]["MarkdownArtifact"];
         ArtifactCheckpoint: components["schemas"]["SlidesArtifactCheckpoint"] | components["schemas"]["HtmlArtifactCheckpoint"] | components["schemas"]["MarkdownArtifactCheckpoint"];
         ArtifactListResponse: {
@@ -407,12 +420,12 @@ export interface components {
              */
             id: string;
             /**
-             * @description 提案したテーマ
+             * @description 提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ
              * @example 短歌の生成
              */
             theme: string;
             /**
-             * @description 提案した目標。まだ決まっていなければ null
+             * @description 提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null
              * @example 自分の短歌を学習させて、短歌を 10 首作る
              */
             goal: string | null;
@@ -715,7 +728,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptProjectProposalRequest"];
+            };
+        };
         responses: {
             /** @description 提案の今の状態 */
             200: {
@@ -744,7 +761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description proposal_id が UUID でない */
+            /** @description proposal_id が UUID でない、theme が空白だけか 100 文字を超える、または goal が 500 文字を超える */
             422: {
                 headers: {
                     [name: string]: unknown;

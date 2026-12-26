@@ -56,7 +56,7 @@ def create_project(
 
     def create(theme: str, goal: str | None = None) -> Project:
         proposed = json.loads(tools.propose_project(theme, goal))
-        proposals.accept(UUID(proposed["proposal_id"]))
+        proposals.accept(UUID(proposed["proposal_id"]), theme=theme, goal=goal)
         return repo.list_projects()[0]
 
     return create

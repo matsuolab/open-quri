@@ -9,6 +9,26 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, Field, RootModel
 
 
+class AcceptProjectProposalRequest(BaseModel):
+    theme: Annotated[
+        str,
+        Field(
+            description="取り組むテーマ。前後の空白は除く。空白だけにはできない",
+            examples=["短歌の生成"],
+            max_length=100,
+            pattern="\\S",
+        ),
+    ]
+    goal: Annotated[
+        str | None,
+        Field(
+            description="できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う",
+            examples=["自分の短歌を学習させて、短歌を 10 首作る"],
+            max_length=500,
+        ),
+    ]
+
+
 class Kind(StrEnum):
     html = "html"
 
@@ -132,11 +152,17 @@ class Status1(StrEnum):
 
 class ProjectProposalBase(BaseModel):
     id: Annotated[UUID, Field(description="提案の ID")]
-    theme: Annotated[str, Field(description="提案したテーマ", examples=["短歌の生成"])]
+    theme: Annotated[
+        str,
+        Field(
+            description="提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ",
+            examples=["短歌の生成"],
+        ),
+    ]
     goal: Annotated[
         str | None,
         Field(
-            description="提案した目標。まだ決まっていなければ null",
+            description="提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null",
             examples=["自分の短歌を学習させて、短歌を 10 首作る"],
         ),
     ]

@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { ChatScreen } from './chat-screen'
@@ -1092,6 +1093,54 @@ describe('ChatScreen 回答のない質問', () => {
   ])('%sには出さない', (_case, messages, props) => {
     renderChat(messages, props)
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+})
+
+describe('ChatScreen の、回答を待つ間に書き込めるツールのカード', () => {
+  const ThemeField = () => <input aria-label="テーマ" />
+
+  it.each([
+    ['回答が届いて終わる', true],
+    ['回答が届かずに失敗する', false],
+  ])('%sまで、書きかけの内容とフォーカスを保つ', async (_, answered) => {
+    const step = {
+      toolCallId: 'call-1',
+      toolName: 'propose_project',
+      status: 'completed' as const,
+      output: { result: JSON.stringify({ status: 'proposed', proposal_id: 'proposal-1' }) },
+    }
+    const traceSteps = [
+      { type: 'thought' as const, content: '考えた内容' },
+      { type: 'tool_call' as const, ...step },
+    ]
+    const question: ChatMessageItem = { id: 'q', role: 'user', content: 'テーマは短歌' }
+    const answer: ChatMessageItem = { id: 'a', role: 'assistant', content: '回答' }
+    const chat = (messages: ChatMessageItem[], live: boolean) => (
+      <PlatformProvider value={{ ProjectProposal: ThemeField }}>
+        <ChatScreen
+          messages={messages}
+          isLoading={live}
+          streamingStatus={live ? { phase: 'tool', toolSteps: [step] } : undefined}
+          inputValue=""
+          onInputChange={() => {}}
+          onSubmit={() => {}}
+        />
+      </PlatformProvider>
+    )
+    const { rerender } = render(chat([question], true))
+    const theme = screen.getByRole('textbox', { name: 'テーマ' })
+    await userEvent.type(theme, '俳句')
+
+    if (answered) {
+      rerender(chat([question, answer], true))
+      expect(theme).toHaveFocus()
+      rerender(chat([question, { ...answer, traceSteps }], false))
+    } else {
+      rerender(chat([{ ...question, traceSteps }], false))
+    }
+
+    expect(theme).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'テーマ' })).toHaveValue('俳句')
   })
 })
 
