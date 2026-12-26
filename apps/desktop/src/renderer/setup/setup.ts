@@ -27,21 +27,21 @@ const REJECTED_TEXTS: Record<AiConnectionKind, string> = {
     "OpenAI の API キーが無効になりました（キーを削除したなど）。使えるキーで、もう一度接続してください。",
 };
 
-const UNDELETED_TEXT =
+const LEFTOVER_TEXT =
   "前の接続の情報をファイルから消せなかったため、次に起動したときに、前の接続に戻ることがあります。";
 
-function aiStatusText({ connection, model, storage, rejected }: SetupStatus["ai"]): string {
-  if (!connection && rejected) {
-    return storage === "undeleted" ? REJECTED_TEXTS[rejected] + UNDELETED_TEXT : REJECTED_TEXTS[rejected];
-  }
+function aiStatusText({ connection, model, storage, leftover, rejected }: SetupStatus["ai"]): string {
+  if (!connection && rejected) return leftover ? REJECTED_TEXTS[rejected] + LEFTOVER_TEXT : REJECTED_TEXTS[rejected];
+  const current = connection ? `${CONNECTION_NAMES[connection]}で接続済み（モデル ${model}）` : "接続していません";
+  // 次の起動で起きることを左右するので、ほかの知らせより先に見せる
+  if (leftover) return `${current}。${LEFTOVER_TEXT}`;
   if (storage === "unreadable") {
     return "保存した接続の情報を読めませんでした（mac でキーチェーンの使用が許可されなかったなど）。もう一度接続してください。";
   }
-  const current = connection ? `${CONNECTION_NAMES[connection]}で接続済み（モデル ${model}）` : "接続していません";
   if (storage === "unsaved") {
     return `${current}。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。`;
   }
-  return storage === "undeleted" ? `${current}。${UNDELETED_TEXT}` : current;
+  return current;
 }
 
 function renderFolders(folders: string[]): void {
@@ -83,6 +83,7 @@ async function refresh(): Promise<void> {
     element("api-key-error").textContent = "";
   }
   element("ai-disconnect").hidden = ai.connection === null;
+  element("ai-delete-leftover").hidden = !ai.leftover;
   element<HTMLButtonElement>("open-app").disabled = !(quriSignedIn && ai.connection);
 }
 
@@ -207,6 +208,8 @@ element("api-key-form").addEventListener("submit", (event) => {
   void connectApiKey();
 });
 element("ai-disconnect").addEventListener("click", () => void disconnectAi());
+const deleteLeftover = element<HTMLButtonElement>("ai-delete-leftover");
+deleteLeftover.addEventListener("click", () => void run(deleteLeftover, () => bridge.deleteAiLeftover()));
 const addFolder = element<HTMLButtonElement>("add-folder");
 addFolder.addEventListener("click", () => void run(addFolder, () => bridge.addFolder()));
 element("open-app").addEventListener("click", () => void bridge.openApp());

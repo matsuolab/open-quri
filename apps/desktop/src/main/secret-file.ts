@@ -30,6 +30,8 @@ export class SecretFile {
   // 読めなかったときに要求のたびにキーチェーンの確認を出し続けないよう、保存したものは起動後に一度だけ読む
   private loaded = false;
   private state: SecretStorage = "ok";
+  // 使わなくなったファイルを消せずに残した。次に起動すると読んでしまう
+  private leftover = false;
 
   constructor(
     private readonly file: string,
@@ -59,12 +61,13 @@ export class SecretFile {
       fs.writeFileSync(temporary, this.encryption.encryptString(wrap(value)), { mode: 0o600 });
       fs.renameSync(temporary, this.file);
       this.state = "ok";
+      this.leftover = false;
     } catch (error) {
       console.error(`[secret-file] ${path.basename(this.file)} を保存できませんでした`, error);
       this.state = "unsaved";
       // 前のものを残すと、次に起動したときに古い値（使い捨ての更新用トークンなど）を読んでしまう
       this.discard(temporary);
-      this.discard(this.file);
+      this.leftover = !this.discard(this.file);
     }
   }
 
@@ -82,7 +85,18 @@ export class SecretFile {
   delete(): void {
     this.loaded = true;
     this.current = null;
-    this.state = this.discard(this.file) ? "ok" : "undeleted";
+    this.state = "ok";
+    this.leftover = !this.discard(this.file);
+  }
+
+  /** 残ったファイルだけを消し直し、残っていなければ true を返す。いま持っているものは変えない */
+  deleteLeftover(): boolean {
+    if (this.leftover) this.leftover = !this.discard(this.file);
+    return !this.leftover;
+  }
+
+  hasLeftover(): boolean {
+    return this.leftover;
   }
 
   storage(): SecretStorage {

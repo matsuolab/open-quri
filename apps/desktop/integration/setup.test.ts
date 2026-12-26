@@ -208,26 +208,34 @@ describe("AI への接続が無効になったとき", () => {
     expect(await page.isDisabled("#open-app")).toBe(true);
   });
 
-  it("無効になったキーのファイルを消せなければ、理由に続けて、前の接続に戻ることがあると知らせる", async () => {
-    const running = opened();
-    const userData = await running.app.evaluate(({ app }) => app.getPath("userData"));
-    // 同じ名前のフォルダは、ファイルとして消せない
-    fs.mkdirSync(path.join(userData, "openai-api-key.bin"));
-    await running.sendFromBackend({ event: "secret_save", name: "openai-api-key", value: null });
+  // ChatGPT は、client_id だけを残して保存し直す。API キーは消す
+  it.each([
+    ["chatgpt", "chatgpt-credentials", "{}", "もう一度サインインしてください。"],
+    ["api_key", "openai-api-key", null, "もう一度接続してください。"],
+  ])(
+    "無効になった %s の情報をファイルから消せなければ、理由に続けて、前の接続に戻ることがあると知らせる",
+    async (rejected, name, value, reason) => {
+      const running = opened();
+      const userData = await running.app.evaluate(({ app }) => app.getPath("userData"));
+      // 同じ名前のフォルダは、ファイルとして置き換えることも消すこともできない
+      fs.mkdirSync(path.join(userData, `${name}.bin`));
+      await running.sendFromBackend({ event: "secret_save", name, value });
 
-    running.answerStatus({ event: "status", connection: null, model: "test-model", rejected: "api_key" });
-    await running.page.reload();
+      running.answerStatus({ event: "status", connection: null, model: "test-model", rejected });
+      await running.page.reload();
 
-    await expect
-      .poll(() => running.page.textContent("#ai-status"))
-      .toBe(
-        "OpenAI の API キーが無効になりました（キーを削除したなど）。使えるキーで、もう一度接続してください。前の接続の情報をファイルから消せなかったため、次に起動したときに、前の接続に戻ることがあります。",
-      );
-  });
+      await expect
+        .poll(() => running.page.textContent("#ai-status"))
+        .toContain(
+          `${reason}前の接続の情報をファイルから消せなかったため、次に起動したときに、前の接続に戻ることがあります。`,
+        );
+      expect(await running.page.isVisible("#ai-delete-leftover")).toBe(true);
+    },
+  );
 });
 
 // 鍵を使えるかどうかは実行する環境で違うので、使えないとき（利用者がキーチェーンの使用を許可しなかったときなど）と同じく、safeStorage に暗号化を断らせる
-describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
+describe("AI への接続の情報を、保存・復号・削除できないとき", () => {
   const opened = openForEachTest();
   const CREDENTIALS = JSON.stringify({ refresh_token: "refresh-secret" });
 
@@ -270,6 +278,41 @@ describe("OS の鍵を使えないときの ChatGPT の資格情報", () => {
       .toBe(
         "ChatGPT のプランで接続済み（モデル test-model）。接続の情報を暗号化して保存できなかったため、次に起動したときに、もう一度接続が必要です。",
       );
+  });
+
+  it("前の接続の情報を消せなければ、接続していなくても、消せるようになってから画面で消し直せる", async () => {
+    const running = opened();
+    const { page } = running;
+    // 中にファイルのあるフォルダは消せないので、保護されて消せないファイルの代わりにする
+    const left = path.join(await userData(running), "openai-api-key.bin");
+    fs.mkdirSync(left);
+    fs.writeFileSync(path.join(left, "protected"), "");
+    await running.sendFromBackend({ event: "secret_save", name: "openai-api-key", value: null });
+    await loadFromBackend(running);
+    await page.reload();
+    await page.waitForSelector("#ai-delete-leftover:visible");
+    expect(await page.isVisible("#ai-connect")).toBe(true);
+
+    await page.click("#ai-delete-leftover");
+    await expect.poll(() => page.textContent("#error")).toContain("openai-api-key.bin");
+    expect(await page.isVisible("#ai-delete-leftover")).toBe(true);
+
+    // 同じ方法で接続し直すと、新しい情報の保存にも失敗する。それでも消し直せるままにする
+    await running.sendFromBackend({ event: "secret_save", name: "openai-api-key", value: "sk-new" });
+    await loadFromBackend(running);
+    running.answerStatus({ event: "status", connection: "api_key", model: "test-model" });
+    await page.reload();
+    await page.waitForSelector("#ai-delete-leftover:visible");
+    expect(await page.textContent("#ai-status")).toContain("前の接続に戻ることがあります");
+
+    fs.rmSync(path.join(left, "protected"));
+    fs.rmdirSync(left);
+    fs.writeFileSync(left, "残っていたキー");
+    await page.click("#ai-delete-leftover");
+    await page.waitForSelector("#ai-delete-leftover", { state: "hidden" });
+    expect(fs.existsSync(left)).toBe(false);
+    expect(await page.textContent("#error")).toBe("");
+    expect(await page.textContent("#ai-status")).toContain("次に起動したときに、もう一度接続が必要です");
   });
 
   it("保存した資格情報を復号できなければ、接続し直すよう案内する", async () => {

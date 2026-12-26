@@ -51,7 +51,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from pydantic_ai.exceptions import UserError
-from quri_chat_core.infrastructure.config import OpenAICredentials, build_async_openai_client
+from quri_chat_core.infrastructure.config import build_async_openai_client
 
 from quri_desktop_backend.ai_connection import AIConnection
 from quri_desktop_backend.credentials import (
@@ -62,7 +62,7 @@ from quri_desktop_backend.credentials import (
 from quri_desktop_backend.engine import create_login_flow, model_name
 from quri_desktop_backend.local_api import create_local_api
 from quri_desktop_backend.local_files.folders import LocalFolders
-from quri_desktop_backend.openai_api_key import check_api_key, parse_api_key
+from quri_desktop_backend.openai_api_key import check_api_key, openai_credentials, parse_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -324,14 +324,14 @@ class Backend:
             if credentials.plan_usage_granted:
                 # 確かめている API キーがあとから終わって、接続を入れ替えないようにする
                 await _cancel_and_wait(self._key_check)
-            await self.connection.use_chatgpt(credentials)
+            self.connection.use_chatgpt(credentials)
             await self.status(emit, {})
         finally:
             if self._login is current:
                 self._login = None
 
     async def connect_api_key(self, emit: Emit, params: dict[str, Any]) -> None:
-        credentials = OpenAICredentials(api_key=parse_api_key(params["api_key"]))
+        credentials = openai_credentials(parse_api_key(params["api_key"]))
         # 確かめる間に始めたサインインは、キーよりあとの操作なので止めない（承認すれば接続を替える）
         waiting_login = self._login
         # 前に確かめ始めたキー（画面を読み込み直すと残る）が、あとから接続を入れ替えないようにする

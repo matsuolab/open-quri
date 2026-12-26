@@ -14,7 +14,7 @@ from pydantic_ai.exceptions import UserError
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials, OpenAIChatGPTOAuthFlow
 
 from quri_desktop_backend import server
-from quri_desktop_backend.credentials import ChatGPTCredentialStore
+from quri_desktop_backend.credentials import ChatGPTConnection, ChatGPTCredentialStore
 
 from .fake_main_process import FakeMainProcess
 
@@ -107,20 +107,20 @@ def test_malformed_credentials_do_not_block_status_and_login(
     assert asyncio.run(asyncio.wait_for(scenario(), 10)) == (None, "open_url")
 
 
-def test_store_returns_what_was_saved() -> None:
+def test_connection_returns_what_was_saved() -> None:
     """更新されたトークンを預け、同じ中身を読み戻す"""
     saved: list[str | None] = [None]
 
     async def read() -> str | None:
         return saved[-1]
 
-    store = ChatGPTCredentialStore(read=read, write=saved.append)
+    connection = ChatGPTConnection(ChatGPTCredentialStore(read=read, write=saved.append))
 
     async def scenario() -> OpenAIChatGPTCredentials:
         with pytest.raises(UserError, match="接続していません"):
-            await store.load()
-        await store.save(CREDENTIALS)
-        return await store.load()
+            await connection.load()
+        await connection.save(CREDENTIALS)
+        return await connection.load()
 
     assert asyncio.run(scenario()) == CREDENTIALS
 
