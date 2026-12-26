@@ -97,15 +97,22 @@ class AIConnection:
         return "chatgpt" if await self._chatgpt_usable() else None
 
     async def model(self) -> Model:
-        """いまの接続で答えるモデル"""
+        """いまの接続で答えるモデル
+
+        選ぶ途中で接続が替わったら失敗させる。続けると、質問したときに選んでいなかったアカウントやキーに質問を送ってしまう。
+        """
+        # API キーに替えたときも解除したときも作り直すので、同じものが開いていれば接続は替わっていない
+        connection = self._chatgpt_connection
         api_key = await self._read_api_key()
+        connection.ensure_open()
         if api_key is not None:
             return create_openai_model(
                 ModelPolicy(answer_agent_model_name=self._model_name),
                 openai_credentials(api_key),
             )
-        # kind() で確かめると、キーを読み直す間に API キーへ替わったとき、ChatGPT のモデルを返してしまう
-        if not await self._chatgpt_usable():
+        usable = await self._chatgpt_usable()
+        connection.ensure_open()
+        if not usable:
             raise UserError("AI に接続していません。準備画面で接続してください。")
         return self._chatgpt_model
 

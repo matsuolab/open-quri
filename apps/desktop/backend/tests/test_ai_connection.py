@@ -515,24 +515,45 @@ def test_model_from_before_sign_in_does_not_use_next_account(
     asyncio.run(asyncio.wait_for(scenario(), 10))
 
 
-def test_model_is_not_chatgpt_when_api_key_is_connected_while_choosing(
+API_KEY_USED = {"openai-api-key": "sk-before"}
+
+
+@pytest.mark.parametrize(
+    ("stored", "switched_while_reading"),
+    [
+        (SIGNED_IN, "openai-api-key"),
+        (SIGNED_IN, "chatgpt-credentials"),
+        (API_KEY_USED, "openai-api-key"),
+    ],
+)
+@pytest.mark.parametrize("switch", ["another_account", "another_key", "disconnect"])
+def test_choosing_model_fails_when_connection_changes_meanwhile(
     main_process: FakeMainProcess,
+    stored: dict[str, str],
+    switched_while_reading: str,
+    switch: str,
 ) -> None:
-    """モデルを選ぶ途中で API キーに替わっても、使わなくなった ChatGPT のモデルは返さない"""
-    main_process.stored = dict(SIGNED_IN)
-    backend = main_process.backend
+    """保存した情報を読む間に接続が替わったら、前の接続のモデルも、質問したときに選んでいなかった新しい接続のモデルも返さない"""
+    main_process.stored = dict(stored)
+    connection = main_process.backend.connection
     answer = main_process.receive
 
-    def connect_key_after_first_read(message: dict[str, Any]) -> None:
+    def switch_after_answering(message: dict[str, Any]) -> None:
         answer(message)
-        if message["event"] == "secret_load" and "openai-api-key" not in main_process.stored:
-            backend.connection.use_api_key("sk-test-1")
+        if message["event"] != "secret_load" or message["name"] != switched_while_reading:
+            return
+        match switch:
+            case "another_account":
+                connection.use_chatgpt(ANOTHER_ACCOUNT)
+            case "another_key":
+                connection.use_api_key("sk-after")
+            case "disconnect":
+                connection.disconnect()
 
     async def scenario() -> None:
         with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(server, "_emit", connect_key_after_first_read)
-            with pytest.raises(UserError, match="接続していません"):
-                await backend.connection.model()
-        assert await _key_of(backend) == "sk-test-1"
+            patch.setattr(server, "_emit", switch_after_answering)
+            with pytest.raises(UserError, match="接続を解除したか、替えた"):
+                await connection.model()
 
     asyncio.run(asyncio.wait_for(scenario(), 10))
