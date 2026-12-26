@@ -58,6 +58,7 @@ async def update_memory(
             try_lock(descriptor)
         except BlockingIOError:
             raise FileExistsError("別のメモリ更新が実行中です。") from None
+        repository.recover()
         previous = repository.get()
         processed = dict(previous.processing or {})
         if len({c.external_id for c in conversations}) != len(conversations):

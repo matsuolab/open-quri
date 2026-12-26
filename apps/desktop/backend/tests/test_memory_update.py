@@ -21,9 +21,13 @@ from quri_desktop_backend.memory_store import PROCESSING_FILE, MemoryRepository,
 from quri_desktop_backend.memory_update import update_memory
 
 
-def _seed(tmp_path):
+def _conversations():
     fixture = Path(__file__).parent / "fixtures/memory/synthetic-conversations.json"
-    conversations = read_export(fixture, base=fixture.parent)[2:]
+    return read_export(fixture, base=fixture.parent)[2:]
+
+
+def _seed(tmp_path):
+    conversations = _conversations()
     files = {
         "memory.md": "# 学習メモ\n\n[Git](details/old-git.md)\n",
         "details/old-git.md": f"# Git\n未共有のブランチを整理したいと質問した。 [1](/chat/{conversations[0].external_id})\n",
@@ -184,7 +188,7 @@ def test_公開後の掃除失敗でも更新結果と退避原本を保持す�
     remove = memory_store.shutil.rmtree
 
     def fail(path, *args, **kwargs):
-        if ".previous-" in Path(path).name:
+        if ".replaced-" in Path(path).name:
             raise OSError("合成の掃除失敗")
         return remove(path, *args, **kwargs)
 
@@ -192,7 +196,7 @@ def test_公開後の掃除失敗でも更新結果と退避原本を保持す�
     with pytest.warns(UserWarning, match="退避"):
         assert repository.replace(candidate, previous=original)
     assert repository.get() == candidate
-    backup = next(destination.parent.glob(".memory.previous-*"))
+    backup = next(destination.parent.glob(".memory.replaced-*"))
     assert MemoryRepository(backup, base=destination.parent).get() == original
 
 
@@ -212,6 +216,126 @@ def test_反映と復元の両方が失敗しても退避原本を削除しな�
     backup = next(destination.parent.glob(".memory.previous-*"))
     assert MemoryRepository(backup, base=destination.parent).get() == original
     assert not destination.exists()
+
+
+class _Killed(BaseException):
+    """強制終了の代わり。復元の処理も動かさない。"""
+
+
+def _kill_during_swap(repository, original, candidate, monkeypatch, *, after_renames):
+    """入れ替えの名前の変更が指定の回数だけ済んだところで、プロセスごと止まった状態を作る。"""
+    rename, done = os.rename, 0
+
+    def killed(source, target):
+        nonlocal done
+        if done == after_renames:
+            raise _Killed
+        rename(source, target)
+        done += 1
+
+    def killed_cleanup(*_args, **_kwargs):
+        raise _Killed
+
+    with monkeypatch.context() as patch:
+        patch.setattr(memory_store.os, "rename", killed)
+        patch.setattr(memory_store.shutil, "rmtree", killed_cleanup)
+        with pytest.raises(_Killed):
+            repository.replace(candidate, previous=original)
+
+
+def test_退避した直後に強制終了しても_次の更新で原本を戻して続ける(stored, monkeypatch):
+    repository, original, candidate = stored
+    destination = repository.destination
+    conversations = _conversations()
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=1)
+    assert not destination.exists()
+
+    asyncio.run(update_memory(conversations, repository=repository, model=_model(conversations)))
+
+    assert "現在は共有済み" in repository.get().details["details/old-git.md"]
+    assert not list(destination.parent.glob(".memory.previous-*"))
+
+
+def test_退避の掃除中に強制終了したら_次の更新で残りだけを消す(stored, monkeypatch):
+    repository, original, candidate = stored
+    destination = repository.destination
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=3)
+    assert list(destination.parent.glob(".memory.replaced-*"))
+
+    repository.recover()
+
+    assert repository.get() == candidate
+    assert not list(destination.parent.glob(".memory.replaced-*"))
+
+
+@pytest.mark.parametrize("restored", [{}, {"memory.md": ""}, {"memory.md": "# 戻す途中\n"}])
+def test_保存先があっても_済んだ印のない退避は消さない(stored, monkeypatch, restored):
+    """強制終了のあとに人が手で戻している途中など、保存先より退避のほうが完全なことがある。"""
+    repository, original, candidate = stored
+    destination = repository.destination
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=1)
+    destination.mkdir()
+    for name, text in restored.items():
+        (destination / name).write_text(text, encoding="utf-8")
+
+    repository.recover()
+
+    backup = next(destination.parent.glob(".memory.previous-*"))
+    assert MemoryRepository(backup, base=destination.parent).get() == original
+
+
+def test_退避が複数あって保存先がなければ_どれも選ばず残す(stored):
+    repository, _, _ = stored
+    destination = repository.destination
+    os.rename(destination, destination.with_name(".memory.previous-a"))
+    destination.with_name(".memory.previous-b").mkdir()
+
+    with pytest.raises(FileExistsError, match="複数"):
+        repository.recover()
+
+    assert not destination.exists()
+    assert len(list(destination.parent.glob(".memory.previous-*"))) == 2
+
+
+def test_入れ替えの途中で止まったメモリがあれば_初回生成で置き換えない(stored, monkeypatch):
+    repository, original, candidate = stored
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=1)
+
+    with pytest.raises(FileExistsError, match="update-memory"):
+        repository.create(candidate.markdown)
+
+    repository.recover()
+    assert repository.get() == original
+
+
+def test_入れ替えの途中で止まったメモリもコマンドで戻せる(stored, monkeypatch, capsys):
+    import sys
+
+    from quri_desktop_backend import cli
+
+    repository, original, candidate = stored
+    destination = repository.destination
+    home = destination.parent
+    _kill_during_swap(repository, original, candidate, monkeypatch, after_renames=1)
+    conversations = _conversations()
+    export = home / "conversations.json"
+    export.write_text(
+        json.dumps([c.model_dump(mode="json") for c in conversations]), encoding="utf-8"
+    )
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(cli, "credential_store", lambda: SimpleNamespace(exists=lambda: True))
+    monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda **kw: None)
+    monkeypatch.setattr(cli, "OpenAIResponsesModel", lambda *a, **kw: _model(conversations))
+    options = ["--from-export", str(export), "--output", str(destination)]
+
+    monkeypatch.setattr(sys, "argv", ["quri-desktop-backend", "generate-memory", *options])
+    with pytest.raises(FileExistsError, match="update-memory"):
+        cli.main()
+    monkeypatch.setattr(sys, "argv", ["quri-desktop-backend", "update-memory", *options])
+    cli.main()
+
+    assert json.loads(capsys.readouterr().out)["changed"] is True
+    assert "現在は共有済み" in repository.get().details["details/old-git.md"]
 
 
 @pytest.mark.parametrize("overview_only", [False, True])

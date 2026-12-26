@@ -1,5 +1,6 @@
 """学習メモリの配置規則と、ローカルファイルへの保存を扱う。"""
 
+import glob
 import os
 import re
 import shutil
@@ -17,6 +18,9 @@ from quri_desktop_backend.memory_models import ProcessedThread
 OVERVIEW_FILE = "memory.md"
 PROCESSING_FILE = ".processing.json"
 DETAILS_DIRECTORY = "details"
+# 入れ替えのあいだ保存先の隣に置くフォルダの名前。戻せる原本と、入れ替えが済んで消すだけのもの
+_BACKUP = "previous"
+_REPLACED = "replaced"
 _DETAIL_PATH = re.compile(rf"{DETAILS_DIRECTORY}/[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 _PROCESSING = TypeAdapter(dict[str, ProcessedThread])
 
@@ -68,13 +72,49 @@ class MemoryRepository:
     def destination(self) -> Path:
         return resolve_within(self._destination, self._base)
 
-    def create(self, files: dict[str, str]) -> None:
-        """同じファイルシステム内で書き終えてから公開し、既存メモリは上書きしない。"""
+    def _beside(self, label: str) -> Path:
+        """保存先の隣に置く、入れ替え用のフォルダの新しいパス。"""
         destination = self.destination
-        if destination.exists():
+        return destination.with_name(f".{destination.name}.{label}-{uuid4().hex}")
+
+    def _left(self, label: str) -> list[Path]:
+        destination = self.destination
+        return sorted(destination.parent.glob(f"{glob.escape(f'.{destination.name}.{label}-')}*"))
+
+    def ensure_absent(self) -> None:
+        """初回生成で、既存のメモリや、入れ替えの途中で止まって退避先に残ったメモリを置き換えない。"""
+        if self.destination.exists():
             raise FileExistsError(
                 "保存先が存在します。初回生成は新しいディレクトリを指定してください。"
             )
+        if self._left(_BACKUP):
+            raise FileExistsError(
+                "前回の更新が途中で止まり、メモリが退避先に残っています。先にupdate-memoryで戻してください。"
+            )
+
+    def recover(self) -> None:
+        """前回の更新が入れ替えの途中で強制終了していたら原本を戻し、使い終えた退避を消す。
+
+        実行中の更新の退避先を動かさないよう、更新のロックを取ってから呼ぶ。
+        """
+        for replaced in self._left(_REPLACED):
+            shutil.rmtree(replaced, ignore_errors=True)
+        destination = self.destination
+        # 保存先があれば、退避が残っていても触らない。人が手で戻している途中なら、退避のほうが完全な原本になる
+        if destination.exists():
+            return
+        backups = self._left(_BACKUP)
+        if len(backups) > 1:
+            raise FileExistsError(
+                f"メモリの退避先が複数あるため、自動で戻せません: {', '.join(map(str, backups))}"
+            )
+        if backups:
+            os.rename(backups[0], destination)
+
+    def create(self, files: dict[str, str]) -> None:
+        """同じファイルシステム内で書き終えてから公開し、既存メモリは上書きしない。"""
+        self.ensure_absent()
+        destination = self.destination
         destination.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".memory-") as temporary:
             staged = Path(temporary) / "memory"
@@ -141,7 +181,7 @@ class MemoryRepository:
             if self.get() != previous:
                 raise ValueError("処理中にメモリが変更されたため更新を中止しました。")
             # 復元自体に失敗しても、原本を一時領域の自動削除に巻き込まない。
-            backup = destination.with_name(f".{destination.name}.previous-{uuid4().hex}")
+            backup = self._beside(_BACKUP)
             try:
                 os.rename(destination, backup)
                 if self._read(backup) != previous:
@@ -152,6 +192,8 @@ class MemoryRepository:
                     os.rename(backup, destination)
                 raise
             try:
+                # 入れ替えが済んだ印。印のない退避は、まだ要る原本かもしれないので自動では消さない
+                backup = backup.rename(self._beside(_REPLACED))
                 shutil.rmtree(backup)
             except OSError:
                 warnings.warn(
