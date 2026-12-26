@@ -13,7 +13,7 @@ class AcceptProjectProposalRequest(BaseModel):
     title: Annotated[
         str,
         Field(
-            description="プロジェクト名。前後の空白は除く。空白だけにはできない",
+            description="プロジェクト名。前後の空白は除き、改行は空白に替える。空白だけにはできない",
             examples=["短歌の生成"],
             max_length=100,
             pattern="\\S",

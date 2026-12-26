@@ -129,6 +129,18 @@ def test_ゴールと説明がなくても_プロジェクト名だけで提案�
     )
 
 
+def test_改行を含むプロジェクト名は_一行にする(
+    tools: ProjectTools, create_project: CreateProject
+) -> None:
+    """カードの入力欄は改行を取り除いて見せるので、残すと、見えている名前と違う名前で作られる"""
+    proposed = json.loads(tools.propose_project("短歌の\n\n 生成\r\n入門"))
+    assert proposed["title"] == "短歌の 生成 入門"
+
+    create_project("短歌の生成")
+    updated = json.loads(tools.update_project(title="俳句の\n生成"))
+    assert updated["title"] == "俳句の 生成"
+
+
 def test_プロジェクトのない会話では_見送った提案を読める(
     tools: ProjectTools, proposals: ProposalRepository
 ) -> None:

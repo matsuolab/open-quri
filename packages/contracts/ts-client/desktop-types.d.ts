@@ -192,7 +192,7 @@ export interface components {
         /** @description 作るプロジェクトの内容。学ぶ人が提案を書き換えていれば、書き換えた後のもの */
         AcceptProjectProposalRequest: {
             /**
-             * @description プロジェクト名。前後の空白は除く。空白だけにはできない
+             * @description プロジェクト名。前後の空白は除き、改行は空白に替える。空白だけにはできない
              * @example 短歌の生成
              */
             title: string;

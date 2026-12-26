@@ -24,6 +24,7 @@ from quri_desktop_backend.project.repository import (
     ProjectRepository,
     StaleDescriptionError,
     description_revision_of,
+    one_line_title,
 )
 
 # 提案と変更は画面に出す。提案は学ぶ人が返事をし、変更は AI が頼まれずにしても気づけるようにするため
@@ -120,7 +121,7 @@ def _saved(project: Project) -> str:
 
 
 def _checked_title(title: str) -> str:
-    title = title.strip()
+    title = one_line_title(title)
     if not title:
         raise _Refused(
             "empty_title", "プロジェクト名が空です。取り組む内容から短い名前を付けてください。"

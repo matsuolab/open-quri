@@ -19,7 +19,7 @@ from quri_desktop_backend.project.proposals import (
     ProposalClosedError,
     ProposalRepository,
 )
-from quri_desktop_backend.project.repository import ProjectContent
+from quri_desktop_backend.project.repository import ProjectContent, one_line_title
 
 router = APIRouter(prefix="/v1/project-proposals", tags=["projects"])
 
@@ -65,7 +65,7 @@ def accept_project_proposal(
     proposal_id: UUID, request: AcceptProjectProposalRequest, repo: ProposalRepoDep
 ) -> ProjectProposalModel:
     content = ProjectContent(
-        title=request.title.strip(),
+        title=one_line_title(request.title),
         goal=(request.goal or "").strip() or None,
         description=(request.description or "").strip() or None,
     )
