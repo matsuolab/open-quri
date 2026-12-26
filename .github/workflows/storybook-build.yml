@@ -25,11 +25,13 @@ on:
     paths:
       - 'apps/learning-app/.storybook/**'
       - 'apps/learning-app/public/**'
-      - 'apps/learning-app/src/**/*.tsx'
-      - 'apps/learning-app/src/**/*.css'
-      - 'apps/learning-app/src/i18n/locales/**'
+      # 図の配色や日付の書式のように、.ts にも見た目を決めるものがある
+      - 'apps/learning-app/src/**'
+      - '!apps/learning-app/src/test/**'
+      - '!apps/learning-app/src/mocks/**'
       - 'packages/*/**/*.tsx'
       - 'packages/*/**/*.css'
+      - '!**/*.test.ts'
       - '!**/*.test.tsx'
 
 permissions:

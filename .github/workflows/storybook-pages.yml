@@ -16,6 +16,11 @@ concurrency:
   group: github-pages
   queue: max
 
+# 既定のシェルはパイプの途中の失敗を見逃す。PR の一覧の取得に失敗したときに「開いている PR はない」とみなし、全プレビューを消してしまう
+defaults:
+  run:
+    shell: bash
+
 env:
   PULL_REQUEST: ${{ github.event.workflow_run.pull_requests[0].number }}
 
@@ -50,7 +55,9 @@ jobs:
       - name: Restore the published site
         run: |
           site="$RUNNER_TEMP/site"
-          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+          # 接続の失敗を「ブランチがまだない」とみなすと、公開中のプレビューを消してしまうので、取得の失敗ではここで止める
+          published=$(git ls-remote --heads origin gh-pages)
+          if [ -n "$published" ]; then
             git fetch --depth=1 origin gh-pages
             git worktree add --detach "$site" FETCH_HEAD
           else
@@ -125,7 +132,7 @@ jobs:
     # 途中で失敗したことも PR に知らせる。取り消されたビルドは、後のビルドが結果を知らせる
     if: >-
       always() && (github.event_name == 'pull_request_target'
-      || contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion))
+      || contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest
     permissions:
       contents: read

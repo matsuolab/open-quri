@@ -45,17 +45,20 @@ describe('composeComments', () => {
     expect(comment.body).toContain('前回のプレビューは残っています')
   })
 
-  it('ビルドに失敗したら、ビルドのログを示す', () => {
-    const [comment] = composeComments({
-      ...base,
-      buildConclusion: 'failure',
-      site: null,
-      deployed: false,
-    })
+  it.each(['failure', 'timed_out'])(
+    'ビルドが %s で終わったら、ビルドのログを示す',
+    (buildConclusion) => {
+      const [comment] = composeComments({
+        ...base,
+        buildConclusion,
+        site: null,
+        deployed: false,
+      })
 
-    expect(comment.body).toContain('失敗')
-    expect(comment.body).toContain('https://example.test/build')
-  })
+      expect(comment.body).toContain('失敗')
+      expect(comment.body).toContain('https://example.test/build')
+    }
+  )
 
   it.each([
     ['サイトの更新', null],

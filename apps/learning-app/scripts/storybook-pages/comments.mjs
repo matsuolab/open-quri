@@ -32,7 +32,7 @@ const removedComment = (number) =>
 
 function composeResult(run) {
   if (run.pullRequest === null) return []
-  if (run.buildConclusion === 'failure') return [failedComment(run, 'ビルド', run.buildUrl)]
+  if (run.buildConclusion !== 'success') return [failedComment(run, 'ビルド', run.buildUrl)]
   if (run.site?.outcome === 'outdated' || run.site?.outcome === 'none') return []
   if (run.site?.outcome === 'full') return [fullComment(run)]
   if (!run.deployed) return [failedComment(run, 'GitHub Pages への反映', run.publishUrl)]
