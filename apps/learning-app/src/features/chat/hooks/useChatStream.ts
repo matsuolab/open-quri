@@ -1,7 +1,7 @@
 // SSE イベントスキーマの SSOT は packages/contracts/sse/
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ChatStreamEvent } from '@quri/contracts/sse'
+import type { ChatStreamEvent, StreamErrorCode } from '@quri/contracts/sse'
 import type { components } from '@quri/contracts/types'
 import { useClient } from '@/lib/api-context'
 import { usePlatform } from '@/lib/platform'
@@ -24,6 +24,28 @@ import {
 /** 教材かプロジェクトを書き、保存したツールの記録か */
 function isSavedChange(step: ToolStep): boolean {
   return writtenArtifactOf(step) !== null || savedProjectIdOf(step) !== null
+}
+
+function streamErrorMessage(errorCode: StreamErrorCode): string {
+  switch (errorCode) {
+    case 'generation_failed':
+      return t('chat_stream_generation_error')
+    case 'usage_limit_exceeded':
+      return t('chat_stream_usage_limit_exceeded')
+    case 'chatgpt_plan_limit_exceeded':
+      return t('chat_stream_chatgpt_plan_limit_exceeded')
+    case 'weekly_usage_limit_exceeded':
+      return t('chat_stream_weekly_usage_limit_exceeded', {
+        resetTime: formatWeeklyUsageLimitResetTime(
+          nextWeeklyUsageLimitResetAt(new Date()),
+          useLocaleStore.getState().locale
+        ),
+      })
+    case 'save_result_unconfirmed':
+      return t('chat_stream_save_result_unconfirmed')
+    default:
+      return t('chat_stream_unexpected_error')
+  }
 }
 
 export function useChatStream(trackingThreadId?: string) {
@@ -266,23 +288,8 @@ export function useChatStream(trackingThreadId?: string) {
                   receivedError = true
                   // エラー時は text-start で追加された空の assistant メッセージを除去
                   store.removeLastEmptyAssistantMessage(key)
-                  const message =
-                    event.errorCode === 'generation_failed'
-                      ? t('chat_stream_generation_error')
-                      : event.errorCode === 'usage_limit_exceeded'
-                        ? t('chat_stream_usage_limit_exceeded')
-                        : event.errorCode === 'weekly_usage_limit_exceeded'
-                          ? t('chat_stream_weekly_usage_limit_exceeded', {
-                              resetTime: formatWeeklyUsageLimitResetTime(
-                                nextWeeklyUsageLimitResetAt(new Date()),
-                                useLocaleStore.getState().locale
-                              ),
-                            })
-                          : event.errorCode === 'save_result_unconfirmed'
-                            ? t('chat_stream_save_result_unconfirmed')
-                            : t('chat_stream_unexpected_error')
                   console.error(`[SSE error] code=${event.errorCode} text=${event.errorText}`)
-                  store.setThreadError(key, message)
+                  store.setThreadError(key, streamErrorMessage(event.errorCode))
                   if (event.errorCode === 'save_result_unconfirmed') {
                     store.setVersionStateIsStale(key, true)
                   }

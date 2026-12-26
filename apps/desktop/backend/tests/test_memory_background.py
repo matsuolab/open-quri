@@ -217,6 +217,7 @@ def test_配信済みの現在の版だけを更新し_失敗しても回答は�
         app = create_local_api(
             data_dir=tmp_path,
             current_model=current_model,
+            on_answer_failure=empty,
             cloud_get=empty,
             slide_check=empty,
             html_check=empty,

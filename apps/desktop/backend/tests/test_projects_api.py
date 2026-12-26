@@ -61,10 +61,15 @@ async def _current_model() -> Model:
     return FunctionModel(stream_function=_model)
 
 
+async def _ignore_failure(_model: Model, _error: Exception) -> None:
+    return None
+
+
 def _client(tmp_path: Path) -> AsyncClient:
     app: FastAPI = local_api.create_local_api(
         data_dir=tmp_path / "local-api",
         current_model=_current_model,
+        on_answer_failure=_ignore_failure,
         cloud_get=_no_cloud,
         slide_check=_no_check,
         html_check=_no_check,
