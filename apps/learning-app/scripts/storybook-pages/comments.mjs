@@ -7,12 +7,14 @@ const compose = (number, ...paragraphs) => ({
   body: [MARKER, '### UI カタログのプレビュー', ...paragraphs].join('\n\n'),
 })
 
-const publishedComment = ({ pullRequest, sha, pageUrl }) =>
-  compose(
+function publishedComment({ pullRequest, sha, pageUrl }) {
+  const previewUrl = new URL(`pr-${pullRequest}/`, pageUrl)
+  return compose(
     pullRequest,
-    `**[プレビューを開く](${new URL(`pr-${pullRequest}/`, pageUrl)})**（${sha.slice(0, 7)} の時点）`,
+    `**[プレビューを開く](${previewUrl})**（${sha.slice(0, 7)} の時点）`,
     'PR を更新すると置き換わり、マージするか閉じると削除されます。'
   )
+}
 
 const fullComment = ({ pullRequest, site, buildUrl }) =>
   compose(
