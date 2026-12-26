@@ -1097,7 +1097,7 @@ describe('ChatScreen 回答のない質問', () => {
 })
 
 describe('ChatScreen の、回答を待つ間に書き込めるツールのカード', () => {
-  const TitleField = () => <input aria-label="プロジェクト名" />
+  const TitleField = () => <input aria-label="タイトル" />
 
   it.each([
     ['回答が届いて終わる', true],
@@ -1128,7 +1128,7 @@ describe('ChatScreen の、回答を待つ間に書き込めるツールのカ�
       </PlatformProvider>
     )
     const { rerender } = render(chat([question], true))
-    const title = screen.getByRole('textbox', { name: 'プロジェクト名' })
+    const title = screen.getByRole('textbox', { name: 'タイトル' })
     await userEvent.type(title, '俳句')
 
     if (answered) {
@@ -1140,7 +1140,7 @@ describe('ChatScreen の、回答を待つ間に書き込めるツールのカ�
     }
 
     expect(title).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'プロジェクト名' })).toHaveValue('俳句')
+    expect(screen.getByRole('textbox', { name: 'タイトル' })).toHaveValue('俳句')
   })
 })
 

@@ -68,7 +68,7 @@ describe('ProjectProposal', () => {
     const { openProject, invalidate } = renderProposal()
 
     expect(await screen.findByText('プロジェクトを作りますか？')).toBeInTheDocument()
-    expect(field('プロジェクト名')).toHaveValue('短歌の生成')
+    expect(field('タイトル')).toHaveValue('短歌の生成')
     expect(field('ゴール')).toHaveValue('短歌を10首作る')
     expect(field('説明')).toHaveValue(written.description)
     expect(mockPost).not.toHaveBeenCalled()
@@ -131,8 +131,8 @@ describe('ProjectProposal', () => {
     renderProposal()
     await button('作る')
 
-    await userEvent.clear(field('プロジェクト名'))
-    await userEvent.type(field('プロジェクト名'), ' 俳句の生成 ')
+    await userEvent.clear(field('タイトル'))
+    await userEvent.type(field('タイトル'), ' 俳句の生成 ')
     await userEvent.clear(field('ゴール'))
     fireEvent.change(field('説明'), { target: { value: '\n期限は1か月\n' } })
     await userEvent.click(await button('作る'))
@@ -167,8 +167,8 @@ describe('ProjectProposal', () => {
   })
 
   it.each([
-    ['プロジェクト名', '　 ', 'プロジェクト名を入力してください。'],
-    ['プロジェクト名', 'あ'.repeat(101), 'プロジェクト名は100文字までです。'],
+    ['タイトル', '　 ', 'タイトルを入力してください。'],
+    ['タイトル', 'あ'.repeat(101), 'タイトルは100文字までです。'],
     ['ゴール', 'あ'.repeat(501), 'ゴールは500文字までです。'],
     ['説明', 'あ'.repeat(2001), '説明は2000文字までです。'],
   ])('%sが使えない内容なら、理由を見せて作れないようにする', async (name, text, reason) => {
@@ -184,13 +184,13 @@ describe('ProjectProposal', () => {
     expect(await button('見送る')).toBeEnabled()
   })
 
-  it('100文字のプロジェクト名と500文字のゴールと2000文字の説明なら作れる', async () => {
+  it('100文字のタイトルと500文字のゴールと2000文字の説明なら作れる', async () => {
     serve({ ...content, status: 'open' })
     renderProposal()
     await button('作る')
 
     // 絵文字も1文字と数える
-    fireEvent.change(field('プロジェクト名'), { target: { value: '🌸'.repeat(100) } })
+    fireEvent.change(field('タイトル'), { target: { value: '🌸'.repeat(100) } })
     fireEvent.change(field('ゴール'), { target: { value: 'あ'.repeat(500) } })
     fireEvent.change(field('説明'), { target: { value: 'あ'.repeat(2000) } })
 
@@ -206,11 +206,11 @@ describe('ProjectProposal', () => {
     })
     renderProposal()
     await button('作る')
-    fireEvent.change(field('プロジェクト名'), { target: { value: '俳句の生成' } })
+    fireEvent.change(field('タイトル'), { target: { value: '俳句の生成' } })
 
     await userEvent.click(await button('見送る'))
     await screen.findByText('プロジェクトを作るのを見送りました')
-    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
+    expect(field('タイトル')).toHaveValue('俳句の生成')
 
     mockPost.mockResolvedValue({
       error: { detail: '失敗' },
@@ -218,7 +218,7 @@ describe('ProjectProposal', () => {
     })
     await userEvent.click(await button('作る'))
     await screen.findByRole('alert')
-    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
+    expect(field('タイトル')).toHaveValue('俳句の生成')
   })
 
   it('保存できなければ、作ったと出さずに失敗を伝え、もう一度押せる', async () => {
@@ -245,13 +245,13 @@ describe('ProjectProposal', () => {
     mockPost.mockReturnValue(reply.promise)
     const { remount } = renderProposal()
     await button('作る')
-    fireEvent.change(field('プロジェクト名'), { target: { value: '俳句の生成' } })
+    fireEvent.change(field('タイトル'), { target: { value: '俳句の生成' } })
     await userEvent.click(await button('作る'))
     expect(await button('見送る')).toBeDisabled()
 
     remount()
 
-    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
+    expect(field('タイトル')).toHaveValue('俳句の生成')
     expect(await button('見送る')).toBeDisabled()
     expect(await button('作る')).toBeDisabled()
 

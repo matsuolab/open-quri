@@ -13,7 +13,7 @@ class AcceptProjectProposalRequest(BaseModel):
     title: Annotated[
         str,
         Field(
-            description="プロジェクト名。前後の空白は除き、改行は空白に替える。空白だけにはできない",
+            description="タイトル。前後の空白は除き、改行は空白に替える。空白だけにはできない",
             examples=["短歌の生成"],
             max_length=100,
             pattern="\\S",
@@ -163,7 +163,7 @@ class ProjectProposalBase(BaseModel):
     title: Annotated[
         str,
         Field(
-            description="提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前",
+            description="提案したタイトル。受け入れた後は、プロジェクトを作ったときのタイトル",
             examples=["短歌の生成"],
         ),
     ]
@@ -185,7 +185,7 @@ class ProjectProposalBase(BaseModel):
 
 class ProjectListItem(BaseModel):
     id: Annotated[UUID, Field(description="プロジェクトの ID")]
-    title: Annotated[str, Field(description="プロジェクト名", examples=["短歌の生成"])]
+    title: Annotated[str, Field(description="タイトル", examples=["短歌の生成"])]
 
 
 class ArtifactBase(BaseModel):
@@ -222,7 +222,7 @@ class ArtifactListItem(BaseModel):
 
 class Project(BaseModel):
     id: Annotated[UUID, Field(description="プロジェクトの ID")]
-    title: Annotated[str, Field(description="プロジェクト名", examples=["短歌の生成"])]
+    title: Annotated[str, Field(description="タイトル", examples=["短歌の生成"])]
     goal: Annotated[
         str | None,
         Field(

@@ -117,7 +117,7 @@ def test_提案を受け入れると_同じ会話でプロジェクトを読め�
 
 
 @pytest.mark.parametrize("empty", [None, "  "])
-def test_ゴールと説明がなくても_プロジェクト名だけで提案できる(
+def test_ゴールと説明がなくても_タイトルだけで提案できる(
     tools: ProjectTools, empty: str | None
 ) -> None:
     proposed = json.loads(tools.propose_project("短歌の生成", empty, empty))
@@ -129,10 +129,10 @@ def test_ゴールと説明がなくても_プロジェクト名だけで提案�
     )
 
 
-def test_改行を含むプロジェクト名は_一行にする(
+def test_改行を含むタイトルは_一行にする(
     tools: ProjectTools, create_project: CreateProject
 ) -> None:
-    """カードの入力欄は改行を取り除いて見せるので、残すと、見えている名前と違う名前で作られる"""
+    """カードの入力欄は改行を取り除いて見せるので、残すと、見えているタイトルと違うタイトルで作られる"""
     proposed = json.loads(tools.propose_project("短歌の\n\n 生成\r\n入門"))
     assert proposed["title"] == "短歌の 生成 入門"
 
@@ -249,7 +249,7 @@ def test_ゴールや説明を空にすると_ないものにする(
     assert json.loads(tools.read_project())[field] is None
 
 
-def test_別の会話でゴールだけを変えても_先に変えたプロジェクト名が残る(
+def test_別の会話でゴールだけを変えても_先に変えたタイトルが残る(
     tools: ProjectTools,
     create_project: CreateProject,
     repo: ProjectRepository,
@@ -339,7 +339,7 @@ def test_変えるものがなければ断る(tools: ProjectTools, create_projec
         ({"title": "短歌", "description": "あ" * (MAX_DESCRIPTION_LENGTH + 1)}, "too_long"),
     ],
 )
-def test_空のプロジェクト名や長すぎる文は断り_何も変えない(
+def test_空のタイトルや長すぎる文は断り_何も変えない(
     tools: ProjectTools, create_project: CreateProject, content: dict[str, str], reason: str
 ) -> None:
     _refused(tools.propose_project(**content), reason)

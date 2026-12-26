@@ -13,7 +13,7 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
 @dataclass(frozen=True)
 class ProjectContent:
-    """プロジェクトの名前とゴールと説明。どれも前後の空白がなく、空でない。名前は一行
+    """プロジェクトのタイトルとゴールと説明。どれも前後の空白がなく、空でない。タイトルは一行
 
     goal は、まだ決まっていなければ None。description は、取り組みに固有の背景などを書いた Markdown で、
     なければ None。
@@ -25,9 +25,9 @@ class ProjectContent:
 
 
 def one_line_title(title: str) -> str:
-    """前後の空白を除き、改行を空白に替えて、一行の名前にする
+    """前後の空白を除き、改行を空白に替えて、一行のタイトルにする
 
-    カードの入力欄は一行で、改行を取り除いて見せるため、残すと、見えている名前と違う名前で保存される。
+    カードの入力欄は一行で、改行を取り除いて見せるため、残すと、見えているタイトルと違うタイトルで保存される。
     """
     return " ".join(line.strip() for line in title.splitlines() if line.strip())
 
