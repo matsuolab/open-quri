@@ -1,17 +1,17 @@
-# 学ぶ人が自分のテーマに取り組むための箱。テーマと目標を持ち、会話が属する
+# 学ぶ人がゴールに向けて取り組む学習のまとまり。名前・ゴール・説明を持ち、会話が属する
 ProjectListItem:
   type: object
   required:
     - id
-    - theme
+    - title
   properties:
     id:
       type: string
       format: uuid
       description: プロジェクトの ID
-    theme:
+    title:
       type: string
-      description: 学ぶ人が取り組むテーマ。一覧の名前にも使う
+      description: プロジェクト名
       example: 短歌の生成
 ProjectListResponse:
   type: object
@@ -42,24 +42,31 @@ Project:
   type: object
   required:
     - id
-    - theme
+    - title
     - goal
+    - description
     - threads
   properties:
     id:
       type: string
       format: uuid
       description: プロジェクトの ID
-    theme:
+    title:
       type: string
-      description: 学ぶ人が取り組むテーマ
+      description: プロジェクト名
       example: 短歌の生成
     goal:
       anyOf:
         - type: string
         - type: 'null'
-      description: テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null
+      description: 学ぶ人が到達したい状態。まだ決まっていなければ null
       example: 自分の短歌を学習させて、短歌を 10 首作る
+    description:
+      anyOf:
+        - type: string
+        - type: 'null'
+      description: この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。なければ null
+      example: "## 学習の背景\n\n- 線形代数は履修済み"
     threads:
       type: array
       description: プロジェクトに属する会話の一覧（最後に話した順）
@@ -101,43 +108,58 @@ ProjectProposalBase:
   type: object
   required:
     - id
-    - theme
+    - title
     - goal
+    - description
   properties:
     id:
       type: string
       format: uuid
       description: 提案の ID
-    theme:
+    title:
       type: string
-      description: 提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ
+      description: 提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前
       example: 短歌の生成
     goal:
       anyOf:
         - type: string
         - type: 'null'
-      description: 提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null
+      description: 提案したゴール。受け入れた後は、プロジェクトを作ったときのゴール。まだ決まっていなければ null
       example: 自分の短歌を学習させて、短歌を 10 首作る
+    description:
+      anyOf:
+        - type: string
+        - type: 'null'
+      description: 提案した説明（Markdown）。受け入れた後は、プロジェクトを作ったときの説明。なければ null
+      example: "## 学習の背景\n\n- 線形代数は履修済み"
 AcceptProjectProposalRequest:
   type: object
-  description: プロジェクトにするテーマと目標。学ぶ人が提案を書き換えていれば、書き換えた後のもの
+  description: 作るプロジェクトの内容。学ぶ人が提案を書き換えていれば、書き換えた後のもの
   required:
-    - theme
+    - title
     - goal
+    - description
   properties:
-    theme:
+    title:
       type: string
       maxLength: 100
       pattern: '\S'
-      description: 取り組むテーマ。前後の空白は除く。空白だけにはできない
+      description: プロジェクト名。前後の空白は除く。空白だけにはできない
       example: 短歌の生成
     goal:
       type:
         - string
         - 'null'
       maxLength: 500
-      description: できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
+      description: 学ぶ人が到達したい状態。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
       example: 自分の短歌を学習させて、短歌を 10 首作る
+    description:
+      type:
+        - string
+        - 'null'
+      maxLength: 2000
+      description: この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。前後の空白は除く。なければ null で、空白だけなら null として扱う
+      example: "## 学習の背景\n\n- 線形代数は履修済み"
 UnacceptedProjectProposal:
   allOf:
     - $ref: '#/ProjectProposalBase'

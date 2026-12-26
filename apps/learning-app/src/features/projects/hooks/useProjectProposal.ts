@@ -3,7 +3,7 @@ import type { components } from '@quri/contracts/desktop-types'
 import { $desktopApi } from '@/lib/desktop-api'
 import { useProjectsRefetch } from './useProjectsRefetch'
 
-/** プロジェクトにするテーマと目標 */
+/** 作るプロジェクトの内容 */
 export type ProjectContent = components['schemas']['AcceptProjectProposalRequest']
 
 /** AI がチャットに出したプロジェクトの提案と、受け入れる・見送る操作 */

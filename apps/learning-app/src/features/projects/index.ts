@@ -1,3 +1,4 @@
+export { ProjectDescription } from './components/ProjectDescription'
 export { ProjectProposal } from './components/ProjectProposal'
 export { useProject } from './hooks/useProject'
 export { useProjects } from './hooks/useProjects'

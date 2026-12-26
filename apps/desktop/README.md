@@ -128,10 +128,11 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 | スライドの 1 枚 | slide | `insert_slides`・`delete_slides`、結果の `slide_count`（枚数） |
 | 原稿 | source（スライドは Marp の Markdown） | 保存する側の `source`。API の応答では種類ごとに `markdown`（スライド・テキスト教材）か `html`（HTML教材） |
 | 手元のフォルダ（学ぶ人が選んだ、AI に読ませてよいフォルダ） | local folder | `LocalFolders`、`local_files/`、ツールの `list_local_files`・`read_local_file` |
-| プロジェクト（学ぶ人が自分のテーマに取り組む箱。会話が属する） | project | `/v1/projects`、DB の `projects` の表、`propose_project`・`update_project`・`read_project`、`ProjectScreen` |
+| プロジェクト（学ぶ人がゴールに向けて取り組む学習のまとまり。会話が属する） | project | `/v1/projects`、DB の `projects` の表、`propose_project`・`update_project`・`read_project`、`ProjectScreen` |
 | プロジェクトの提案（AI がチャットに出す案。学ぶ人が「作る」を押すとプロジェクトになる） | project proposal。「作る」は accept、「見送る」は dismiss | `/v1/project-proposals`、DB の `project_proposals` の表、`ProjectProposal` |
-| テーマ（プロジェクトの一覧の名前にもなる） | project の `theme` | 同上 |
-| 目標（決まっていなくてもよい） | project の `goal` | 同上 |
+| プロジェクト名（必須） | project の `title` | `/v1/projects`、DB の `projects`・`project_proposals` の表 |
+| ゴール（プロジェクト全体で到達したい状態。任意。個々の知識やスキルの「学習目標」とは呼び分ける） | project の `goal` | 同上 |
+| 説明（背景、前提知識、制約、方針などを書いた Markdown。任意） | project の `description` | 同上 |
 | チャット | thread（文書とコメントでは「会話」） | `/v1/threads`、`/v1/projects/{project_id}/threads` |
 
 ## 起動

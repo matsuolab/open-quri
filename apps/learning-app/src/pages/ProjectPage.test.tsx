@@ -64,8 +64,9 @@ describe('ProjectPage', () => {
     mockGet.mockResolvedValue(
       respond({
         id: PROJECT_ID,
-        theme: '短歌の生成',
+        title: '短歌の生成',
         goal: null,
+        description: null,
         threads: [{ id: 'thread-1', title: '最初のチャット' }],
       })
     )

@@ -1,7 +1,7 @@
 """プロジェクトと、プロジェクトに属する会話を、デスクトップ版の DB に保存する"""
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from threading import Lock
 from typing import TypedDict
@@ -11,19 +11,30 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
 
 @dataclass(frozen=True)
-class Project:
-    """学ぶ人が取り組むテーマと、その目標（まだ決まっていなければ None）"""
+class ProjectContent:
+    """プロジェクトの名前とゴールと説明。どれも前後の空白がなく、空でない
 
-    id: UUID
-    theme: str
+    goal は、まだ決まっていなければ None。description は、取り組みに固有の背景などを書いた Markdown で、
+    なければ None。
+    """
+
+    title: str
     goal: str | None
+    description: str | None
+
+
+@dataclass(frozen=True)
+class Project:
+    id: UUID
+    content: ProjectContent
 
 
 class ProjectChanges(TypedDict, total=False):
-    """プロジェクトの変える項目。変えない項目は入れない（目標の None は、決まっていないものに戻す）"""
+    """プロジェクトの変える項目。変えない項目は入れない（None は、ないものに戻す）"""
 
-    theme: str
+    title: str
     goal: str | None
+    description: str | None
 
 
 @dataclass(frozen=True)
@@ -32,8 +43,12 @@ class ProjectThread:
     title: str
 
 
+def to_content(row: sqlite3.Row) -> ProjectContent:
+    return ProjectContent(title=row["title"], goal=row["goal"], description=row["description"])
+
+
 def _to_project(row: sqlite3.Row) -> Project:
-    return Project(id=UUID(row["external_id"]), theme=row["theme"], goal=row["goal"])
+    return Project(id=UUID(row["external_id"]), content=to_content(row))
 
 
 class ProjectRepository:
@@ -61,29 +76,25 @@ class ProjectRepository:
             current = self._find_of_thread(thread_id)
             if current is None:
                 return None
-            project = Project(
-                id=current.id,
-                theme=changes.get("theme", current.theme),
-                goal=changes.get("goal", current.goal),
-            )
+            content = replace(current.content, **changes)
             self._conn.execute(
-                "UPDATE projects SET theme = ?, goal = ? WHERE external_id = ?",
-                (project.theme, project.goal, str(project.id)),
+                "UPDATE projects SET title = ?, goal = ?, description = ? WHERE external_id = ?",
+                (content.title, content.goal, content.description, str(current.id)),
             )
-        return project
+        return Project(id=current.id, content=content)
 
     def list_projects(self) -> tuple[Project, ...]:
         """新しく作った順に返す"""
         with self._lock:
             rows = self._conn.execute(
-                "SELECT external_id, theme, goal FROM projects ORDER BY id DESC"
+                "SELECT external_id, title, goal, description FROM projects ORDER BY id DESC"
             ).fetchall()
         return tuple(_to_project(row) for row in rows)
 
     def get(self, project_id: UUID) -> Project | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT external_id, theme, goal FROM projects WHERE external_id = ?",
+                "SELECT external_id, title, goal, description FROM projects WHERE external_id = ?",
                 (str(project_id),),
             ).fetchone()
         return None if row is None else _to_project(row)
@@ -123,7 +134,7 @@ class ProjectRepository:
 
     def _find_of_thread(self, thread_id: ThreadId) -> Project | None:
         row = self._conn.execute(
-            "SELECT p.external_id, p.theme, p.goal FROM projects p "
+            "SELECT p.external_id, p.title, p.goal, p.description FROM projects p "
             "JOIN threads t ON t.project_id = p.id WHERE t.external_id = ?",
             (str(thread_id.value),),
         ).fetchone()

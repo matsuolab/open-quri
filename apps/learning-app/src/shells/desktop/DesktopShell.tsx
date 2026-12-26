@@ -24,7 +24,7 @@ function DesktopShellContent() {
   const projects = useProjects()
   const refetchProjects = useProjectsRefetch()
   const pageTitle = useCurrentPageTitle()
-  const title = projects?.find((project) => project.id === projectId)?.theme ?? pageTitle
+  const title = projects?.find((project) => project.id === projectId)?.title ?? pageTitle
   const aside = useDesktopAside()
   const platform = useDesktopPlatform()
 

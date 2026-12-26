@@ -1,5 +1,6 @@
 """AI が会話の中に出したプロジェクトの案を読み、受け入れ、見送る API（デスクトップ版だけの API）"""
 
+from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from quri_desktop_backend.project.proposals import (
     ProposalClosedError,
     ProposalRepository,
 )
+from quri_desktop_backend.project.repository import ProjectContent
 
 router = APIRouter(prefix="/v1/project-proposals", tags=["projects"])
 
@@ -37,7 +39,7 @@ def _response(proposal: Proposal | None) -> ProjectProposalModel:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Project proposal not found"
         )
-    body = {"id": proposal.id, "theme": proposal.theme, "goal": proposal.goal}
+    body = {"id": proposal.id, **asdict(proposal.content)}
     match proposal.state:
         case Accepted(project_id):
             return ProjectProposalModel(
@@ -62,9 +64,13 @@ def get_project_proposal(proposal_id: UUID, repo: ProposalRepoDep) -> ProjectPro
 def accept_project_proposal(
     proposal_id: UUID, request: AcceptProjectProposalRequest, repo: ProposalRepoDep
 ) -> ProjectProposalModel:
-    goal = (request.goal or "").strip() or None
+    content = ProjectContent(
+        title=request.title.strip(),
+        goal=(request.goal or "").strip() or None,
+        description=(request.description or "").strip() or None,
+    )
     try:
-        return _response(repo.accept(proposal_id, theme=request.theme.strip(), goal=goal))
+        return _response(repo.accept(proposal_id, content))
     except ProposalClosedError as exc:
         raise _closed() from exc
 

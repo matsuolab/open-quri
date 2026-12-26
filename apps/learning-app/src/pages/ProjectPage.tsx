@@ -32,8 +32,9 @@ function ProjectContent({ projectId }: Readonly<{ projectId: string }>) {
 
   return (
     <ProjectScreen
-      theme={project.theme}
+      title={project.title}
       goal={project.goal}
+      description={project.description}
       chats={project.threads}
       starting={isPending}
       startError={tooLong ? 'too_long' : createError}

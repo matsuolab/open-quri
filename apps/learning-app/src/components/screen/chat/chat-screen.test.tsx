@@ -1097,7 +1097,7 @@ describe('ChatScreen 回答のない質問', () => {
 })
 
 describe('ChatScreen の、回答を待つ間に書き込めるツールのカード', () => {
-  const ThemeField = () => <input aria-label="テーマ" />
+  const TitleField = () => <input aria-label="プロジェクト名" />
 
   it.each([
     ['回答が届いて終わる', true],
@@ -1116,7 +1116,7 @@ describe('ChatScreen の、回答を待つ間に書き込めるツールのカ�
     const question: ChatMessageItem = { id: 'q', role: 'user', content: 'テーマは短歌' }
     const answer: ChatMessageItem = { id: 'a', role: 'assistant', content: '回答' }
     const chat = (messages: ChatMessageItem[], live: boolean) => (
-      <PlatformProvider value={{ ProjectProposal: ThemeField }}>
+      <PlatformProvider value={{ ProjectProposal: TitleField }}>
         <ChatScreen
           messages={messages}
           isLoading={live}
@@ -1128,19 +1128,19 @@ describe('ChatScreen の、回答を待つ間に書き込めるツールのカ�
       </PlatformProvider>
     )
     const { rerender } = render(chat([question], true))
-    const theme = screen.getByRole('textbox', { name: 'テーマ' })
-    await userEvent.type(theme, '俳句')
+    const title = screen.getByRole('textbox', { name: 'プロジェクト名' })
+    await userEvent.type(title, '俳句')
 
     if (answered) {
       rerender(chat([question, answer], true))
-      expect(theme).toHaveFocus()
+      expect(title).toHaveFocus()
       rerender(chat([question, { ...answer, traceSteps }], false))
     } else {
       rerender(chat([{ ...question, traceSteps }], false))
     }
 
-    expect(theme).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'テーマ' })).toHaveValue('俳句')
+    expect(title).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'プロジェクト名' })).toHaveValue('俳句')
   })
 })
 
@@ -1150,7 +1150,7 @@ describe('ChatScreen の、断られたプロジェクトのツール', () => {
     toolCallId,
     toolName,
     status: 'completed' as const,
-    input: { theme: '短歌' },
+    input: { title: '短歌' },
     output: { result: JSON.stringify(result) },
   })
   const refused = step('call-1', 'update_project', { status: 'refused', reason: 'too_long' })

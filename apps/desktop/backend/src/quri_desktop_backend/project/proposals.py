@@ -12,6 +12,8 @@ from uuid import UUID, uuid4
 
 from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
+from quri_desktop_backend.project.repository import ProjectContent, to_content
+
 
 @dataclass(frozen=True)
 class Unaccepted:
@@ -35,8 +37,7 @@ class Proposal:
     """プロジェクトの案と、学ぶ人の返事"""
 
     id: UUID
-    theme: str
-    goal: str | None
+    content: ProjectContent
     state: Unaccepted | Accepted
 
 
@@ -52,8 +53,8 @@ class ProposalClosedError(Exception):
 
 
 _SELECT = """
-SELECT pp.id AS row_id, pp.thread_id, pp.external_id, pp.theme, pp.goal, pp.dismissed,
-       p.external_id AS project_external_id, t.project_id IS NOT NULL AS thread_in_project
+SELECT pp.id AS row_id, pp.thread_id, pp.external_id, pp.title, pp.goal, pp.description,
+       pp.dismissed, p.external_id AS project_external_id, t.project_id IS NOT NULL AS thread_in_project
 FROM project_proposals pp
 JOIN threads t ON t.id = pp.thread_id
 LEFT JOIN projects p ON p.id = pp.project_id
@@ -81,7 +82,7 @@ def _to_proposal(row: sqlite3.Row) -> Proposal:
         state = Unaccepted("closed")
     else:
         state = Unaccepted("dismissed" if row["dismissed"] else "open")
-    return Proposal(id=UUID(row["external_id"]), theme=row["theme"], goal=row["goal"], state=state)
+    return Proposal(id=UUID(row["external_id"]), content=to_content(row), state=state)
 
 
 class ProposalRepository:
@@ -98,9 +99,7 @@ class ProposalRepository:
             self._conn.execute("BEGIN IMMEDIATE")
             yield
 
-    def propose(
-        self, thread_id: ThreadId, *, theme: str, goal: str | None
-    ) -> Proposal | NotProposed:
+    def propose(self, thread_id: ThreadId, content: ProjectContent) -> Proposal | NotProposed:
         """会話に提案を出す。学ぶ人が見送った会話には、もう出さない
 
         前の提案にも返事できるままにする。質問を編集した回答が失敗すると、画面は編集前の枝に戻り、
@@ -114,11 +113,19 @@ class ProposalRepository:
                 return NotProposed.ALREADY_IN_PROJECT
             if self._dismissed_in_thread(thread_id) is not None:
                 return NotProposed.DISMISSED
-            proposal = Proposal(id=uuid4(), theme=theme, goal=goal, state=Unaccepted("open"))
+            proposal = Proposal(id=uuid4(), content=content, state=Unaccepted("open"))
             self._conn.execute(
-                "INSERT INTO project_proposals (external_id, thread_id, theme, goal, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (str(proposal.id), thread["id"], theme, goal, datetime.now(UTC).isoformat()),
+                "INSERT INTO project_proposals "
+                "(external_id, thread_id, title, goal, description, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(proposal.id),
+                    thread["id"],
+                    content.title,
+                    content.goal,
+                    content.description,
+                    datetime.now(UTC).isoformat(),
+                ),
             )
         return proposal
 
@@ -142,8 +149,8 @@ class ProposalRepository:
         with self._lock:
             return self._get(proposal_id)
 
-    def accept(self, proposal_id: UUID, *, theme: str, goal: str | None) -> Proposal | None:
-        """渡したテーマと目標でプロジェクトを作り、提案の出た会話を入れる。提案がなければ None を返す
+    def accept(self, proposal_id: UUID, content: ProjectContent) -> Proposal | None:
+        """渡した内容でプロジェクトを作り、提案の出た会話を入れる。提案がなければ None を返す
 
         提案の内容も、作ったときのものに置き換える。もう受け入れていれば、何も作らず、置き換えない。
 
@@ -161,17 +168,30 @@ class ProposalRepository:
                 raise ProposalClosedError
             project_id = uuid4()
             created = self._conn.execute(
-                "INSERT INTO projects (external_id, theme, goal, created_at) VALUES (?, ?, ?, ?)",
-                (str(project_id), theme, goal, datetime.now(UTC).isoformat()),
+                "INSERT INTO projects (external_id, title, goal, description, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    str(project_id),
+                    content.title,
+                    content.goal,
+                    content.description,
+                    datetime.now(UTC).isoformat(),
+                ),
             )
             self._conn.execute(
                 "UPDATE threads SET project_id = ? WHERE id = ?",
                 (created.lastrowid, row["thread_id"]),
             )
             self._conn.execute(
-                "UPDATE project_proposals SET project_id = ?, theme = ?, goal = ?, dismissed = 0 "
-                "WHERE id = ?",
-                (created.lastrowid, theme, goal, row["row_id"]),
+                "UPDATE project_proposals SET project_id = ?, title = ?, goal = ?, "
+                "description = ?, dismissed = 0 WHERE id = ?",
+                (
+                    created.lastrowid,
+                    content.title,
+                    content.goal,
+                    content.description,
+                    row["row_id"],
+                ),
             )
             return self._get(proposal_id)
 

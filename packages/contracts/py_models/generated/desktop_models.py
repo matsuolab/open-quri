@@ -10,10 +10,10 @@ from pydantic import AwareDatetime, BaseModel, Field, RootModel
 
 
 class AcceptProjectProposalRequest(BaseModel):
-    theme: Annotated[
+    title: Annotated[
         str,
         Field(
-            description="取り組むテーマ。前後の空白は除く。空白だけにはできない",
+            description="プロジェクト名。前後の空白は除く。空白だけにはできない",
             examples=["短歌の生成"],
             max_length=100,
             pattern="\\S",
@@ -22,9 +22,17 @@ class AcceptProjectProposalRequest(BaseModel):
     goal: Annotated[
         str | None,
         Field(
-            description="できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う",
+            description="学ぶ人が到達したい状態。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う",
             examples=["自分の短歌を学習させて、短歌を 10 首作る"],
             max_length=500,
+        ),
+    ]
+    description: Annotated[
+        str | None,
+        Field(
+            description="この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。前後の空白は除く。なければ null で、空白だけなら null として扱う",
+            examples=["## 学習の背景\n\n- 線形代数は履修済み"],
+            max_length=2000,
         ),
     ]
 
@@ -152,31 +160,32 @@ class Status1(StrEnum):
 
 class ProjectProposalBase(BaseModel):
     id: Annotated[UUID, Field(description="提案の ID")]
-    theme: Annotated[
+    title: Annotated[
         str,
         Field(
-            description="提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ",
+            description="提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前",
             examples=["短歌の生成"],
         ),
     ]
     goal: Annotated[
         str | None,
         Field(
-            description="提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null",
+            description="提案したゴール。受け入れた後は、プロジェクトを作ったときのゴール。まだ決まっていなければ null",
             examples=["自分の短歌を学習させて、短歌を 10 首作る"],
+        ),
+    ]
+    description: Annotated[
+        str | None,
+        Field(
+            description="提案した説明（Markdown）。受け入れた後は、プロジェクトを作ったときの説明。なければ null",
+            examples=["## 学習の背景\n\n- 線形代数は履修済み"],
         ),
     ]
 
 
 class ProjectListItem(BaseModel):
     id: Annotated[UUID, Field(description="プロジェクトの ID")]
-    theme: Annotated[
-        str,
-        Field(
-            description="学ぶ人が取り組むテーマ。一覧の名前にも使う",
-            examples=["短歌の生成"],
-        ),
-    ]
+    title: Annotated[str, Field(description="プロジェクト名", examples=["短歌の生成"])]
 
 
 class ArtifactBase(BaseModel):
@@ -213,14 +222,19 @@ class ArtifactListItem(BaseModel):
 
 class Project(BaseModel):
     id: Annotated[UUID, Field(description="プロジェクトの ID")]
-    theme: Annotated[
-        str, Field(description="学ぶ人が取り組むテーマ", examples=["短歌の生成"])
-    ]
+    title: Annotated[str, Field(description="プロジェクト名", examples=["短歌の生成"])]
     goal: Annotated[
         str | None,
         Field(
-            description="テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null",
+            description="学ぶ人が到達したい状態。まだ決まっていなければ null",
             examples=["自分の短歌を学習させて、短歌を 10 首作る"],
+        ),
+    ]
+    description: Annotated[
+        str | None,
+        Field(
+            description="この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。なければ null",
+            examples=["## 学習の背景\n\n- 線形代数は履修済み"],
         ),
     ]
     threads: Annotated[

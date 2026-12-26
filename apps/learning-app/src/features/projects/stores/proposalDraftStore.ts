@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 
-/** 学ぶ人が書き換えている途中の、提案のテーマと目標 */
+/** 学ぶ人が書き換えている途中の、提案の内容 */
 export interface ProposalDraft {
-  theme: string
+  title: string
   goal: string
+  description: string
 }
 
 interface ProposalDraftState {

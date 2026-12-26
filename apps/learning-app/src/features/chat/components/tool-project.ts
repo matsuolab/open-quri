@@ -38,7 +38,7 @@ function isWithheldProposal(step: TraceStepItem | ToolStep): boolean {
 
 /** update_project が変えようとした項目。渡さないか null の項目は変わらない */
 function changedFieldsOf(step: ToolStep): string[] {
-  return ['theme', 'goal'].filter((field) => step.input?.[field] != null)
+  return ['title', 'goal', 'description'].filter((field) => step.input?.[field] != null)
 }
 
 /** 断られた変更のうち、その後の呼び出しで、変えようとした項目をすべて保存できたものか。項目が分からなければ、変わらなかったことを隠さない */

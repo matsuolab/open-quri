@@ -336,7 +336,13 @@ describe('ToolStepCollapsible のプロジェクトのツール', () => {
     status: 'completed',
     output: { result: JSON.stringify(result) },
   })
-  const saved = { status: 'saved', project_id: PROJECT_ID, theme: '短歌の生成', goal: null }
+  const saved = {
+    status: 'saved',
+    project_id: PROJECT_ID,
+    title: '短歌の生成',
+    goal: null,
+    description: null,
+  }
 
   it('変更を保存したら、したことを出し、そのプロジェクトを開ける', async () => {
     const openProject = vi.fn()
@@ -369,7 +375,13 @@ describe('ToolStepCollapsible のプロジェクトのツール', () => {
   })
 
   it('提案したら、返事のできるカードを出す', () => {
-    const proposed = { status: 'proposed', proposal_id: 'proposal-1', theme: '短歌', goal: null }
+    const proposed = {
+      status: 'proposed',
+      proposal_id: 'proposal-1',
+      title: '短歌',
+      goal: null,
+      description: null,
+    }
     render(
       <PlatformProvider value={{ ProjectProposal: ({ proposalId }) => <p>提案 {proposalId}</p> }}>
         <ToolStepCollapsible step={projectStep('propose_project', proposed)} />

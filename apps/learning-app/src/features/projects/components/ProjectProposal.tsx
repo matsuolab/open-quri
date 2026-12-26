@@ -3,13 +3,15 @@ import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { useTranslation } from '@/i18n/messages'
+import { useTranslation, type MessageKey } from '@/i18n/messages'
 import { usePlatform } from '@/lib/platform'
 import { useProjectProposal, type ProjectContent } from '../hooks/useProjectProposal'
-import { useProposalDraftStore } from '../stores/proposalDraftStore'
+import { useProposalDraftStore, type ProposalDraft } from '../stores/proposalDraftStore'
+import { ProjectDescription } from './ProjectDescription'
 
-const MAX_THEME_LENGTH = 100
+const MAX_TITLE_LENGTH = 100
 const MAX_GOAL_LENGTH = 500
+const MAX_DESCRIPTION_LENGTH = 2000
 
 /** AI がチャットに出したプロジェクトの提案。学ぶ人が「作る」を押すまで、プロジェクトはできない */
 export function ProjectProposal({ proposalId }: Readonly<{ proposalId: string }>) {
@@ -65,15 +67,23 @@ function ProposalContent({ content }: Readonly<{ content: ProjectContent }>) {
   const t = useTranslation()
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-      <dt className="text-muted-foreground">{t('project_theme_heading')}</dt>
+      <dt className="text-muted-foreground">{t('project_title_heading')}</dt>
       <dd dir="auto" className="min-w-0 break-words">
-        {content.theme}
+        {content.title}
       </dd>
       {content.goal !== null && (
         <>
           <dt className="text-muted-foreground">{t('project_goal_heading')}</dt>
           <dd dir="auto" className="min-w-0 break-words whitespace-pre-wrap">
             {content.goal}
+          </dd>
+        </>
+      )}
+      {content.description !== null && (
+        <>
+          <dt className="text-muted-foreground">{t('project_description_heading')}</dt>
+          <dd className="min-w-0">
+            <ProjectDescription markdown={content.description} />
           </dd>
         </>
       )}
@@ -105,62 +115,85 @@ function ProposalReply({
   const id = useId()
   const savedDraft = useProposalDraftStore((state) => state.drafts[proposed.id])
   const setDraft = useProposalDraftStore((state) => state.setDraft)
-  const draft = savedDraft ?? { theme: proposed.theme, goal: proposed.goal ?? '' }
-  const theme = draft.theme.trim()
+  const draft = savedDraft ?? {
+    title: proposed.title,
+    goal: proposed.goal ?? '',
+    description: proposed.description ?? '',
+  }
+  const title = draft.title.trim()
   const goal = draft.goal.trim()
+  const description = draft.description.trim()
 
-  let themeError: string | null = null
-  if (theme === '') themeError = t('project_proposal_theme_required')
-  else if (lengthOf(theme) > MAX_THEME_LENGTH)
-    themeError = t('project_proposal_theme_too_long', { max: MAX_THEME_LENGTH })
-  const goalError =
-    lengthOf(goal) > MAX_GOAL_LENGTH
-      ? t('project_proposal_goal_too_long', { max: MAX_GOAL_LENGTH })
-      : null
+  const tooLong = (text: string, max: number, message: MessageKey) =>
+    lengthOf(text) > max ? t(message, { max }) : null
+  const errors: Record<keyof ProposalDraft, string | null> = {
+    title:
+      title === ''
+        ? t('project_proposal_title_required')
+        : tooLong(title, MAX_TITLE_LENGTH, 'project_proposal_title_too_long'),
+    goal: tooLong(goal, MAX_GOAL_LENGTH, 'project_proposal_goal_too_long'),
+    description: tooLong(
+      description,
+      MAX_DESCRIPTION_LENGTH,
+      'project_proposal_description_too_long'
+    ),
+  }
 
-  const fieldProps = (name: 'theme' | 'goal', error: string | null) => ({
+  const fieldProps = (name: keyof ProposalDraft) => ({
     id: `${id}-${name}`,
     dir: 'auto',
     value: draft[name],
     readOnly: isReplying,
-    'aria-invalid': error !== null,
-    'aria-describedby': error === null ? undefined : `${id}-${name}-error`,
+    'aria-invalid': errors[name] !== null,
+    'aria-describedby': errors[name] === null ? undefined : `${id}-${name}-error`,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setDraft(proposed.id, { ...draft, [name]: event.target.value }),
   })
-  const errorOf = (name: 'theme' | 'goal', error: string | null) =>
-    error !== null && (
-      <p id={`${id}-${name}-error`} className="mt-1 text-xs text-destructive">
-        {error}
-      </p>
-    )
+  const row = (name: keyof ProposalDraft, label: string, input: React.ReactNode) => (
+    <>
+      <label htmlFor={`${id}-${name}`} className="pt-2 text-muted-foreground">
+        {label}
+      </label>
+      <div className="min-w-0">
+        {input}
+        {errors[name] !== null && (
+          <p id={`${id}-${name}-error`} className="mt-1 text-xs text-destructive">
+            {errors[name]}
+          </p>
+        )}
+      </div>
+    </>
+  )
 
   return (
     <>
       <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        <label htmlFor={`${id}-theme`} className="pt-2 text-muted-foreground">
-          {t('project_theme_heading')}
-        </label>
-        <div className="min-w-0">
-          <Input {...fieldProps('theme', themeError)} className="rounded-xl px-3" />
-          {errorOf('theme', themeError)}
-        </div>
-        <label htmlFor={`${id}-goal`} className="pt-2 text-muted-foreground">
-          {t('project_goal_heading')}
-        </label>
-        <div className="min-w-0">
+        {row(
+          'title',
+          t('project_title_heading'),
+          <Input {...fieldProps('title')} className="rounded-xl px-3" />
+        )}
+        {row(
+          'goal',
+          t('project_goal_heading'),
           <Textarea
-            {...fieldProps('goal', goalError)}
+            {...fieldProps('goal')}
             rows={1}
             placeholder={t('project_proposal_goal_placeholder')}
             className="min-h-9 resize-none px-3"
           />
-          {errorOf('goal', goalError)}
-        </div>
+        )}
+        {row(
+          'description',
+          t('project_description_heading'),
+          <Textarea
+            {...fieldProps('description')}
+            placeholder={t('project_proposal_description_placeholder')}
+            className="max-h-60 resize-none px-3"
+          />
+        )}
       </div>
-      {onDismiss && (
-        <p className="text-xs text-muted-foreground">{t('project_proposal_description')}</p>
-      )}
+      {onDismiss && <p className="text-xs text-muted-foreground">{t('project_proposal_effect')}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {isReplyError && (
           <p role="alert" className="text-xs text-destructive">
@@ -175,8 +208,8 @@ function ProposalReply({
         <Button
           size="sm"
           variant={onDismiss ? 'default' : 'outline'}
-          disabled={isReplying || themeError !== null || goalError !== null}
-          onClick={() => onAccept({ theme, goal: goal || null })}
+          disabled={isReplying || Object.values(errors).some((error) => error !== null)}
+          onClick={() => onAccept({ title, goal: goal || null, description: description || null })}
         >
           {t('project_proposal_accept')}
         </Button>

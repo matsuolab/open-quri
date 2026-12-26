@@ -21,7 +21,12 @@ vi.mock('@/lib/desktop-api', async () => {
 
 const PROPOSAL_ID = '77777777-7777-7777-7777-777777777777'
 const PROJECT_ID = '55555555-5555-5555-5555-555555555555'
-const content = { id: PROPOSAL_ID, theme: '短歌の生成', goal: '短歌を10首作る' }
+const written = {
+  title: '短歌の生成',
+  goal: '短歌を10首作る',
+  description: '## 学習の背景\n\n- 線形代数は履修済み',
+}
+const content = { id: PROPOSAL_ID, ...written }
 const accepted = { ...content, status: 'accepted', project_id: PROJECT_ID }
 
 const respond = (data: unknown) => ({ data, response: new Response(null, { status: 200 }) })
@@ -54,7 +59,7 @@ describe('ProjectProposal', () => {
     useProposalDraftStore.setState({ drafts: {} })
   })
 
-  it('テーマと目標を見せ、「作る」を押すと作って、そのプロジェクトを開ける', async () => {
+  it('内容を見せ、「作る」を押すと作って、そのプロジェクトを開ける', async () => {
     serve({ ...content, status: 'open' })
     mockPost.mockImplementation(async () => {
       serve(accepted)
@@ -63,8 +68,9 @@ describe('ProjectProposal', () => {
     const { openProject, invalidate } = renderProposal()
 
     expect(await screen.findByText('プロジェクトを作りますか？')).toBeInTheDocument()
-    expect(field('テーマ')).toHaveValue('短歌の生成')
-    expect(field('目標')).toHaveValue('短歌を10首作る')
+    expect(field('プロジェクト名')).toHaveValue('短歌の生成')
+    expect(field('ゴール')).toHaveValue('短歌を10首作る')
+    expect(field('説明')).toHaveValue(written.description)
     expect(mockPost).not.toHaveBeenCalled()
 
     await userEvent.click(await button('作る'))
@@ -74,9 +80,11 @@ describe('ProjectProposal', () => {
       '/v1/project-proposals/{proposal_id}/accept',
       expect.objectContaining({
         params: { path: { proposal_id: PROPOSAL_ID } },
-        body: { theme: '短歌の生成', goal: '短歌を10首作る' },
+        body: written,
       })
     )
+    // 説明は Markdown として描く
+    expect(screen.getByRole('heading', { name: '学習の背景' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '作る' })).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     // サイドバーの一覧にも出す
@@ -123,39 +131,46 @@ describe('ProjectProposal', () => {
     renderProposal()
     await button('作る')
 
-    await userEvent.clear(field('テーマ'))
-    await userEvent.type(field('テーマ'), ' 俳句の生成 ')
-    await userEvent.clear(field('目標'))
+    await userEvent.clear(field('プロジェクト名'))
+    await userEvent.type(field('プロジェクト名'), ' 俳句の生成 ')
+    await userEvent.clear(field('ゴール'))
+    fireEvent.change(field('説明'), { target: { value: '\n期限は1か月\n' } })
     await userEvent.click(await button('作る'))
 
     expect(await screen.findByText('プロジェクトを作りました')).toBeInTheDocument()
     expect(mockPost).toHaveBeenCalledExactlyOnceWith(
       expect.any(String),
-      expect.objectContaining({ body: { theme: '俳句の生成', goal: null } })
+      expect.objectContaining({
+        body: { title: '俳句の生成', goal: null, description: '期限は1か月' },
+      })
     )
     expect(screen.getByText('俳句の生成')).toBeInTheDocument()
-    expect(screen.queryByText('目標')).not.toBeInTheDocument()
+    expect(screen.getByText('期限は1か月')).toBeInTheDocument()
+    expect(screen.queryByText('ゴール')).not.toBeInTheDocument()
   })
 
-  it('目標が決まっていない提案にも、目標を書き足せる', async () => {
-    serve({ ...content, goal: null, status: 'open' })
+  it('ゴールも説明もない提案に、ゴールを書き足せる', async () => {
+    serve({ ...content, goal: null, description: null, status: 'open' })
     mockPost.mockResolvedValue(respond(accepted))
     renderProposal()
     await button('作る')
 
-    await userEvent.type(field('目標'), '5句作る')
+    await userEvent.type(field('ゴール'), '5句作る')
     await userEvent.click(await button('作る'))
 
     expect(mockPost).toHaveBeenCalledExactlyOnceWith(
       expect.any(String),
-      expect.objectContaining({ body: { theme: '短歌の生成', goal: '5句作る' } })
+      expect.objectContaining({
+        body: { title: '短歌の生成', goal: '5句作る', description: null },
+      })
     )
   })
 
   it.each([
-    ['テーマ', '　 ', 'テーマを入力してください。'],
-    ['テーマ', 'あ'.repeat(101), 'テーマは100文字までです。'],
-    ['目標', 'あ'.repeat(501), '目標は500文字までです。'],
+    ['プロジェクト名', '　 ', 'プロジェクト名を入力してください。'],
+    ['プロジェクト名', 'あ'.repeat(101), 'プロジェクト名は100文字までです。'],
+    ['ゴール', 'あ'.repeat(501), 'ゴールは500文字までです。'],
+    ['説明', 'あ'.repeat(2001), '説明は2000文字までです。'],
   ])('%sが使えない内容なら、理由を見せて作れないようにする', async (name, text, reason) => {
     serve({ ...content, status: 'open' })
     renderProposal()
@@ -169,14 +184,15 @@ describe('ProjectProposal', () => {
     expect(await button('見送る')).toBeEnabled()
   })
 
-  it('100文字のテーマと500文字の目標なら作れる', async () => {
+  it('100文字のプロジェクト名と500文字のゴールと2000文字の説明なら作れる', async () => {
     serve({ ...content, status: 'open' })
     renderProposal()
     await button('作る')
 
     // 絵文字も1文字と数える
-    fireEvent.change(field('テーマ'), { target: { value: '🌸'.repeat(100) } })
-    fireEvent.change(field('目標'), { target: { value: 'あ'.repeat(500) } })
+    fireEvent.change(field('プロジェクト名'), { target: { value: '🌸'.repeat(100) } })
+    fireEvent.change(field('ゴール'), { target: { value: 'あ'.repeat(500) } })
+    fireEvent.change(field('説明'), { target: { value: 'あ'.repeat(2000) } })
 
     expect(await button('作る')).toBeEnabled()
   })
@@ -190,11 +206,11 @@ describe('ProjectProposal', () => {
     })
     renderProposal()
     await button('作る')
-    fireEvent.change(field('テーマ'), { target: { value: '俳句の生成' } })
+    fireEvent.change(field('プロジェクト名'), { target: { value: '俳句の生成' } })
 
     await userEvent.click(await button('見送る'))
     await screen.findByText('プロジェクトを作るのを見送りました')
-    expect(field('テーマ')).toHaveValue('俳句の生成')
+    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
 
     mockPost.mockResolvedValue({
       error: { detail: '失敗' },
@@ -202,7 +218,7 @@ describe('ProjectProposal', () => {
     })
     await userEvent.click(await button('作る'))
     await screen.findByRole('alert')
-    expect(field('テーマ')).toHaveValue('俳句の生成')
+    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
   })
 
   it('保存できなければ、作ったと出さずに失敗を伝え、もう一度押せる', async () => {
@@ -229,18 +245,18 @@ describe('ProjectProposal', () => {
     mockPost.mockReturnValue(reply.promise)
     const { remount } = renderProposal()
     await button('作る')
-    fireEvent.change(field('テーマ'), { target: { value: '俳句の生成' } })
+    fireEvent.change(field('プロジェクト名'), { target: { value: '俳句の生成' } })
     await userEvent.click(await button('作る'))
     expect(await button('見送る')).toBeDisabled()
 
     remount()
 
-    expect(field('テーマ')).toHaveValue('俳句の生成')
+    expect(field('プロジェクト名')).toHaveValue('俳句の生成')
     expect(await button('見送る')).toBeDisabled()
     expect(await button('作る')).toBeDisabled()
 
-    serve({ ...accepted, theme: '俳句の生成' })
-    reply.resolve(respond({ ...accepted, theme: '俳句の生成' }))
+    serve({ ...accepted, title: '俳句の生成' })
+    reply.resolve(respond({ ...accepted, title: '俳句の生成' }))
     expect(await screen.findByText('プロジェクトを作りました')).toBeInTheDocument()
   })
 

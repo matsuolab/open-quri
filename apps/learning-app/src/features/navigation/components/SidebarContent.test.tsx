@@ -167,8 +167,8 @@ describe('SidebarContent の提供終了したコース', () => {
 
   describe('プロジェクト', () => {
     const projects = [
-      { id: 'project-1', theme: '短歌の生成' },
-      { id: 'project-2', theme: '売上の予測' },
+      { id: 'project-1', title: '短歌の生成' },
+      { id: 'project-2', title: '売上の予測' },
     ]
 
     it('一覧から選んだプロジェクトの ID を通知し、開いているものを示す', async () => {
@@ -188,7 +188,9 @@ describe('SidebarContent の提供終了したコース', () => {
       render(<SidebarContent projects={{ items: [], onClick: vi.fn() }} />)
 
       expect(
-        screen.getByText('学びたいテーマをチャットで伝えると、AIがプロジェクトを提案します。')
+        screen.getByText(
+          'これから取り組みたいことをチャットで伝えると、AIがプロジェクトを提案します。'
+        )
       ).toBeInTheDocument()
     })
 

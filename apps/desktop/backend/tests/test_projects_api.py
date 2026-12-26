@@ -19,7 +19,11 @@ from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.storage.database import open_database
 from tests.credential_helpers import empty_credentials
 
-THEME = {"theme": "短歌の生成", "goal": "短歌を 10 首作る"}
+CONTENT = {
+    "title": "短歌の生成",
+    "goal": "短歌を 10 首作る",
+    "description": "## 学習の背景\n\n- 線形代数は履修済み",
+}
 
 
 async def _model(
@@ -39,7 +43,7 @@ async def _model(
     elif isinstance(last, ToolReturnPart):
         yield str(last.content)
     elif str(getattr(last, "content", "")).startswith("テーマは"):
-        yield {0: DeltaToolCall(name="propose_project", json_args=json.dumps(THEME))}
+        yield {0: DeltaToolCall(name="propose_project", json_args=json.dumps(CONTENT))}
     else:
         yield {0: DeltaToolCall(name="read_project", json_args="{}")}
 
@@ -97,7 +101,7 @@ async def _last_answer(client: AsyncClient, thread_id: str) -> str:
 
 
 async def _propose(client: AsyncClient) -> str:
-    """新しい会話でテーマを話し、AI の出した提案の ID を返す"""
+    """新しい会話で取り組みたいことを話し、AI の出した提案の ID を返す"""
     await _ask(client, "テーマは短歌の生成です")
     threads = (await client.get("/v1/threads")).json()["threads"]
     return json.loads(await _last_answer(client, threads[0]["id"]))["proposal_id"]
@@ -106,7 +110,7 @@ async def _propose(client: AsyncClient) -> str:
 async def _create_project(client: AsyncClient) -> None:
     """新しい会話で出た提案を受け入れる"""
     accepted = await client.post(
-        f"/v1/project-proposals/{await _propose(client)}/accept", json=THEME
+        f"/v1/project-proposals/{await _propose(client)}/accept", json=CONTENT
     )
     assert accepted.status_code == 200
 
@@ -116,7 +120,7 @@ async def test_提案を受け入れるまで_プロジェクトはできない(
 
     assert (await client.get(f"/v1/project-proposals/{proposal_id}")).json() == {
         "id": proposal_id,
-        **THEME,
+        **CONTENT,
         "status": "open",
     }
     assert (await client.get("/v1/projects")).json() == {"items": []}
@@ -128,23 +132,23 @@ async def test_提案を受け入れると_その会話の入ったプロジェ�
     proposal_id = await _propose(client)
     accept = f"/v1/project-proposals/{proposal_id}/accept"
 
-    accepted = (await client.post(accept, json=THEME)).json()
+    accepted = (await client.post(accept, json=CONTENT)).json()
 
     [item] = (await client.get("/v1/projects")).json()["items"]
     [thread] = (await client.get("/v1/threads")).json()["threads"]
     assert accepted == {
         "id": proposal_id,
-        **THEME,
+        **CONTENT,
         "status": "accepted",
         "project_id": item["id"],
     }
     assert (await client.get(f"/v1/projects/{item['id']}")).json() == {
         "id": item["id"],
-        **THEME,
+        **CONTENT,
         "threads": [{"id": thread["id"], "title": "テーマは短歌の生成です"}],
     }
     # 続けて押しても、2 つ目は作らない
-    assert (await client.post(accept, json=THEME)).json() == accepted
+    assert (await client.post(accept, json=CONTENT)).json() == accepted
     assert len((await client.get("/v1/projects")).json()["items"]) == 1
 
 
@@ -160,7 +164,9 @@ async def test_見送った提案は_再起動した後も見送ったままで_
         assert (await client.get(proposal)).json() == dismissed.json()
         assert (await client.get("/v1/projects")).json() == {"items": []}
 
-        assert (await client.post(f"{proposal}/accept", json=THEME)).json()["status"] == "accepted"
+        assert (await client.post(f"{proposal}/accept", json=CONTENT)).json()[
+            "status"
+        ] == "accepted"
         assert len((await client.get("/v1/projects")).json()["items"]) == 1
 
 
@@ -173,10 +179,10 @@ async def test_同じ会話の提案は_どれか1つだけ受け入れられる
 
     # 質問を編集した回答が失敗すると、前の提案だけが見える枝に戻る
     assert (await client.get(first)).json()["status"] == "open"
-    assert (await client.post(f"{first}/accept", json=THEME)).status_code == 200
+    assert (await client.post(f"{first}/accept", json=CONTENT)).status_code == 200
 
     assert (await client.get(second)).json()["status"] == "closed"
-    assert (await client.post(f"{second}/accept", json=THEME)).status_code == 409
+    assert (await client.post(f"{second}/accept", json=CONTENT)).status_code == 409
     assert (await client.post(f"{second}/dismiss")).status_code == 409
     assert len((await client.get("/v1/projects")).json()["items"]) == 1
 
@@ -187,10 +193,19 @@ async def test_書き換えて受け入れると_書き換えた内容で作り_
     proposal = f"/v1/project-proposals/{await _propose(client)}"
 
     accepted = await client.post(
-        f"{proposal}/accept", json={"theme": " 俳句の生成 ", "goal": "俳句を 5 句作る\n"}
+        f"{proposal}/accept",
+        json={
+            "title": " 俳句の生成 ",
+            "goal": "俳句を 5 句作る\n",
+            "description": "\n## 期限\n\n1 か月",
+        },
     )
 
-    edited = {"theme": "俳句の生成", "goal": "俳句を 5 句作る"}
+    edited = {
+        "title": "俳句の生成",
+        "goal": "俳句を 5 句作る",
+        "description": "## 期限\n\n1 か月",
+    }
     assert accepted.json() == (await client.get(proposal)).json()
     assert {key: accepted.json()[key] for key in edited} == edited
     project = (await client.get(f"/v1/projects/{accepted.json()['project_id']}")).json()
@@ -200,26 +215,29 @@ async def test_書き換えて受け入れると_書き換えた内容で作り_
     assert json.loads(await _last_answer(client, thread["id"])) == {"status": "found", **edited}
 
 
-@pytest.mark.parametrize("goal", [None, " \n"])
-async def test_目標を空にして受け入れると_決まっていないものとして作る(
-    client: AsyncClient, goal: str | None
+@pytest.mark.parametrize("empty", [None, " \n"])
+async def test_ゴールと説明を空にして受け入れると_ないものとして作る(
+    client: AsyncClient, empty: str | None
 ) -> None:
     proposal = f"/v1/project-proposals/{await _propose(client)}"
 
-    accepted = await client.post(f"{proposal}/accept", json={"theme": "短歌", "goal": goal})
+    accepted = await client.post(
+        f"{proposal}/accept", json={"title": "短歌", "goal": empty, "description": empty}
+    )
 
-    assert accepted.json()["goal"] is None
+    assert (accepted.json()["goal"], accepted.json()["description"]) == (None, None)
 
 
 @pytest.mark.parametrize(
     "content",
     [
         None,
-        {"theme": "短歌"},
-        {"theme": "", "goal": None},
-        {"theme": " \n", "goal": None},
-        {"theme": "あ" * 101, "goal": None},
-        {"theme": "短歌", "goal": "あ" * 501},
+        {"title": "短歌", "goal": None},
+        {"title": "", "goal": None, "description": None},
+        {"title": " \n", "goal": None, "description": None},
+        {"title": "あ" * 101, "goal": None, "description": None},
+        {"title": "短歌", "goal": "あ" * 501, "description": None},
+        {"title": "短歌", "goal": None, "description": "あ" * 2001},
     ],
 )
 async def test_使えない内容では_422を返しプロジェクトを作らない(
@@ -246,18 +264,18 @@ async def test_AIには_表示中の版に出ている提案だけが返事待�
         await _ask(client, "続けて", thread_id)
         return json.loads(await _last_answer(client, thread_id))["proposal"]
 
-    assert await proposal_for_ai() == {"status": "open", **THEME}
+    assert await proposal_for_ai() == {"status": "open", **CONTENT}
 
     await client.put(f"/v1/threads/{thread_id}/sequences/{original}/active")
     assert await proposal_for_ai() is None
 
     await client.put(f"/v1/threads/{thread_id}/sequences/{edited}/active")
-    assert await proposal_for_ai() == {"status": "open", **THEME}
+    assert await proposal_for_ai() == {"status": "open", **CONTENT}
 
     # 見送ったことは、版によらず会話全体に効く
     await client.post(f"/v1/project-proposals/{proposed['proposal_id']}/dismiss")
     await client.put(f"/v1/threads/{thread_id}/sequences/{original}/active")
-    assert await proposal_for_ai() == {"status": "dismissed", **THEME}
+    assert await proposal_for_ai() == {"status": "dismissed", **CONTENT}
 
 
 async def test_AIは_同じ回答の中で出した提案も_返事待ちと分かる(client: AsyncClient) -> None:
@@ -266,13 +284,13 @@ async def test_AIは_同じ回答の中で出した提案も_返事待ちと分�
     [thread] = (await client.get("/v1/threads")).json()["threads"]
     assert json.loads(await _last_answer(client, thread["id"]))["proposal"] == {
         "status": "open",
-        **THEME,
+        **CONTENT,
     }
 
 
 async def test_受け入れた提案は_見送れない(client: AsyncClient) -> None:
     proposal = f"/v1/project-proposals/{await _propose(client)}"
-    await client.post(f"{proposal}/accept", json=THEME)
+    await client.post(f"{proposal}/accept", json=CONTENT)
 
     assert (await client.post(f"{proposal}/dismiss")).status_code == 409
     assert (await client.get(proposal)).json()["status"] == "accepted"
@@ -282,11 +300,11 @@ async def test_ない提案は_404を返す(client: AsyncClient) -> None:
     missing = f"/v1/project-proposals/{uuid4()}"
 
     assert (await client.get(missing)).status_code == 404
-    assert (await client.post(f"{missing}/accept", json=THEME)).status_code == 404
+    assert (await client.post(f"{missing}/accept", json=CONTENT)).status_code == 404
     assert (await client.post(f"{missing}/dismiss")).status_code == 404
 
 
-async def test_プロジェクトの中に作った会話で_再起動した後もAIがテーマと目標を読める(
+async def test_プロジェクトの中に作った会話で_再起動した後もAIがプロジェクトの内容を読める(
     tmp_path: Path,
 ) -> None:
     async with _client(tmp_path) as client:
@@ -301,7 +319,7 @@ async def test_プロジェクトの中に作った会話で_再起動した後�
         thread_id = created.json()["id"]
         await _ask(client, "教材を作って", thread_id)
 
-        assert json.loads(await _last_answer(client, thread_id)) == {"status": "found", **THEME}
+        assert json.loads(await _last_answer(client, thread_id)) == {"status": "found", **CONTENT}
         project = (await client.get(f"/v1/projects/{item['id']}")).json()
         # 新しく話した会話を先に並べる
         assert [thread["title"] for thread in project["threads"]] == [
@@ -310,7 +328,9 @@ async def test_プロジェクトの中に作った会話で_再起動した後�
         ]
 
 
-async def test_プロジェクトの外の会話では_AIはテーマを読めない(client: AsyncClient) -> None:
+async def test_プロジェクトの外の会話では_AIはプロジェクトの内容を読めない(
+    client: AsyncClient,
+) -> None:
     await _create_project(client)
     await _ask(client, "教材を作って")
 

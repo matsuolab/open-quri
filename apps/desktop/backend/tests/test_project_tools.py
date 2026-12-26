@@ -14,12 +14,19 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 from quri_desktop_backend.chat.dependencies import SINGLE_USER
 from quri_desktop_backend.chat.sqlite_thread_repository import SqliteThreadRepository
 from quri_desktop_backend.project.proposals import Proposal, ProposalRepository, Unaccepted
-from quri_desktop_backend.project.repository import Project, ProjectRepository
-from quri_desktop_backend.project.tools import MAX_GOAL_LENGTH, MAX_THEME_LENGTH, ProjectTools
+from quri_desktop_backend.project.repository import Project, ProjectContent, ProjectRepository
+from quri_desktop_backend.project.tools import (
+    MAX_DESCRIPTION_LENGTH,
+    MAX_GOAL_LENGTH,
+    MAX_TITLE_LENGTH,
+    ProjectTools,
+)
 from quri_desktop_backend.storage.database import open_database
 
 NewThread = Callable[[], ThreadId]
 CreateProject = Callable[..., Project]
+
+BACKGROUND = "## 学習の背景\n\n- 線形代数は履修済み"
 
 
 @pytest.fixture
@@ -54,9 +61,10 @@ def create_project(
 ) -> CreateProject:
     """tools の会話で提案し、学ぶ人が受け入れる"""
 
-    def create(theme: str, goal: str | None = None) -> Project:
-        proposed = json.loads(tools.propose_project(theme, goal))
-        proposals.accept(UUID(proposed["proposal_id"]), theme=theme, goal=goal)
+    def create(title: str, goal: str | None = None, description: str | None = None) -> Project:
+        proposed = json.loads(tools.propose_project(title, goal, description))
+        content = ProjectContent(title=title, goal=goal, description=description)
+        proposals.accept(UUID(proposed["proposal_id"]), content)
         return repo.list_projects()[0]
 
     return create
@@ -71,17 +79,20 @@ def _refused(result: str, reason: str) -> None:
 def test_提案しただけでは_プロジェクトを作らない(
     tools: ProjectTools, repo: ProjectRepository, proposals: ProposalRepository
 ) -> None:
-    proposed = json.loads(tools.propose_project(" 短歌の生成\n", "短歌を 10 首作る"))
+    proposed = json.loads(tools.propose_project(" 短歌の生成\n", "短歌を 10 首作る", BACKGROUND))
 
     proposal_id = UUID(proposed["proposal_id"])
     assert proposed == {
         "status": "proposed",
         "proposal_id": str(proposal_id),
-        "theme": "短歌の生成",
+        "title": "短歌の生成",
         "goal": "短歌を 10 首作る",
+        "description": BACKGROUND,
     }
     assert proposals.get(proposal_id) == Proposal(
-        id=proposal_id, theme="短歌の生成", goal="短歌を 10 首作る", state=Unaccepted("open")
+        id=proposal_id,
+        content=ProjectContent(title="短歌の生成", goal="短歌を 10 首作る", description=BACKGROUND),
+        state=Unaccepted("open"),
     )
     assert repo.list_projects() == ()
 
@@ -89,20 +100,27 @@ def test_提案しただけでは_プロジェクトを作らない(
 def test_提案を受け入れると_同じ会話でプロジェクトを読める(
     tools: ProjectTools, create_project: CreateProject
 ) -> None:
-    create_project("短歌の生成", "短歌を 10 首作る")
+    create_project("短歌の生成", "短歌を 10 首作る", BACKGROUND)
 
     assert json.loads(tools.read_project()) == {
         "status": "found",
-        "theme": "短歌の生成",
+        "title": "短歌の生成",
         "goal": "短歌を 10 首作る",
+        "description": BACKGROUND,
     }
 
 
-@pytest.mark.parametrize("goal", [None, "  "])
-def test_目標が決まっていなくても_テーマだけで提案できる(
-    tools: ProjectTools, goal: str | None
+@pytest.mark.parametrize("empty", [None, "  "])
+def test_ゴールと説明がなくても_プロジェクト名だけで提案できる(
+    tools: ProjectTools, empty: str | None
 ) -> None:
-    assert json.loads(tools.propose_project("短歌の生成", goal))["goal"] is None
+    proposed = json.loads(tools.propose_project("短歌の生成", empty, empty))
+
+    assert (proposed["status"], proposed["goal"], proposed["description"]) == (
+        "proposed",
+        None,
+        None,
+    )
 
 
 def test_プロジェクトのない会話では_見送った提案を読める(
@@ -115,8 +133,9 @@ def test_プロジェクトのない会話では_見送った提案を読める(
 
     assert json.loads(tools.read_project())["proposal"] == {
         "status": "dismissed",
-        "theme": "短歌の生成",
+        "title": "短歌の生成",
         "goal": None,
+        "description": None,
     }
 
 
@@ -156,7 +175,7 @@ def test_ほかの会話のプロジェクトや提案は_読めず変えられ�
 
     assert json.loads(other.read_project()) == {"status": "no_project", "proposal": None}
     _refused(other.update_project("鳥の鳴き声の分類", None), "no_project")
-    assert json.loads(tools.read_project())["theme"] == "短歌の生成"
+    assert json.loads(tools.read_project())["title"] == "短歌の生成"
 
 
 def test_プロジェクトのある会話では_提案を断る(
@@ -168,36 +187,46 @@ def test_プロジェクトのある会話では_提案を断る(
 
 
 @pytest.mark.parametrize(
-    ("changes", "theme", "goal"),
+    "changes",
     [
-        ({"theme": "俳句の生成"}, "俳句の生成", "短歌を 10 首作る"),
-        ({"goal": "短歌を 1 首作る"}, "短歌の生成", "短歌を 1 首作る"),
-        ({"goal": ""}, "短歌の生成", None),
-        ({"theme": "俳句の生成", "goal": "俳句を作る"}, "俳句の生成", "俳句を作る"),
+        {"title": "俳句の生成"},
+        {"goal": "短歌を 1 首作る"},
+        {"description": BACKGROUND + "\n- 期限は 1 か月"},
+        {"title": "俳句の生成", "goal": "俳句を作る"},
     ],
 )
-def test_渡したほうだけを変え_空の目標は決まっていないものにする(
+def test_渡した項目だけを変える(
     tools: ProjectTools,
     create_project: CreateProject,
     repo: ProjectRepository,
     changes: dict[str, str],
-    theme: str,
-    goal: str | None,
 ) -> None:
-    created = create_project("短歌の生成", "短歌を 10 首作る")
+    created = create_project("短歌の生成", "短歌を 10 首作る", BACKGROUND)
 
     updated = json.loads(tools.update_project(**changes))
 
-    assert updated == {
-        "status": "saved",
-        "project_id": str(created.id),
-        "theme": theme,
-        "goal": goal,
+    expected = {
+        "title": "短歌の生成",
+        "goal": "短歌を 10 首作る",
+        "description": BACKGROUND,
+        **changes,
     }
-    assert [(p.theme, p.goal) for p in repo.list_projects()] == [(theme, goal)]
+    assert updated == {"status": "saved", "project_id": str(created.id), **expected}
+    assert [project.content for project in repo.list_projects()] == [ProjectContent(**expected)]
 
 
-def test_別の会話で目標だけを変えても_先に変えたテーマが残る(
+@pytest.mark.parametrize("field", ["goal", "description"])
+def test_ゴールや説明を空にすると_ないものにする(
+    tools: ProjectTools, create_project: CreateProject, field: str
+) -> None:
+    create_project("短歌の生成", "短歌を 10 首作る", BACKGROUND)
+
+    tools.update_project(**{field: " "})
+
+    assert json.loads(tools.read_project())[field] is None
+
+
+def test_別の会話でゴールだけを変えても_先に変えたプロジェクト名が残る(
     tools: ProjectTools,
     create_project: CreateProject,
     repo: ProjectRepository,
@@ -209,13 +238,14 @@ def test_別の会話で目標だけを変えても_先に変えたテーマが�
     other = ProjectTools(repo=repo, proposals=proposals, thread_id=thread_id)
     other.read_project()
 
-    tools.update_project(theme="俳句の生成")
+    tools.update_project(title="俳句の生成")
     other.update_project(goal="10 句作る")
 
     assert json.loads(tools.read_project()) == {
         "status": "found",
-        "theme": "俳句の生成",
+        "title": "俳句の生成",
         "goal": "10 句作る",
+        "description": None,
     }
 
 
@@ -226,29 +256,28 @@ def test_変えるものがなければ断る(tools: ProjectTools, create_projec
 
 
 @pytest.mark.parametrize(
-    ("theme", "goal", "reason"),
+    ("content", "reason"),
     [
-        (" \n", "短歌を 10 首作る", "empty_theme"),
-        ("あ" * (MAX_THEME_LENGTH + 1), None, "too_long"),
-        ("短歌の生成", "あ" * (MAX_GOAL_LENGTH + 1), "too_long"),
+        ({"title": " \n", "goal": "短歌を 10 首作る"}, "empty_title"),
+        ({"title": "あ" * (MAX_TITLE_LENGTH + 1)}, "too_long"),
+        ({"title": "短歌", "goal": "あ" * (MAX_GOAL_LENGTH + 1)}, "too_long"),
+        ({"title": "短歌", "description": "あ" * (MAX_DESCRIPTION_LENGTH + 1)}, "too_long"),
     ],
 )
-def test_空のテーマや長すぎる文は断り_何も変えない(
-    tools: ProjectTools,
-    create_project: CreateProject,
-    theme: str,
-    goal: str | None,
-    reason: str,
+def test_空のプロジェクト名や長すぎる文は断り_何も変えない(
+    tools: ProjectTools, create_project: CreateProject, content: dict[str, str], reason: str
 ) -> None:
-    _refused(tools.propose_project(theme, goal), reason)
+    _refused(tools.propose_project(**content), reason)
     assert json.loads(tools.read_project())["proposal"] is None
 
     create_project("鳥の鳴き声の分類")
-    _refused(tools.update_project(theme, goal), reason)
-    assert json.loads(tools.read_project())["theme"] == "鳥の鳴き声の分類"
+    _refused(tools.update_project(**content), reason)
+    assert json.loads(tools.read_project())["title"] == "鳥の鳴き声の分類"
 
 
 def test_上限ちょうどの長さは提案できる(tools: ProjectTools) -> None:
-    result = tools.propose_project("あ" * MAX_THEME_LENGTH, "い" * MAX_GOAL_LENGTH)
+    result = tools.propose_project(
+        "あ" * MAX_TITLE_LENGTH, "い" * MAX_GOAL_LENGTH, "う" * MAX_DESCRIPTION_LENGTH
+    )
 
     assert json.loads(result)["status"] == "proposed"

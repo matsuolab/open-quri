@@ -6,6 +6,7 @@ import {
   PromptInputTextarea,
 } from '@/components/ui/prompt-input'
 import { ChatHistoryList, type ChatHistoryItem } from '@/features/chat'
+import { ProjectDescription } from '@/features/projects'
 import { useTranslation } from '@/i18n/messages'
 
 const START_ERRORS = {
@@ -14,10 +15,11 @@ const START_ERRORS = {
 } as const
 
 export type ProjectScreenProps = {
-  /** 学ぶ人が取り組むテーマ */
-  theme: string
-  /** テーマの目標。まだ決まっていなければ null */
+  title: string
+  /** まだ決まっていなければ null */
   goal: string | null
+  /** 取り組みに固有の背景などを書いた Markdown。なければ null */
+  description: string | null
   /** プロジェクトに属するチャット */
   chats: ChatHistoryItem[]
   /** 新しいチャットを始めている間か。二重に始めないよう、入力を止める */
@@ -29,10 +31,11 @@ export type ProjectScreenProps = {
   onChatClick?: (chat: ChatHistoryItem) => void
 }
 
-/** プロジェクトの画面。テーマと目標を確かめ、続きのチャットを選ぶか、新しいチャットを始める */
+/** プロジェクトの画面。内容を確かめ、続きのチャットを選ぶか、新しいチャットを始める */
 export function ProjectScreen({
-  theme,
+  title,
   goal,
+  description,
   chats,
   starting = false,
   startError,
@@ -46,8 +49,11 @@ export function ProjectScreen({
       <div className="mx-auto w-full max-w-2xl space-y-8 sm:max-w-3xl">
         <div className="space-y-1 text-center">
           <p className="text-xs font-medium text-muted-foreground">{t('project_label')}</p>
-          <h1 className="text-2xl font-medium tracking-tight text-foreground" dir="auto">
-            {theme}
+          <h1
+            className="text-2xl font-medium tracking-tight break-words text-foreground"
+            dir="auto"
+          >
+            {title}
           </h1>
         </div>
 
@@ -58,7 +64,7 @@ export function ProjectScreen({
           {goal === null ? (
             <p className="text-sm text-muted-foreground">{t('project_goal_undecided')}</p>
           ) : (
-            <p className="whitespace-pre-wrap text-sm text-foreground" dir="auto">
+            <p className="whitespace-pre-wrap break-words text-sm text-foreground" dir="auto">
               {goal}
             </p>
           )}
@@ -87,6 +93,16 @@ export function ProjectScreen({
             </p>
           )}
         </div>
+
+        {/* 長くなるので、質問の入力より下に出す */}
+        {description !== null && (
+          <section>
+            <h2 className="mb-1 text-xs font-medium text-muted-foreground">
+              {t('project_description_heading')}
+            </h2>
+            <ProjectDescription markdown={description} />
+          </section>
+        )}
 
         <ChatHistoryList
           heading={t('project_chats_heading')}

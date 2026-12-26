@@ -65,7 +65,7 @@ export type SidebarUser = {
 
 export type SidebarProject = {
   id: string
-  theme: string
+  title: string
 }
 
 /** プロジェクトの一覧。プロジェクトのある場所（デスクトップ版）だけが渡す */
@@ -228,7 +228,7 @@ function ProjectSection({ items, activeId, onClick }: Readonly<SidebarProjects>)
           )}
         >
           <span className="truncate" dir="auto">
-            {project.theme}
+            {project.title}
           </span>
         </button>
       ))}

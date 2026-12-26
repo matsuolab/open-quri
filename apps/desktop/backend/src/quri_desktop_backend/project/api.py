@@ -1,5 +1,6 @@
 """プロジェクトの一覧・詳細と、プロジェクトの中に会話を作る API（デスクトップ版だけの API）"""
 
+from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
 
@@ -37,7 +38,7 @@ _NOT_FOUND = {404: {"model": ErrorResponse, "description": "指定されたプ�
 @router.get("")
 def list_projects(repo: ProjectRepoDep) -> ProjectListResponse:
     return ProjectListResponse(
-        items=[ProjectListItem(id=p.id, theme=p.theme) for p in repo.list_projects()]
+        items=[ProjectListItem(id=p.id, title=p.content.title) for p in repo.list_projects()]
     )
 
 
@@ -48,8 +49,7 @@ def get_project(project_id: UUID, repo: ProjectRepoDep) -> ProjectModel:
         raise _not_found()
     return ProjectModel(
         id=project.id,
-        theme=project.theme,
-        goal=project.goal,
+        **asdict(project.content),
         threads=[ProjectThreadModel(id=t.id, title=t.title) for t in repo.list_threads(project.id)],
     )
 

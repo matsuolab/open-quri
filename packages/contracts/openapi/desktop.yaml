@@ -15,7 +15,7 @@ tags:
   - name: artifacts
     description: 手元の教材API（試作）。スライド・HTML教材・テキスト教材を、種類によらず同じ入口から読む
   - name: projects
-    description: プロジェクトAPI。学ぶ人が自分のテーマに取り組む箱で、テーマと目標を持ち、会話が属する
+    description: プロジェクトAPI。学ぶ人がゴールに向けて取り組む学習のまとまりで、名前・ゴール・説明を持ち、会話が属する
 paths:
   /v1/artifacts:
     get:
@@ -139,9 +139,9 @@ paths:
   /v1/projects/{project_id}:
     get:
       operationId: getProject
-      summary: プロジェクトのテーマと目標と会話を取得する
+      summary: プロジェクトの名前・ゴール・説明と会話を取得する
       description: |
-        プロジェクトのテーマと目標と、属する会話の一覧を返す。
+        プロジェクトの名前・ゴール・説明と、属する会話の一覧を返す。
       tags:
         - projects
       security: []
@@ -262,7 +262,7 @@ paths:
       operationId: acceptProjectProposal
       summary: 提案を受け入れて、プロジェクトを作る
       description: |
-        送ったテーマと目標でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず、送った内容も使わずに、今の状態を返す。
+        送った内容でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず、送った内容も使わずに、今の状態を返す。
       tags:
         - projects
       security: []
@@ -300,7 +300,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: proposal_id が UUID でない、theme が空白だけか 100 文字を超える、または goal が 500 文字を超える
+          description: proposal_id が UUID でない、title が空白だけか 100 文字を超える、goal が 500 文字を超える、または description が 2,000 文字を超える
           content:
             application/json:
               schema:

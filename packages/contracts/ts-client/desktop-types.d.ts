@@ -92,8 +92,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * プロジェクトのテーマと目標と会話を取得する
-         * @description プロジェクトのテーマと目標と、属する会話の一覧を返す。
+         * プロジェクトの名前・ゴール・説明と会話を取得する
+         * @description プロジェクトの名前・ゴール・説明と、属する会話の一覧を返す。
          */
         get: operations["getProject"];
         put?: never;
@@ -156,7 +156,7 @@ export interface paths {
         put?: never;
         /**
          * 提案を受け入れて、プロジェクトを作る
-         * @description 送ったテーマと目標でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず、送った内容も使わずに、今の状態を返す。
+         * @description 送った内容でプロジェクトを作り、提案の出た会話を入れる。見送った提案も受け入れられる。もう受け入れた提案なら、何も作らず、送った内容も使わずに、今の状態を返す。
          */
         post: operations["acceptProjectProposal"];
         delete?: never;
@@ -189,18 +189,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description プロジェクトにするテーマと目標。学ぶ人が提案を書き換えていれば、書き換えた後のもの */
+        /** @description 作るプロジェクトの内容。学ぶ人が提案を書き換えていれば、書き換えた後のもの */
         AcceptProjectProposalRequest: {
             /**
-             * @description 取り組むテーマ。前後の空白は除く。空白だけにはできない
+             * @description プロジェクト名。前後の空白は除く。空白だけにはできない
              * @example 短歌の生成
              */
-            theme: string;
+            title: string;
             /**
-             * @description できるようになりたいことや作りたいもの。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
+             * @description 学ぶ人が到達したい状態。前後の空白は除く。まだ決まっていなければ null で、空白だけなら null として扱う
              * @example 自分の短歌を学習させて、短歌を 10 首作る
              */
             goal: string | null;
+            /**
+             * @description この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。前後の空白は除く。なければ null で、空白だけなら null として扱う
+             * @example ## 学習の背景
+             *
+             *     - 線形代数は履修済み
+             */
+            description: string | null;
         };
         Artifact: components["schemas"]["SlidesArtifact"] | components["schemas"]["HtmlArtifact"] | components["schemas"]["MarkdownArtifact"];
         ArtifactCheckpoint: components["schemas"]["SlidesArtifactCheckpoint"] | components["schemas"]["HtmlArtifactCheckpoint"] | components["schemas"]["MarkdownArtifactCheckpoint"];
@@ -238,15 +245,22 @@ export interface components {
              */
             id: string;
             /**
-             * @description 学ぶ人が取り組むテーマ
+             * @description プロジェクト名
              * @example 短歌の生成
              */
-            theme: string;
+            title: string;
             /**
-             * @description テーマでできるようになりたいことや作りたいもの。まだ決まっていなければ null
+             * @description 学ぶ人が到達したい状態。まだ決まっていなければ null
              * @example 自分の短歌を学習させて、短歌を 10 首作る
              */
             goal: string | null;
+            /**
+             * @description この取り組みに固有の背景、前提知識、制約、方針などを書いた Markdown。なければ null
+             * @example ## 学習の背景
+             *
+             *     - 線形代数は履修済み
+             */
+            description: string | null;
             /** @description プロジェクトに属する会話の一覧（最後に話した順） */
             threads: components["schemas"]["ProjectThread"][];
         };
@@ -395,10 +409,10 @@ export interface components {
              */
             id: string;
             /**
-             * @description 学ぶ人が取り組むテーマ。一覧の名前にも使う
+             * @description プロジェクト名
              * @example 短歌の生成
              */
-            theme: string;
+            title: string;
         };
         /** @description プロジェクトに属する会話 */
         ProjectThread: {
@@ -420,15 +434,22 @@ export interface components {
              */
             id: string;
             /**
-             * @description 提案したテーマ。受け入れた後は、プロジェクトを作ったときのテーマ
+             * @description 提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前
              * @example 短歌の生成
              */
-            theme: string;
+            title: string;
             /**
-             * @description 提案した目標。受け入れた後は、プロジェクトを作ったときの目標。まだ決まっていなければ null
+             * @description 提案したゴール。受け入れた後は、プロジェクトを作ったときのゴール。まだ決まっていなければ null
              * @example 自分の短歌を学習させて、短歌を 10 首作る
              */
             goal: string | null;
+            /**
+             * @description 提案した説明（Markdown）。受け入れた後は、プロジェクトを作ったときの説明。なければ null
+             * @example ## 学習の背景
+             *
+             *     - 線形代数は履修済み
+             */
+            description: string | null;
         };
         UnacceptedProjectProposal: components["schemas"]["ProjectProposalBase"] & {
             /**
@@ -761,7 +782,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description proposal_id が UUID でない、theme が空白だけか 100 文字を超える、または goal が 500 文字を超える */
+            /** @description proposal_id が UUID でない、title が空白だけか 100 文字を超える、goal が 500 文字を超える、または description が 2,000 文字を超える */
             422: {
                 headers: {
                     [name: string]: unknown;

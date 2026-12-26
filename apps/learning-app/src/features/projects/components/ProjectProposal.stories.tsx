@@ -8,8 +8,9 @@ import { ProjectProposal } from './ProjectProposal'
 const PROPOSAL_ID = '77777777-7777-7777-7777-777777777777'
 const content = {
   id: PROPOSAL_ID,
-  theme: '短歌の生成',
+  title: '短歌の生成',
   goal: '自分の短歌を学習させて、短歌を10首作る',
+  description: '## 学習の背景\n\n- 線形代数は履修済み\n- 研究室配属まであと1か月',
 }
 
 /** 手元のバックエンドを使わず、読み終えた提案を渡す */
@@ -43,9 +44,9 @@ type Story = StoryObj<typeof meta>
 /** 返事を待っている提案 */
 export const Open: Story = { decorators: [withProposal({ status: 'open' })] }
 
-/** 目標がまだ決まっていない提案 */
-export const WithoutGoal: Story = {
-  decorators: [withProposal({ status: 'open', goal: null })],
+/** プロジェクト名だけの提案 */
+export const TitleOnly: Story = {
+  decorators: [withProposal({ status: 'open', goal: null, description: null })],
 }
 
 /** 受け入れて、プロジェクトができた提案 */

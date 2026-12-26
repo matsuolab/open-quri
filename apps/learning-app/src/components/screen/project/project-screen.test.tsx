@@ -4,26 +4,46 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectScreen } from './project-screen'
 
 const chats = [{ id: 'chat-1', title: '短歌の音数を数えるには' }]
-const base = { theme: '短歌の生成', goal: '短歌を 10 首作る', chats }
+const base = {
+  title: '短歌の生成',
+  goal: '短歌を 10 首作る',
+  description: '## 学習の背景\n\n- 線形代数は履修済み',
+  chats,
+}
 
 describe('ProjectScreen', () => {
-  it('テーマと目標を出し、選んだチャットを通知する', async () => {
+  it('プロジェクトの内容を出し、説明は Markdown として描き、選んだチャットを通知する', async () => {
     const onChatClick = vi.fn()
     render(<ProjectScreen {...base} onChatClick={onChatClick} />)
 
     expect(screen.getByRole('heading', { name: '短歌の生成' })).toBeInTheDocument()
     expect(screen.getByText('短歌を 10 首作る')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '学習の背景' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem')).toHaveTextContent('線形代数は履修済み')
     await userEvent.click(screen.getByRole('button', { name: chats[0].title }))
 
     expect(onChatClick).toHaveBeenCalledWith(chats[0])
   })
 
-  it('目標が決まっていなければ、決め方を示す', () => {
+  it('ゴールが決まっていなければ、決め方を示す', () => {
     render(<ProjectScreen {...base} goal={null} />)
 
     expect(
       screen.getByText('まだ決まっていません。チャットで伝えると、ここに出ます。')
     ).toBeInTheDocument()
+  })
+
+  it('説明がなければ、見出しも出さない', () => {
+    render(<ProjectScreen {...base} description={null} />)
+
+    expect(screen.queryByRole('heading', { name: '説明' })).not.toBeInTheDocument()
+  })
+
+  it('説明の中の、外の画像は読み込まない', () => {
+    render(<ProjectScreen {...base} description="![図](https://example.com/a.png)" />)
+
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('図')).toBeInTheDocument()
   })
 
   it('入力した質問を通知し、空白だけなら通知しない', async () => {
