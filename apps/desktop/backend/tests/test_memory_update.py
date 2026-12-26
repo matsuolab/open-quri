@@ -7,7 +7,6 @@ import threading
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart, UserPromptPart
@@ -324,8 +323,12 @@ def test_入れ替えの途中で止まったメモリもコマンドで戻せ�
         json.dumps([c.model_dump(mode="json") for c in conversations]), encoding="utf-8"
     )
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
-    monkeypatch.setattr(cli, "credential_store", lambda: SimpleNamespace(exists=lambda: True))
-    monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda **kw: None)
+
+    async def sign_in() -> None:
+        return None
+
+    monkeypatch.setattr(cli, "_sign_in", sign_in)
+    monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda _credentials: None)
     monkeypatch.setattr(cli, "OpenAIResponsesModel", lambda *a, **kw: _model(conversations))
     options = ["--from-export", str(export), "--output", str(destination)]
 
@@ -337,6 +340,27 @@ def test_入れ替えの途中で止まったメモリもコマンドで戻せ�
 
     assert json.loads(capsys.readouterr().out)["changed"] is True
     assert "現在は共有済み" in repository.get().details["details/old-git.md"]
+
+
+def test_更新するメモリがなければ_サインインを求める前に止まる(tmp_path, monkeypatch):
+    import sys
+
+    from quri_desktop_backend import cli
+
+    async def sign_in() -> None:
+        pytest.fail("メモリがないのにサインインを求めた")
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(cli, "_sign_in", sign_in)
+    export = tmp_path / "conversations.json"
+    export.write_text(
+        json.dumps([c.model_dump(mode="json") for c in _conversations()]), encoding="utf-8"
+    )
+    options = ["--from-export", str(export), "--output", str(tmp_path / "memory")]
+    monkeypatch.setattr(sys, "argv", ["quri-desktop-backend", "update-memory", *options])
+
+    with pytest.raises(FileNotFoundError, match="初回生成"):
+        cli.main()
 
 
 @pytest.mark.parametrize("overview_only", [False, True])
@@ -353,8 +377,12 @@ def test_update_memoryコマンドで概要または詳細だけを更新する(
         json.dumps([c.model_dump(mode="json") for c in conversations]), encoding="utf-8"
     )
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    monkeypatch.setattr(cli, "credential_store", lambda: SimpleNamespace(exists=lambda: True))
-    monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda **kw: None)
+
+    async def sign_in() -> None:
+        return None
+
+    monkeypatch.setattr(cli, "_sign_in", sign_in)
+    monkeypatch.setattr(cli, "OpenAIChatGPTProvider", lambda _credentials: None)
     monkeypatch.setattr(
         cli,
         "OpenAIResponsesModel",

@@ -81,13 +81,17 @@ class MemoryRepository:
         destination = self.destination
         return sorted(destination.parent.glob(f"{glob.escape(f'.{destination.name}.{label}-')}*"))
 
+    def is_interrupted(self) -> bool:
+        """入れ替えの途中で止まり、メモリが退避先にだけ残っているか。"""
+        return not self.destination.exists() and bool(self._left(_BACKUP))
+
     def ensure_absent(self) -> None:
         """初回生成で、既存のメモリや、入れ替えの途中で止まって退避先に残ったメモリを置き換えない。"""
         if self.destination.exists():
             raise FileExistsError(
                 "保存先が存在します。初回生成は新しいディレクトリを指定してください。"
             )
-        if self._left(_BACKUP):
+        if self.is_interrupted():
             raise FileExistsError(
                 "前回の更新が途中で止まり、メモリが退避先に残っています。先にupdate-memoryで戻してください。"
             )
