@@ -92,8 +92,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * プロジェクトの名前・ゴール・説明と会話を取得する
-         * @description プロジェクトの名前・ゴール・説明と、属する会話の一覧を返す。
+         * プロジェクトのタイトル・ゴール・説明と会話を取得する
+         * @description プロジェクトのタイトル・ゴール・説明と、属する会話の一覧を返す。
          */
         get: operations["getProject"];
         put?: never;
@@ -192,7 +192,7 @@ export interface components {
         /** @description 作るプロジェクトの内容。学ぶ人が提案を書き換えていれば、書き換えた後のもの */
         AcceptProjectProposalRequest: {
             /**
-             * @description プロジェクト名。前後の空白は除き、改行は空白に替える。空白だけにはできない
+             * @description タイトル。前後の空白は除き、改行は空白に替える。空白だけにはできない
              * @example 短歌の生成
              */
             title: string;
@@ -245,7 +245,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description プロジェクト名
+             * @description タイトル
              * @example 短歌の生成
              */
             title: string;
@@ -409,7 +409,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description プロジェクト名
+             * @description タイトル
              * @example 短歌の生成
              */
             title: string;
@@ -434,7 +434,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description 提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前
+             * @description 提案したタイトル。受け入れた後は、プロジェクトを作ったときのタイトル
              * @example 短歌の生成
              */
             title: string;

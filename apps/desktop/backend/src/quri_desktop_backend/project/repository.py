@@ -13,7 +13,7 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
 @dataclass(frozen=True)
 class ProjectContent:
-    """プロジェクトの名前とゴールと説明。どれも前後の空白がなく、空でない。名前は一行
+    """プロジェクトのタイトルとゴールと説明。どれも前後の空白がなく、空でない。タイトルは一行
 
     goal は、まだ決まっていなければ None。description は、取り組みに固有の背景などを書いた Markdown で、
     なければ None。

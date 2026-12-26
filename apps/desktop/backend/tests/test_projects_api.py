@@ -219,7 +219,7 @@ async def test_書き換えて受け入れると_書き換えた内容で作り_
     }
 
 
-async def test_改行を含む名前で受け入れても_一行の名前で作る(client: AsyncClient) -> None:
+async def test_改行を含むタイトルで受け入れても_一行のタイトルで作る(client: AsyncClient) -> None:
     proposal = f"/v1/project-proposals/{await _propose(client)}"
 
     accepted = await client.post(f"{proposal}/accept", json={**CONTENT, "title": "俳句の\n生成"})

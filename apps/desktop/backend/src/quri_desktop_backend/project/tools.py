@@ -41,7 +41,7 @@ PROJECT_INSTRUCTIONS = f"""\
 
 プロジェクトは、学ぶ人がゴールに向けて取り組む、始まりと終わりのある学習のまとまりで、講座の範囲に限らない。1 つのプロジェクトに会話がいくつも入り、どの会話からも同じ内容を読める。この会話がプロジェクトに入っているかは、read_project で分かる。持つ項目は次の 3 つ。
 
-- title（プロジェクト名）: 一覧で見分けるための短い名前。必ず付ける。{MAX_TITLE_LENGTH} 文字まで。
+- title（タイトル）: 一覧で見分けるための短い名前。必ず付ける。{MAX_TITLE_LENGTH} 文字まで。
 - goal（ゴール）: 学ぶ人が到達したい状態。達成したかを後で判断できるように書く。なくてもよい。{MAX_GOAL_LENGTH} 文字まで。
 - description（説明）: この取り組みに固有の背景、前提知識、制約、方針など。Markdown で書き、見出しは内容に合わせて自由に付け、短ければ付けない。なくてもよい。{MAX_DESCRIPTION_LENGTH} 文字まで。
 
@@ -124,9 +124,9 @@ def _checked_title(title: str) -> str:
     title = one_line_title(title)
     if not title:
         raise _Refused(
-            "empty_title", "プロジェクト名が空です。取り組む内容から短い名前を付けてください。"
+            "empty_title", "タイトルが空です。取り組む内容から短いタイトルを付けてください。"
         )
-    _check_length("プロジェクト名", title, MAX_TITLE_LENGTH)
+    _check_length("タイトル", title, MAX_TITLE_LENGTH)
     return title
 
 
@@ -166,7 +166,7 @@ class ProjectTools:
         self._proposed_id: UUID | None = None
 
     def read_project(self) -> str:
-        """この会話が入っているプロジェクトの、名前（title）とゴール（goal）と説明（description）を読む。どのプロジェクトにも入っていなければ status が no_project になり、この会話に出した案があれば proposal に入る。"""
+        """この会話が入っているプロジェクトの、タイトル（title）とゴール（goal）と説明（description）を読む。どのプロジェクトにも入っていなければ status が no_project になり、この会話に出した案があれば proposal に入る。"""
         project = self._repo.find_of_thread(self._thread_id)
         if project is None:
             proposal = _proposal_for_ai(self._standing_proposal())
@@ -227,7 +227,7 @@ class ProjectTools:
         """この会話が入っているプロジェクトの、渡した項目だけを変える。
 
         Args:
-            title: 新しい名前（変えないときは省く）
+            title: 新しいタイトル（変えないときは省く）
             goal: 新しいゴール（変えないときは省く。なくすときは空の文字列）
             description: 新しい説明の全体。Markdown（変えないときは省く。なくすときは空の文字列）
             description_revision: description を渡すときは必ず渡す。書き足すもとにした説明と一緒に、ツールの結果にあった値

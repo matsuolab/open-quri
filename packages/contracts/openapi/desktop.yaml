@@ -15,7 +15,7 @@ tags:
   - name: artifacts
     description: 手元の教材API（試作）。スライド・HTML教材・テキスト教材を、種類によらず同じ入口から読む
   - name: projects
-    description: プロジェクトAPI。学ぶ人がゴールに向けて取り組む学習のまとまりで、名前・ゴール・説明を持ち、会話が属する
+    description: プロジェクトAPI。学ぶ人がゴールに向けて取り組む学習のまとまりで、タイトル・ゴール・説明を持ち、会話が属する
 paths:
   /v1/artifacts:
     get:
@@ -139,9 +139,9 @@ paths:
   /v1/projects/{project_id}:
     get:
       operationId: getProject
-      summary: プロジェクトの名前・ゴール・説明と会話を取得する
+      summary: プロジェクトのタイトル・ゴール・説明と会話を取得する
       description: |
-        プロジェクトの名前・ゴール・説明と、属する会話の一覧を返す。
+        プロジェクトのタイトル・ゴール・説明と、属する会話の一覧を返す。
       tags:
         - projects
       security: []

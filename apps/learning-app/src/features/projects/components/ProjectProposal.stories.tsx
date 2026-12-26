@@ -44,7 +44,7 @@ type Story = StoryObj<typeof meta>
 /** 返事を待っている提案 */
 export const Open: Story = { decorators: [withProposal({ status: 'open' })] }
 
-/** プロジェクト名だけの提案 */
+/** タイトルだけの提案 */
 export const TitleOnly: Story = {
   decorators: [withProposal({ status: 'open', goal: null, description: null })],
 }

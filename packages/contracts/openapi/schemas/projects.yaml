@@ -1,4 +1,4 @@
-# 学ぶ人がゴールに向けて取り組む学習のまとまり。名前・ゴール・説明を持ち、会話が属する
+# 学ぶ人がゴールに向けて取り組む学習のまとまり。タイトル・ゴール・説明を持ち、会話が属する
 ProjectListItem:
   type: object
   required:
@@ -11,7 +11,7 @@ ProjectListItem:
       description: プロジェクトの ID
     title:
       type: string
-      description: プロジェクト名
+      description: タイトル
       example: 短歌の生成
 ProjectListResponse:
   type: object
@@ -53,7 +53,7 @@ Project:
       description: プロジェクトの ID
     title:
       type: string
-      description: プロジェクト名
+      description: タイトル
       example: 短歌の生成
     goal:
       anyOf:
@@ -118,7 +118,7 @@ ProjectProposalBase:
       description: 提案の ID
     title:
       type: string
-      description: 提案したプロジェクト名。受け入れた後は、プロジェクトを作ったときの名前
+      description: 提案したタイトル。受け入れた後は、プロジェクトを作ったときのタイトル
       example: 短歌の生成
     goal:
       anyOf:
@@ -144,7 +144,7 @@ AcceptProjectProposalRequest:
       type: string
       maxLength: 100
       pattern: '\S'
-      description: プロジェクト名。前後の空白は除き、改行は空白に替える。空白だけにはできない
+      description: タイトル。前後の空白は除き、改行は空白に替える。空白だけにはできない
       example: 短歌の生成
     goal:
       type:
