@@ -136,9 +136,11 @@ class ConnectedChatEngine:
         self,
         current_model: Callable[[], Awaitable[Model]],
         create_engine: Callable[[Model], ChatEngine],
+        on_failure: Callable[[Model, Exception], Awaitable[None]],
     ) -> None:
         self._current_model = current_model
         self._create_engine = create_engine
+        self._on_failure = on_failure
 
     async def stream_response(
         self,
@@ -146,9 +148,17 @@ class ConnectedChatEngine:
         history: tuple[Message, ...],
         resolved_scope: ResolvedScope | None = None,
     ) -> AsyncIterator[ChatEngineEvent]:
-        engine = self._create_engine(await self._current_model())
-        async for event in engine.stream_response(message, history, resolved_scope=resolved_scope):
-            yield event
+        model = await self._current_model()
+        engine = self._create_engine(model)
+        try:
+            async for event in engine.stream_response(
+                message, history, resolved_scope=resolved_scope
+            ):
+                yield event
+        except Exception as error:
+            # 失敗の理由は画面まで届かない（SSE の契約にない）ので、接続が切れたかをここで確かめてもらう
+            await self._on_failure(model, error)
+            raise
 
 
 class MemoryChatUseCase(ChatUseCase):
@@ -168,6 +178,7 @@ def create_local_api(
     *,
     data_dir: Path,
     current_model: Callable[[], Awaitable[Model]],
+    on_answer_failure: Callable[[Model, Exception], Awaitable[None]],
     cloud_get: CloudGet,
     slide_check: Check,
     html_check: Check,
@@ -190,6 +201,7 @@ def create_local_api(
             markdown_artifact_repo=artifact_reader.of(MARKDOWN),
             local_folders=local_folders,
         ),
+        on_answer_failure,
     )
 
     app = FastAPI(title="Quri Desktop local API")
