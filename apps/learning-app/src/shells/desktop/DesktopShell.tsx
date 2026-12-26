@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from '@/i18n/messages'
@@ -8,20 +8,20 @@ import ErrorFallback from '@/components/ErrorFallback'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { UpdateShowcase, useChangelogLink } from '@/features/changelog'
 import { useRenameThread } from '@/features/chat'
-import { SettingsDialog } from '@/features/settings'
 import { PlatformProvider } from '@/lib/platform'
 import { useDesktopPlatform } from '@/shells/desktop/useDesktopPlatform'
 import { useDesktopAside } from '@/shells/desktop/useDesktopAside'
+import { useServeDisplaySettings } from '@/shells/desktop/useServeDisplaySettings'
 
 function DesktopShellContent() {
   const navigate = useNavigate()
   const { sidebarOpen, toggleSidebar } = useLayoutStore()
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const renameChat = useRenameThread()
   const changelogLink = useChangelogLink()
   const title = useCurrentPageTitle()
   const aside = useDesktopAside()
   const platform = useDesktopPlatform()
+  useServeDisplaySettings()
 
   return (
     <PlatformProvider value={platform}>
@@ -33,7 +33,8 @@ function DesktopShellContent() {
         title={title}
         sidebar={
           <Sidebar
-            onSettings={() => setSettingsOpen(true)}
+            footer="rows"
+            onSettings={() => void window.quriDesktop?.openSettings()}
             onRenameChat={renameChat}
             {...changelogLink}
           />
@@ -44,7 +45,6 @@ function DesktopShellContent() {
           <Outlet />
         </div>
       </DesktopLayout>
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       {/* サイドバーは本文の横に並ぶので、バナーを覆わない */}
       <UpdateShowcase hideBanner={false} />
     </PlatformProvider>

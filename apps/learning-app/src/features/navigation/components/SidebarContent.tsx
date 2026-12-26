@@ -490,10 +490,51 @@ function SidebarUserFooter({
   )
 }
 
-export type SidebarContentProps = SidebarNavProps & SidebarFooterProps
+/** デスクトップ版の下端。外観とログアウトは設定画面にあるので、メニューに畳まず、設定をいつも見せる */
+function SidebarRowsFooter({
+  activeChangelog,
+  hasUnreadChangelogNotification,
+  onSettings,
+  onChangelogClick,
+}: Readonly<SidebarFooterProps>) {
+  const t = useTranslation()
+  const row =
+    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm text-secondary-foreground transition-colors hover:bg-muted'
+
+  return (
+    <div className="flex shrink-0 flex-col gap-0.5 border-t border-border px-1 py-2">
+      <button
+        type="button"
+        aria-current={activeChangelog ? 'page' : undefined}
+        className={cn(row, activeChangelog && 'bg-muted font-medium text-foreground')}
+        onClick={onChangelogClick}
+      >
+        <Rocket className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">{t('nav_changelog')}</span>
+        {hasUnreadChangelogNotification && (
+          <span
+            aria-label={t('nav_updates_unread')}
+            className="size-2 shrink-0 rounded-full bg-unread"
+          />
+        )}
+      </button>
+      <button type="button" className={row} onClick={onSettings}>
+        <Settings className="size-4 shrink-0" />
+        {t('common_settings')}
+      </button>
+    </div>
+  )
+}
+
+export type SidebarContentProps = SidebarNavProps &
+  SidebarFooterProps & {
+    /** 下端の見せ方。user-menu はユーザー名のメニューに畳み、rows は行として並べる */
+    footer?: 'user-menu' | 'rows'
+  }
 
 // ナビゲーションは縦にスクロールし、ユーザーのメニューは下に固定する。親は縦に並ぶ枠（flex-col）にする
 export function SidebarContent({
+  footer = 'user-menu',
   user,
   theme,
   activeChangelog,
@@ -504,12 +545,13 @@ export function SidebarContent({
   onLogout,
   ...navProps
 }: Readonly<SidebarContentProps>) {
+  const Footer = footer === 'rows' ? SidebarRowsFooter : SidebarUserFooter
   return (
     <>
       <nav className="flex-1 overflow-y-auto px-1 py-1">
         <SidebarNav {...navProps} />
       </nav>
-      <SidebarUserFooter
+      <Footer
         user={user}
         theme={theme}
         activeChangelog={activeChangelog}

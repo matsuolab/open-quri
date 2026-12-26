@@ -17,7 +17,8 @@ export type SidebarConnections = Required<
     | 'hasUnreadChangelogNotification'
     | 'onChangelogClick'
   >
->
+> &
+  Pick<SidebarContentProps, 'footer'>
 
 // サイドバーの中身に渡すデータと、サイドバーからの遷移
 export function useSidebarData(connections: SidebarConnections): SidebarContentProps {

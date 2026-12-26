@@ -164,4 +164,28 @@ describe('SidebarContent の提供終了したコース', () => {
     )
     expect(screen.getByRole('button', { name: '終了コース' })).toBeInTheDocument()
   })
+
+  describe('下端', () => {
+    it('rows では、メニューを開かなくても、設定とアップデート情報を押せる', async () => {
+      const onSettings = vi.fn()
+      const onChangelogClick = vi.fn()
+      render(
+        <SidebarContent
+          footer="rows"
+          user={{ email: 'ローカルモード' }}
+          hasUnreadChangelogNotification
+          onSettings={onSettings}
+          onChangelogClick={onChangelogClick}
+        />
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: '設定' }))
+      await userEvent.click(screen.getByRole('button', { name: /アップデート情報/ }))
+
+      expect(onSettings).toHaveBeenCalledOnce()
+      expect(onChangelogClick).toHaveBeenCalledOnce()
+      expect(screen.getByLabelText('未読のアップデートがあります')).toBeInTheDocument()
+      expect(screen.queryByText('ローカルモード')).not.toBeInTheDocument()
+    })
+  })
 })
