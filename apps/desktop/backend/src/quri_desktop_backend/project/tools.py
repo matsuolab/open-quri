@@ -22,6 +22,8 @@ from quri_desktop_backend.project.repository import (
     ProjectChanges,
     ProjectContent,
     ProjectRepository,
+    StaleDescriptionError,
+    description_revision_of,
 )
 
 # 提案と変更は画面に出す。提案は学ぶ人が返事をし、変更は AI が頼まれずにしても気づけるようにするため
@@ -46,7 +48,7 @@ PROJECT_INSTRUCTIONS = f"""\
   - この会話がまだプロジェクトに入っていなければ、propose_project で案を出す。案は「作る」「見送る」のボタンと一緒に画面に出て、学ぶ人が「作る」を押すと、プロジェクトができてこの会話が入る。学ぶ人は、作る前に内容を書き換えられる。あなたには作れない。
   - 返事待ちの案（proposal の status が open）があれば、学ぶ人が案を直したいと言ったときだけ、もう一度出す。
   - 学ぶ人が見送っていたら（dismissed）、もう案を出さず、話題にもしない。学ぶ人から作りたいと言われたら、前の案の「作る」を押すか、新しいチャットで話すよう伝える。
-  - もう入っていて、その取り組みの名前やゴールを変えたいか、背景や制約を新しく話したなら、update_project で、変える項目だけを渡して変える。description は渡した文に置き換わるので、読んだ文に書き足して全体を渡す。
+  - もう入っていて、その取り組みの名前やゴールを変えたいか、背景や制約を新しく話したなら、update_project で、変える項目だけを渡して変える。description は渡した文に置き換わるので、read_project で読んだ文に書き足した全体を、一緒に返る description_revision と渡す。
   - もう入っていて、別のことにも取り組みたいか、ゴールを達成して次の取り組みに移りたいなら、変えずに、新しいチャットで話すよう伝える。
 - 案を出したら、返事を待たずに、頼まれたこと（教材づくりや質問への回答）を続ける。案のことは回答で 1 文だけ触れ、もう作ったようには書かない。
 - 書くのは、学ぶ人が会話で伝えたことだけ。伝えていないゴールや背景は省き、推測で書かず、空いた項目を埋めるためだけの質問もしない。
@@ -64,6 +66,7 @@ RefusalReason = Literal[
     "dismissed",
     "no_project",
     "nothing_to_change",
+    "stale_description",
 ]
 
 
@@ -105,9 +108,13 @@ def _proposal_for_ai(proposal: Proposal | None) -> dict[str, str | None] | None:
     return {"status": proposal.state.status, **asdict(proposal.content)}
 
 
+def _content_for_ai(content: ProjectContent) -> dict[str, str | None]:
+    return {**asdict(content), "description_revision": description_revision_of(content)}
+
+
 def _saved(project: Project) -> str:
     return json.dumps(
-        {"status": "saved", "project_id": str(project.id), **asdict(project.content)},
+        {"status": "saved", "project_id": str(project.id), **_content_for_ai(project.content)},
         ensure_ascii=False,
     )
 
@@ -163,7 +170,9 @@ class ProjectTools:
         if project is None:
             proposal = _proposal_for_ai(self._standing_proposal())
             return json.dumps({"status": "no_project", "proposal": proposal}, ensure_ascii=False)
-        return json.dumps({"status": "found", **asdict(project.content)}, ensure_ascii=False)
+        return json.dumps(
+            {"status": "found", **_content_for_ai(project.content)}, ensure_ascii=False
+        )
 
     def _standing_proposal(self) -> Proposal | None:
         """見送った提案があればそれを、なければ画面に出ている最後の提案を返す"""
@@ -212,6 +221,7 @@ class ProjectTools:
         title: str | None = None,
         goal: str | None = None,
         description: str | None = None,
+        description_revision: str | None = None,
     ) -> str:
         """この会話が入っているプロジェクトの、渡した項目だけを変える。
 
@@ -219,6 +229,7 @@ class ProjectTools:
             title: 新しい名前（変えないときは省く）
             goal: 新しいゴール（変えないときは省く。なくすときは空の文字列）
             description: 新しい説明の全体。Markdown（変えないときは省く。なくすときは空の文字列）
+            description_revision: description を渡すときは必ず渡す。書き足すもとにした説明と一緒に、ツールの結果にあった値
         """
         try:
             changes = ProjectChanges()
@@ -230,12 +241,22 @@ class ProjectTools:
                 changes["description"] = _checked_description(description)
             if not changes:
                 raise _Refused("nothing_to_change", "変える項目を渡してください。")
-            project = self._repo.update_of_thread(self._thread_id, changes)
+            project = self._repo.update_of_thread(
+                self._thread_id, changes, read_revision=description_revision
+            )
             if project is None:
                 raise _Refused(
                     "no_project",
                     "この会話はまだプロジェクトに入っていません。propose_project で案を出してください。",
                 )
+        except StaleDescriptionError:
+            return _refusal(
+                _Refused(
+                    "stale_description",
+                    "いまの説明を読まずに変えようとしたか、読んだ後にほかの会話で変わりました。"
+                    "read_project で読み直し、その説明に書き足した全体を、一緒に返る description_revision と渡してください。",
+                )
+            )
         except _Refused as refused:
             return _refusal(refused)
         return _saved(project)

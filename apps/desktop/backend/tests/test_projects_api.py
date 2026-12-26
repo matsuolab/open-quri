@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 from sqlite3 import IntegrityError
 from typing import Any
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
@@ -206,7 +207,11 @@ async def test_書き換えて受け入れると_書き換えた内容で作り_
     assert {key: project[key] for key in edited} == edited
     [thread] = (await client.get("/v1/threads")).json()["threads"]
     await _ask(client, "教材を作って", thread["id"])
-    assert json.loads(await _last_answer(client, thread["id"])) == {"status": "found", **edited}
+    assert json.loads(await _last_answer(client, thread["id"])) == {
+        "status": "found",
+        **edited,
+        "description_revision": ANY,
+    }
 
 
 @pytest.mark.parametrize("empty", [None, " \n"])
@@ -313,7 +318,11 @@ async def test_プロジェクトの中に作った会話で_再起動した後�
         thread_id = created.json()["id"]
         await _ask(client, "教材を作って", thread_id)
 
-        assert json.loads(await _last_answer(client, thread_id)) == {"status": "found", **CONTENT}
+        assert json.loads(await _last_answer(client, thread_id)) == {
+            "status": "found",
+            **CONTENT,
+            "description_revision": ANY,
+        }
         project = (await client.get(f"/v1/projects/{item['id']}")).json()
         # 新しく話した会話を先に並べる
         assert [thread["title"] for thread in project["threads"]] == [

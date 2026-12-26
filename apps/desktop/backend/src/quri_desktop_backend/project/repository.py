@@ -3,6 +3,7 @@
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from hashlib import sha256
 from threading import Lock
 from typing import TypedDict
 from uuid import UUID, uuid4
@@ -21,6 +22,15 @@ class ProjectContent:
     title: str
     goal: str | None
     description: str | None
+
+
+class StaleDescriptionError(Exception):
+    """説明が、渡された印のときから変わっている"""
+
+
+def description_revision_of(content: ProjectContent) -> str:
+    """説明の内容を表す短い印。読んだ後に変わっていないかを、書くときに確かめるために使う"""
+    return sha256((content.description or "").encode()).hexdigest()[:12]
 
 
 @dataclass(frozen=True)
@@ -66,16 +76,26 @@ class ProjectRepository:
         with self._lock:
             return self._find_of_thread(thread_id)
 
-    def update_of_thread(self, thread_id: ThreadId, changes: ProjectChanges) -> Project | None:
+    def update_of_thread(
+        self, thread_id: ThreadId, changes: ProjectChanges, *, read_revision: str | None
+    ) -> Project | None:
         """会話の属するプロジェクトの、changes にある項目だけを変える。属していなければ None を返す
 
         ほかの会話も同じプロジェクトを変えるので、変えない項目は、書く時点で保存されているものを残す。
+        説明は、読んだ文に書き足した全体で置き換えるので、read_revision（読んだ説明の印）と比べる。
+
+        Raises:
+            StaleDescriptionError: 説明を変えようとしたが、読んだ後に変わっている場合。何も変えない
         """
         with self._lock, self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
             current = self._find_of_thread(thread_id)
             if current is None:
                 return None
+            if "description" in changes and read_revision != description_revision_of(
+                current.content
+            ):
+                raise StaleDescriptionError
             content = replace(current.content, **changes)
             self._conn.execute(
                 "UPDATE projects SET title = ?, goal = ?, description = ? WHERE external_id = ?",

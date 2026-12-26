@@ -19,8 +19,13 @@ export function useCreateProjectThread(
     'post',
     '/v1/projects/{project_id}/threads',
     {
-      onSuccess: ({ id }, { body }) => {
+      onSuccess: ({ id }, { params, body }) => {
         void queryClient.invalidateQueries({ queryKey: ['get', '/v1/threads'] })
+        // 作り終える前に画面へ戻っていると、作る前の一覧が出ている
+        void queryClient.invalidateQueries({
+          queryKey: $desktopApi.queryOptions('get', '/v1/projects/{project_id}', { params })
+            .queryKey,
+        })
         onCreated(id, body.message)
       },
     }

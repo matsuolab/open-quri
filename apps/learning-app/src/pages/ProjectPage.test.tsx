@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatStore } from '@/features/chat'
 import { TestApiProvider } from '@/test/api-test-utils'
@@ -38,7 +38,12 @@ const failWith = (detail: string, status: number) => ({
 })
 
 function ChatProbe() {
-  return <p>チャット {useParams().threadId}</p>
+  return (
+    <>
+      <p>チャット {useParams().threadId}</p>
+      <Link to={`/projects/${PROJECT_ID}`}>プロジェクトへ戻る</Link>
+    </>
+  )
 }
 
 function renderPage() {
@@ -106,6 +111,24 @@ describe('ProjectPage', () => {
       })
     )
     expect(screen.getByText('チャット thread-1')).toBeInTheDocument()
+  })
+
+  it('会話を作り終える前に画面へ戻っても、作った会話を一覧に出す', async () => {
+    const project = (await mockGet()).data
+    const creating = Promise.withResolvers<unknown>()
+    mockPost.mockReturnValue(creating.promise)
+    renderPage()
+
+    await userEvent.type(await screen.findByRole('textbox'), '教材を作って{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: '最初のチャット' }))
+    await userEvent.click(screen.getByRole('link', { name: 'プロジェクトへ戻る' }))
+    await screen.findByRole('button', { name: '最初のチャット' })
+
+    const created = { id: NEW_THREAD_ID, title: '教材を作って' }
+    mockGet.mockResolvedValue(respond({ ...project, threads: [created, ...project.threads] }))
+    creating.resolve(respond({ id: NEW_THREAD_ID }, 201))
+
+    expect(await screen.findByRole('button', { name: '教材を作って' })).toBeInTheDocument()
   })
 
   it('長すぎる質問では、会話を作らずに知らせて入力を残し、短くすれば送れる', async () => {

@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 from uuid import UUID
 
 import pytest
@@ -70,6 +71,10 @@ def create_project(
     return create
 
 
+def _revision(tools: ProjectTools) -> str:
+    return json.loads(tools.read_project())["description_revision"]
+
+
 def _refused(result: str, reason: str) -> None:
     body: dict[str, Any] = json.loads(result)
     assert (body["status"], body["reason"]) == ("refused", reason)
@@ -107,6 +112,7 @@ def test_提案を受け入れると_同じ会話でプロジェクトを読め�
         "title": "短歌の生成",
         "goal": "短歌を 10 首作る",
         "description": BACKGROUND,
+        "description_revision": ANY,
     }
 
 
@@ -203,7 +209,7 @@ def test_渡した項目だけを変える(
 ) -> None:
     created = create_project("短歌の生成", "短歌を 10 首作る", BACKGROUND)
 
-    updated = json.loads(tools.update_project(**changes))
+    updated = json.loads(tools.update_project(**changes, description_revision=_revision(tools)))
 
     expected = {
         "title": "短歌の生成",
@@ -211,7 +217,12 @@ def test_渡した項目だけを変える(
         "description": BACKGROUND,
         **changes,
     }
-    assert updated == {"status": "saved", "project_id": str(created.id), **expected}
+    assert updated == {
+        "status": "saved",
+        "project_id": str(created.id),
+        **expected,
+        "description_revision": _revision(tools),
+    }
     assert [project.content for project in repo.list_projects()] == [ProjectContent(**expected)]
 
 
@@ -221,7 +232,7 @@ def test_ゴールや説明を空にすると_ないものにする(
 ) -> None:
     create_project("短歌の生成", "短歌を 10 首作る", BACKGROUND)
 
-    tools.update_project(**{field: " "})
+    tools.update_project(**{field: " "}, description_revision=_revision(tools))
 
     assert json.loads(tools.read_project())[field] is None
 
@@ -246,7 +257,59 @@ def test_別の会話でゴールだけを変えても_先に変えたプロジ�
         "title": "俳句の生成",
         "goal": "10 句作る",
         "description": None,
+        "description_revision": ANY,
     }
+
+
+def test_別の会話が先に説明を変えていたら断り_読み直せば変えられる(
+    tools: ProjectTools,
+    create_project: CreateProject,
+    repo: ProjectRepository,
+    proposals: ProposalRepository,
+) -> None:
+    project = create_project("短歌の生成", None, BACKGROUND)
+    thread_id = repo.create_thread(project.id, "別の会話")
+    assert thread_id is not None
+    other = ProjectTools(repo=repo, proposals=proposals, thread_id=thread_id)
+    read_by_both = _revision(tools)
+    first = BACKGROUND + "\n- Python のみ"
+    tools.update_project(description=first, description_revision=read_by_both)
+
+    stale = other.update_project(
+        goal="10 首作る",
+        description=BACKGROUND + "\n- 週 2 時間",
+        description_revision=read_by_both,
+    )
+
+    _refused(stale, "stale_description")
+    current = json.loads(other.read_project())
+    assert (current["goal"], current["description"]) == (None, first)
+    second = first + "\n- 週 2 時間"
+    other.update_project(description=second, description_revision=current["description_revision"])
+    assert json.loads(tools.read_project())["description"] == second
+
+
+def test_変えた結果の_description_revision_で_続けて説明を変えられる(
+    tools: ProjectTools, create_project: CreateProject
+) -> None:
+    create_project("短歌の生成")
+    saved = json.loads(
+        tools.update_project(description="1 回目", description_revision=_revision(tools))
+    )
+
+    tools.update_project(description="2 回目", description_revision=saved["description_revision"])
+
+    assert json.loads(tools.read_project())["description"] == "2 回目"
+
+
+@pytest.mark.parametrize("description", [None, BACKGROUND])
+def test_読まずに説明を変えようとしたら断る(
+    tools: ProjectTools, create_project: CreateProject, description: str | None
+) -> None:
+    create_project("短歌の生成", None, description)
+
+    _refused(tools.update_project(description="書き換え"), "stale_description")
+    assert json.loads(tools.read_project())["description"] == description
 
 
 def test_変えるものがなければ断る(tools: ProjectTools, create_project: CreateProject) -> None:
