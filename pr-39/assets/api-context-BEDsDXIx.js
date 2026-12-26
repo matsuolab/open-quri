@@ -1,0 +1,1 @@
+import{r as o}from"./iframe-D5nGy6SP.js";const t=o.createContext(null),i=t.Provider;function n(){const r=o.useContext(t);if(!r)throw new Error("ApiProvider is missing. Wrap your component tree with <ApiProvider>.");return r.api}export{i as A,n as u};
