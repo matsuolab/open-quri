@@ -6,12 +6,14 @@ import os
 import subprocess
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RequestUsage
 
 from quri_desktop_backend.memory import MemoryLimits, generate_memory
 from quri_desktop_backend.memory_models import MemoryConversation, MemoryMessage
@@ -320,6 +322,39 @@ def test_generation_reads_desktop_database(tmp_path: Path, monkeypatch) -> None:
     assert "[QKV](details/qkv.md)" in (output / "memory.md").read_text(encoding="utf-8")
     assert f"/chat/{source}" in (output / "details/qkv.md").read_text(encoding="utf-8")
     assert not (data_dir / "chat.sqlite").exists()
+
+
+def test_料金が分かるモデルでも生成コマンドは保存した結果をJSONで出す(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    from argparse import Namespace
+
+    from quri_desktop_backend import cli
+    from quri_desktop_backend.credentials import FileCredentialStore
+
+    conversation = _conversation()
+    export = tmp_path / "conversations.json"
+    export.write_text(json.dumps([conversation.model_dump(mode="json")]), encoding="utf-8")
+    source = str(conversation.external_id)
+    answer = _model(
+        [{"slug": "qkv", "title": "QKV", "notes": [{"text": "質問。", "sources": [source]}]}], []
+    )
+
+    def respond(messages, info):
+        response = answer.function(messages, info)
+        response.usage = RequestUsage(input_tokens=1, output_tokens=1, cost=Decimal("0.0123"))
+        return response
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(FileCredentialStore, "exists", lambda _self: True)
+    monkeypatch.setattr(cli, "OpenAIResponsesModel", lambda *_a, **_kw: FunctionModel(respond))
+    output = tmp_path / "memory"
+
+    asyncio.run(cli._generate_memory(Namespace(output=output, from_export=export)))
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["files"] == ["details/qkv.md", "memory.md"]
+    assert result["usage"]["cost"] == "0.0123"
 
 
 def test_実データ書き出しに別ユーザーが混在していれば読み込まない(tmp_path: Path) -> None:
