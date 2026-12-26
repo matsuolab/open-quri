@@ -105,11 +105,14 @@ class ChatGPTConnection:
     def close(self) -> None:
         self._closed = True
 
+    def ensure_open(self) -> None:
+        if self._closed:
+            raise UserError("AI への接続を解除したか、替えたため、前の接続では続けられません。")
+
     async def load(self) -> OpenAIChatGPTCredentials:
         credentials = await self._store.find()
         # 読み出しを待つ間にも閉じられるので、待ったあとに確かめる
-        if self._closed:
-            raise UserError("AI への接続を解除したか、替えたため、前の接続では続けられません。")
+        self.ensure_open()
         if credentials is None:
             raise UserError("ChatGPT に接続していません。準備画面で接続してください。")
         return credentials
