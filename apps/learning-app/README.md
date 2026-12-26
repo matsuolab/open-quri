@@ -181,7 +181,16 @@ UIコンポーネントのカタログ。デザインシステム（`docs/design
 pnpm storybook   # http://localhost:6006
 ```
 
-main の最新のカタログは https://matsuolab.github.io/open-quri/ で見られる。learning-app か依存するパッケージが main で変わるたびに、[`storybook-pages.yml`](../../.github/workflows/storybook-pages.yml) が GitHub Pages に公開する。
+公開しているカタログ:
+
+| 対象 | URL | 更新 |
+|------|------|------|
+| main | https://matsuolab.github.io/open-quri/ | learning-app か依存するパッケージが main で変わるたび |
+| 画面に出るものを変えた PR（Draft を含む） | `https://matsuolab.github.io/open-quri/pr-<番号>/` | PR を更新するたび。マージするか閉じると削除 |
+
+- PR の結果は、公開が終わると PR のコメントに出る。fork と dependabot の PR は公開しない
+- GitHub Pages の上限は 1 GB。達しているときは公開せず、プレビューのある PR をコメントに古い順で並べる
+- ビルドは [`storybook-build.yml`](../../.github/workflows/storybook-build.yml)、公開は [`storybook-pages.yml`](../../.github/workflows/storybook-pages.yml) が行う。公開は main の内容で動くので、公開の手順を変えた PR では、その変更はマージするまで効かない
 
 Storybook 10.3+ では MCP サーバーも同時に立ち上がる。エンドポイントは `http://localhost:6006/mcp`。
 
