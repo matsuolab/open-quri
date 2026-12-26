@@ -12,12 +12,12 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic_ai.messages import ModelMessage, ToolReturnPart
+from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
 from quri_desktop_backend import local_api
 from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.storage.database import open_database
-from tests.credential_helpers import empty_credentials
 
 CONTENT = {
     "title": "短歌の生成",
@@ -56,20 +56,14 @@ async def _no_check(_source: str) -> dict[str, Any]:
     return {}
 
 
-@pytest.fixture(autouse=True)
-def _answer_without_chatgpt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("QURI_DESKTOP_DATA_DIR", str(tmp_path / "app-data"))
-    monkeypatch.setattr(
-        local_api,
-        "OpenAIResponsesModel",
-        lambda *_args, **_kwargs: FunctionModel(stream_function=_model),
-    )
+async def _current_model() -> Model:
+    return FunctionModel(stream_function=_model)
 
 
 def _client(tmp_path: Path) -> AsyncClient:
     app: FastAPI = local_api.create_local_api(
         data_dir=tmp_path / "local-api",
-        credential_source=empty_credentials(),
+        current_model=_current_model,
         cloud_get=_no_cloud,
         slide_check=_no_check,
         html_check=_no_check,
