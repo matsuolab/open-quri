@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutationState, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@quri/contracts/desktop-types'
 import { $desktopApi } from '@/lib/desktop-api'
 import { useProjectsRefetch } from './useProjectsRefetch'
@@ -18,7 +18,14 @@ export function useProjectProposal(proposalId: string) {
     init
   )
 
+  // カードが作り直されても、返事の途中や失敗が分かるよう、返事の状態は提案の ID で引く
+  const replyKey = ['project-proposal-reply', proposalId]
+  const lastReply = useMutationState({
+    filters: { mutationKey: replyKey },
+    select: (mutation) => mutation.state.status,
+  }).at(-1)
   const options = {
+    mutationKey: replyKey,
     onSuccess: (replied: NonNullable<typeof proposal>) =>
       queryClient.setQueryData(query.queryKey, replied),
     // 失敗したときも読み直す。別の提案から作った後で、もう返事できないことがあるため
@@ -37,15 +44,9 @@ export function useProjectProposal(proposalId: string) {
   return {
     proposal,
     isLoadError,
-    accept: (body: ProjectContent) => {
-      dismiss.reset()
-      accept.mutate({ ...init, body })
-    },
-    dismiss: () => {
-      accept.reset()
-      dismiss.mutate(init)
-    },
-    isReplying: accept.isPending || dismiss.isPending,
-    isReplyError: accept.isError || dismiss.isError,
+    accept: (body: ProjectContent) => accept.mutate({ ...init, body }),
+    dismiss: () => dismiss.mutate(init),
+    isReplying: lastReply === 'pending',
+    isReplyError: lastReply === 'error',
   }
 }

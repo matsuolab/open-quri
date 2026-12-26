@@ -55,7 +55,7 @@ import type {
   ChatInstructorQuestionDetailConfig,
   ChatMessageItem,
 } from '../types'
-import type { StreamingState, TraceStepItem } from '../stores/chatStore'
+import type { StreamingState, ToolStep, TraceStepItem } from '../stores/chatStore'
 
 // --- 型定義 ---
 
@@ -541,12 +541,26 @@ function AnswerSteps({
   )
 }
 
-/** ステップの key。回答が届く前は質問、届いた後は回答に付くので、書きかけの入力を失わないよう、どちらでも質問の ID を使う */
-function answerStepsKey(messages: readonly ChatMessageItem[], idx: number): string {
+/** messages[idx] に付いた回答のステップ。live は、まだ付いていない、動いている途中のもの */
+function renderAnswerSteps(
+  messages: readonly ChatMessageItem[],
+  idx: number,
+  live: readonly ToolStep[] = []
+): ReactNode {
+  const { id, role, traceSteps = [] } = messages[idx]
+  const steps = [...traceSteps, ...live.map((step) => ({ type: 'tool_call' as const, ...step }))]
+  if (steps.length === 0) return null
+  // 回答が届く前は質問、届いた後は回答に付く。書きかけの入力を失わないよう、どちらでも質問の ID を key にする
   const previous = messages[idx - 1]
   const belongsToQuestion =
-    messages[idx].role === 'assistant' && previous?.role === 'user' && !previous.traceSteps?.length
-  return `steps-${belongsToQuestion ? previous.id : messages[idx].id}`
+    role === 'assistant' && previous?.role === 'user' && !previous.traceSteps?.length
+  return (
+    <AnswerSteps
+      key={`steps-${belongsToQuestion ? previous.id : id}`}
+      steps={steps}
+      className={role === 'assistant' ? 'mb-3' : undefined}
+    />
+  )
 }
 
 // --- メインコンポーネント ---
@@ -677,17 +691,10 @@ export function ChatConversation({
                       instructorQuestion?.canAskInstructor
                         ? instructorQuestion.coachmark
                         : undefined
-                    const liveSteps = isStreaming ? (streamingStatus?.toolSteps ?? []) : []
-                    const steps: TraceStepItem[] = [
-                      ...(msg.traceSteps ?? []),
-                      ...liveSteps.map((step) => ({ type: 'tool_call' as const, ...step })),
-                    ]
-                    const answerSteps = steps.length > 0 && (
-                      <AnswerSteps
-                        key={answerStepsKey(messages, idx)}
-                        steps={steps}
-                        className={msg.role === 'assistant' ? 'mb-2' : undefined}
-                      />
+                    const answerSteps = renderAnswerSteps(
+                      messages,
+                      idx,
+                      isStreaming ? streamingStatus?.toolSteps : undefined
                     )
                     if (msg.role === 'instructor_question_status') {
                       const instructorQuestionId = msg.instructorQuestionId

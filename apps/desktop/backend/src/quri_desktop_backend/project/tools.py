@@ -6,6 +6,7 @@
 import json
 from collections.abc import Callable
 from typing import Literal
+from uuid import UUID
 
 from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
@@ -128,7 +129,10 @@ def _check_length(name: str, text: str, limit: int) -> None:
 
 
 class ProjectTools:
-    """thread_id の会話のプロジェクトだけを扱う。どの会話かはコードが決め、AI には選ばせない"""
+    """thread_id の会話のプロジェクトだけを扱う。どの会話かはコードが決め、AI には選ばせない
+
+    1 つの回答ごとに作る。その回答で出した提案は、会話の記録にまだ保存されていないことがあるので、ここで覚える。
+    """
 
     def __init__(
         self, *, repo: ProjectRepository, proposals: ProposalRepository, thread_id: ThreadId
@@ -136,16 +140,26 @@ class ProjectTools:
         self._repo = repo
         self._proposals = proposals
         self._thread_id = thread_id
+        self._proposed_id: UUID | None = None
 
     def read_project(self) -> str:
         """この会話が入っているプロジェクトの、テーマと目標を読む。どのプロジェクトにも入っていなければ status が no_project になり、この会話に出した案があれば proposal に入る。"""
         project = self._repo.find_of_thread(self._thread_id)
         if project is None:
-            proposal = _proposal_for_ai(self._proposals.standing_of_thread(self._thread_id))
+            proposal = _proposal_for_ai(self._standing_proposal())
             return json.dumps({"status": "no_project", "proposal": proposal}, ensure_ascii=False)
         return json.dumps(
             {"status": "found", "theme": project.theme, "goal": project.goal}, ensure_ascii=False
         )
+
+    def _standing_proposal(self) -> Proposal | None:
+        """見送った提案があればそれを、なければ画面に出ている最後の提案を返す"""
+        dismissed = self._proposals.dismissed_in_thread(self._thread_id)
+        if dismissed is not None:
+            return dismissed
+        if self._proposed_id is not None:
+            return self._proposals.get(self._proposed_id)
+        return self._proposals.last_shown_in_thread(self._thread_id)
 
     def propose_project(self, theme: str, goal: str | None = None) -> str:
         """学ぶ人が話したテーマで、新しいプロジェクトの案を画面に出す。まだ作られない。学ぶ人が「作る」を押すと作られ、この会話が入る。
@@ -160,6 +174,7 @@ class ProjectTools:
             )
             if isinstance(result, NotProposed):
                 raise _Refused(*_NOT_PROPOSED[result])
+            self._proposed_id = result.id
         except _Refused as refused:
             return _refusal(refused)
         return json.dumps(

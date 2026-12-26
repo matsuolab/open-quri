@@ -25,9 +25,18 @@ THEME = {"theme": "短歌の生成", "goal": "短歌を 10 首作る"}
 async def _model(
     messages: list[ModelMessage], _info: AgentInfo
 ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-    """「テーマは」で始まる質問ではプロジェクトを提案し、ほかの質問では read_project の結果をそのまま答える"""
+    """「テーマは」で始まる質問ではプロジェクトを提案し、ほかの質問では read_project の結果をそのまま答える
+
+    提案の後に「確かめて」と頼まれていれば、read_project も使う。
+    """
     last = messages[-1].parts[-1]
-    if isinstance(last, ToolReturnPart):
+    if isinstance(last, ToolReturnPart) and last.tool_name == "propose_project":
+        question = str(getattr(messages[-3].parts[-1], "content", ""))
+        if question.endswith("確かめて"):
+            yield {0: DeltaToolCall(name="read_project", json_args="{}")}
+        else:
+            yield str(last.content)
+    elif isinstance(last, ToolReturnPart):
         yield str(last.content)
     elif str(getattr(last, "content", "")).startswith("テーマは"):
         yield {0: DeltaToolCall(name="propose_project", json_args=json.dumps(THEME))}
@@ -71,8 +80,10 @@ async def client(tmp_path: Path) -> AsyncIterator[AsyncClient]:
         yield client
 
 
-async def _ask(client: AsyncClient, message: str, thread_id: str | None = None) -> str:
-    body = {"message": message, "request_token": str(uuid4())}
+async def _ask(
+    client: AsyncClient, message: str, thread_id: str | None = None, **options: Any
+) -> str:
+    body = {"message": message, "request_token": str(uuid4()), **options}
     response = await client.post(
         "/v1/chat", json=body if thread_id is None else {**body, "thread_id": thread_id}
     )
@@ -220,6 +231,43 @@ async def test_使えない内容では_422を返しプロジェクトを作ら�
 
     assert (await client.get(proposal)).json()["status"] == "open"
     assert (await client.get("/v1/projects")).json() == {"items": []}
+
+
+async def test_AIには_表示中の版に出ている提案だけが返事待ちと伝わる(client: AsyncClient) -> None:
+    await _ask(client, "教材を作って")
+    [thread] = (await client.get("/v1/threads")).json()["threads"]
+    thread_id = thread["id"]
+    original = (await client.get(f"/v1/threads/{thread_id}")).json()["current_leaf_sequence_id"]
+    await _ask(client, "テーマは短歌の生成です", thread_id, parent={"type": "root"})
+    proposed = json.loads(await _last_answer(client, thread_id))
+    edited = (await client.get(f"/v1/threads/{thread_id}")).json()["current_leaf_sequence_id"]
+
+    async def proposal_for_ai() -> dict[str, str | None] | None:
+        await _ask(client, "続けて", thread_id)
+        return json.loads(await _last_answer(client, thread_id))["proposal"]
+
+    assert await proposal_for_ai() == {"status": "open", **THEME}
+
+    await client.put(f"/v1/threads/{thread_id}/sequences/{original}/active")
+    assert await proposal_for_ai() is None
+
+    await client.put(f"/v1/threads/{thread_id}/sequences/{edited}/active")
+    assert await proposal_for_ai() == {"status": "open", **THEME}
+
+    # 見送ったことは、版によらず会話全体に効く
+    await client.post(f"/v1/project-proposals/{proposed['proposal_id']}/dismiss")
+    await client.put(f"/v1/threads/{thread_id}/sequences/{original}/active")
+    assert await proposal_for_ai() == {"status": "dismissed", **THEME}
+
+
+async def test_AIは_同じ回答の中で出した提案も_返事待ちと分かる(client: AsyncClient) -> None:
+    await _ask(client, "テーマは短歌の生成です。出したら確かめて")
+
+    [thread] = (await client.get("/v1/threads")).json()["threads"]
+    assert json.loads(await _last_answer(client, thread["id"]))["proposal"] == {
+        "status": "open",
+        **THEME,
+    }
 
 
 async def test_受け入れた提案は_見送れない(client: AsyncClient) -> None:

@@ -60,6 +60,19 @@ LEFT JOIN projects p ON p.id = pp.project_id
 """
 
 
+# 表示中の版の質問と回答。画面は、ツールの記録にある提案の ID からカードを出す
+_SHOWN_SEQUENCES = """
+WITH RECURSIVE shown AS (
+    SELECT s.parent_sequence_id, s.trace_steps
+    FROM threads t JOIN sequences s ON s.id = t.current_leaf_sequence_id
+    WHERE t.external_id = :thread_id
+    UNION ALL
+    SELECT s.parent_sequence_id, s.trace_steps
+    FROM shown JOIN sequences s ON s.id = shown.parent_sequence_id
+)
+"""
+
+
 def _to_proposal(row: sqlite3.Row) -> Proposal:
     state: Unaccepted | Accepted
     if row["project_external_id"] is not None:
@@ -99,8 +112,7 @@ class ProposalRepository:
             ).fetchone()
             if thread["project_id"] is not None:
                 return NotProposed.ALREADY_IN_PROJECT
-            standing = self._standing_of_thread(thread_id)
-            if standing is not None and standing.state == Unaccepted("dismissed"):
+            if self._dismissed_in_thread(thread_id) is not None:
                 return NotProposed.DISMISSED
             proposal = Proposal(id=uuid4(), theme=theme, goal=goal, state=Unaccepted("open"))
             self._conn.execute(
@@ -110,10 +122,21 @@ class ProposalRepository:
             )
         return proposal
 
-    def standing_of_thread(self, thread_id: ThreadId) -> Proposal | None:
-        """会話での提案のうち、見送ったものがあればそれを、なければ最後に出したものを返す"""
+    def dismissed_in_thread(self, thread_id: ThreadId) -> Proposal | None:
+        """会話で見送った提案を返す。どの版で見送ったかは問わない"""
         with self._lock:
-            return self._standing_of_thread(thread_id)
+            return self._dismissed_in_thread(thread_id)
+
+    def last_shown_in_thread(self, thread_id: ThreadId) -> Proposal | None:
+        """表示中の版に出ている、最後の提案を返す。ほかの版の提案は画面に出ておらず、学ぶ人が返事できない"""
+        with self._lock:
+            row = self._conn.execute(
+                _SHOWN_SEQUENCES + _SELECT + "WHERE t.external_id = :thread_id AND EXISTS ("
+                "SELECT 1 FROM shown WHERE instr(shown.trace_steps, pp.external_id)"
+                ") ORDER BY pp.id DESC LIMIT 1",
+                {"thread_id": str(thread_id.value)},
+            ).fetchone()
+        return None if row is None else _to_proposal(row)
 
     def get(self, proposal_id: UUID) -> Proposal | None:
         with self._lock:
@@ -178,9 +201,9 @@ class ProposalRepository:
             _SELECT + "WHERE pp.external_id = ?", (str(proposal_id),)
         ).fetchone()
 
-    def _standing_of_thread(self, thread_id: ThreadId) -> Proposal | None:
+    def _dismissed_in_thread(self, thread_id: ThreadId) -> Proposal | None:
         row = self._conn.execute(
-            _SELECT + "WHERE t.external_id = ? ORDER BY pp.dismissed DESC, pp.id DESC LIMIT 1",
+            _SELECT + "WHERE t.external_id = ? AND pp.dismissed ORDER BY pp.id DESC LIMIT 1",
             (str(thread_id.value),),
         ).fetchone()
         return None if row is None else _to_proposal(row)

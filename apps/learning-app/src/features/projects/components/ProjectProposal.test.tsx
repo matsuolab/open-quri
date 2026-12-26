@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlatformProvider } from '@/lib/platform'
+import { useProposalDraftStore } from '../stores/proposalDraftStore'
 import { ProjectProposal } from './ProjectProposal'
 
 const mockGet = vi.fn()
@@ -36,18 +37,22 @@ function renderProposal() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const openProject = vi.fn()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  render(
+  const card = (key: string) => (
     <QueryClientProvider client={queryClient}>
       <PlatformProvider value={{ openProject }}>
-        <ProjectProposal proposalId={PROPOSAL_ID} />
+        <ProjectProposal key={key} proposalId={PROPOSAL_ID} />
       </PlatformProvider>
     </QueryClientProvider>
   )
-  return { openProject, invalidate }
+  const { rerender } = render(card('first'))
+  return { openProject, invalidate, remount: () => rerender(card('second')) }
 }
 
 describe('ProjectProposal', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useProposalDraftStore.setState({ drafts: {} })
+  })
 
   it('テーマと目標を見せ、「作る」を押すと作って、そのプロジェクトを開ける', async () => {
     serve({ ...content, status: 'open' })
@@ -215,6 +220,44 @@ describe('ProjectProposal', () => {
     )
     expect(await button('作る')).toBeEnabled()
     expect(screen.queryByText('プロジェクトを作りました')).not.toBeInTheDocument()
+  })
+
+  // 途切れた会話を読み直すときや、チャットを開き直すときに、カードが作り直される
+  it('カードが作り直されても、書き換えた内容を残し、保存が終わるまで返事のボタンを押せない', async () => {
+    serve({ ...content, status: 'open' })
+    const reply = Promise.withResolvers()
+    mockPost.mockReturnValue(reply.promise)
+    const { remount } = renderProposal()
+    await button('作る')
+    fireEvent.change(field('テーマ'), { target: { value: '俳句の生成' } })
+    await userEvent.click(await button('作る'))
+    expect(await button('見送る')).toBeDisabled()
+
+    remount()
+
+    expect(field('テーマ')).toHaveValue('俳句の生成')
+    expect(await button('見送る')).toBeDisabled()
+    expect(await button('作る')).toBeDisabled()
+
+    serve({ ...accepted, theme: '俳句の生成' })
+    reply.resolve(respond({ ...accepted, theme: '俳句の生成' }))
+    expect(await screen.findByText('プロジェクトを作りました')).toBeInTheDocument()
+  })
+
+  it('保存に失敗したことは、カードが作り直されても伝える', async () => {
+    serve({ ...content, status: 'open' })
+    mockPost.mockResolvedValue({
+      error: { detail: '失敗' },
+      response: new Response(null, { status: 500 }),
+    })
+    const { remount } = renderProposal()
+    await userEvent.click(await button('作る'))
+    await screen.findByRole('alert')
+
+    remount()
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await button('作る')).toBeEnabled()
   })
 
   it('読み込めなければ、そのことを伝える', async () => {

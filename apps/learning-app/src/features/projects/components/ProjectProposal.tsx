@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/i18n/messages'
 import { usePlatform } from '@/lib/platform'
 import { useProjectProposal, type ProjectContent } from '../hooks/useProjectProposal'
+import { useProposalDraftStore } from '../stores/proposalDraftStore'
 
 const MAX_THEME_LENGTH = 100
 const MAX_GOAL_LENGTH = 500
@@ -81,7 +82,7 @@ function ProposalContent({ content }: Readonly<{ content: ProjectContent }>) {
 }
 
 type ProposalReplyProps = Readonly<{
-  proposed: ProjectContent
+  proposed: ProjectContent & { id: string }
   onAccept: (content: ProjectContent) => void
   /** 見送った後の提案では、もう見送れないので渡さない */
   onDismiss?: () => void
@@ -102,7 +103,9 @@ function ProposalReply({
 }: ProposalReplyProps) {
   const t = useTranslation()
   const id = useId()
-  const [draft, setDraft] = useState({ theme: proposed.theme, goal: proposed.goal ?? '' })
+  const savedDraft = useProposalDraftStore((state) => state.drafts[proposed.id])
+  const setDraft = useProposalDraftStore((state) => state.setDraft)
+  const draft = savedDraft ?? { theme: proposed.theme, goal: proposed.goal ?? '' }
   const theme = draft.theme.trim()
   const goal = draft.goal.trim()
 
@@ -123,7 +126,7 @@ function ProposalReply({
     'aria-invalid': error !== null,
     'aria-describedby': error === null ? undefined : `${id}-${name}-error`,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setDraft({ ...draft, [name]: event.target.value }),
+      setDraft(proposed.id, { ...draft, [name]: event.target.value }),
   })
   const errorOf = (name: 'theme' | 'goal', error: string | null) =>
     error !== null && (

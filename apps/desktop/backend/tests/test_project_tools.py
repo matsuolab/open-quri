@@ -105,17 +105,19 @@ def test_目標が決まっていなくても_テーマだけで提案できる(
     assert json.loads(tools.propose_project("短歌の生成", goal))["goal"] is None
 
 
-def test_プロジェクトのない会話では_出した提案と返事を読める(
+def test_プロジェクトのない会話では_見送った提案を読める(
     tools: ProjectTools, proposals: ProposalRepository
 ) -> None:
     assert json.loads(tools.read_project()) == {"status": "no_project", "proposal": None}
 
     proposed = json.loads(tools.propose_project("短歌の生成"))
-    content = {"theme": "短歌の生成", "goal": None}
-    assert json.loads(tools.read_project())["proposal"] == {"status": "open", **content}
-
     proposals.dismiss(UUID(proposed["proposal_id"]))
-    assert json.loads(tools.read_project())["proposal"] == {"status": "dismissed", **content}
+
+    assert json.loads(tools.read_project())["proposal"] == {
+        "status": "dismissed",
+        "theme": "短歌の生成",
+        "goal": None,
+    }
 
 
 def test_見送った会話では_後から出た提案が残っていても_もう提案できない(
