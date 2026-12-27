@@ -1,3 +1,4 @@
+import type { components } from '@quri/contracts/types'
 import { t, type MessageKey } from '@/i18n/messages'
 
 const FILE_TYPE_KEYS: Record<string, MessageKey> = {
@@ -6,7 +7,7 @@ const FILE_TYPE_KEYS: Record<string, MessageKey> = {
   txt: 'material_filetype_text',
   xlsx: 'material_filetype_excel',
   docx: 'material_filetype_word',
-}
+} satisfies Record<NonNullable<components['schemas']['FileType']>, MessageKey>
 
 export function fileTypeLabel(
   documentType: string,
