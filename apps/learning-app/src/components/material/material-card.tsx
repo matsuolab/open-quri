@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertCircle, ExternalLink, FileSpreadsheet, FileText, NotebookText } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import type { components } from '@quri/contracts/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useTranslation, type MessageKey } from '@/i18n/messages'
 import { fileTypeLabel } from '@/lib/file-type-label'
 
-export type MaterialFileType = 'pdf' | 'ipynb' | 'txt' | 'xlsx' | 'docx' | null
+export type MaterialFileType = components['schemas']['FileType']
 
 export type MaterialCardProps = {
   title: string
