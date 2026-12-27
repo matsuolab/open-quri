@@ -1,4 +1,5 @@
 import { http, HttpResponse, delay, passthrough } from 'msw'
+import type { components } from '@quri/contracts/types'
 
 import {
   getCurrentLocale,
@@ -192,19 +193,18 @@ const mockLectures: Record<
   ],
 }
 
+type MockMaterialDefinition = {
+  suffix: string
+  title: string
+  document_type: components['schemas']['DocumentType']
+  file_type?: components['schemas']['FileType']
+  external_url?: string | null
+  google_drive_file_id?: string | null
+  indexing_status?: components['schemas']['IndexingStatus']
+}
+
 // 講義ごとの教材定義（タイトルとメタ情報をリアルに）
-const lectureMaterials: Record<
-  string,
-  Array<{
-    suffix: string
-    title: string
-    document_type: 'file' | 'link'
-    file_type?: 'pdf' | 'ipynb' | 'txt' | 'xlsx' | 'docx' | null
-    external_url?: string | null
-    google_drive_file_id?: string | null
-    indexing_status?: 'indexed' | 'skipped'
-  }>
-> = {
+const lectureMaterials: Record<string, MockMaterialDefinition[]> = {
   'lecture-01': [
     { suffix: 'mat-1', title: '講義スライド', document_type: 'file', file_type: 'pdf' },
     // 一括ダウンロードを確認するため、ダウンロードできる PDF を複数置く
@@ -404,18 +404,7 @@ function getMaterialsForLecture(courseSlug: string, lectureSlug: string, lecture
 }
 
 // コース直属の教材（講義に紐づかない、シラバス等）
-const courseMaterials: Record<
-  string,
-  Array<{
-    suffix: string
-    title: string
-    document_type: 'file' | 'link'
-    file_type?: 'pdf' | 'ipynb' | 'txt' | null
-    external_url?: string | null
-    google_drive_file_id?: string | null
-    indexing_status?: 'pending' | 'processing' | 'indexed' | 'failed' | 'skipped'
-  }>
-> = {
+const courseMaterials: Record<string, MockMaterialDefinition[]> = {
   'llm-2026s': [
     { suffix: 'course-mat-1', title: 'コースシラバス', document_type: 'file', file_type: 'pdf' },
     {
