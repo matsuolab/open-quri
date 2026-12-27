@@ -39,7 +39,13 @@ function replaceInvalidFileNameCharacters(value: string) {
   return value.replace(/[\\/:*?"<>|]/g, '_')
 }
 
-const FILE_EXTENSION: Record<string, string> = { pdf: '.pdf', ipynb: '.ipynb', txt: '.txt' }
+const FILE_EXTENSION: Record<string, string> = {
+  pdf: '.pdf',
+  ipynb: '.ipynb',
+  txt: '.txt',
+  xlsx: '.xlsx',
+  docx: '.docx',
+}
 
 /** タイトルが空なら空文字を返し、保存名をブラウザの既定名に任せる。 */
 export function materialDownloadFileName(title: string, fileType: string | null): string {

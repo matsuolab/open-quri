@@ -199,9 +199,10 @@ const lectureMaterials: Record<
     suffix: string
     title: string
     document_type: 'file' | 'link'
-    file_type?: 'pdf' | 'ipynb' | 'txt' | null
+    file_type?: 'pdf' | 'ipynb' | 'txt' | 'xlsx' | 'docx' | null
     external_url?: string | null
     google_drive_file_id?: string | null
+    indexing_status?: 'indexed' | 'skipped'
   }>
 > = {
   'lecture-01': [
@@ -257,6 +258,20 @@ const lectureMaterials: Record<
   ],
   'lecture-04': [
     { suffix: 'mat-1', title: '講義スライド', document_type: 'file', file_type: 'pdf' },
+    {
+      suffix: 'mat-2',
+      title: '演習の集計表',
+      document_type: 'file',
+      file_type: 'xlsx',
+      indexing_status: 'skipped',
+    },
+    {
+      suffix: 'mat-3',
+      title: 'レポートのひな形',
+      document_type: 'file',
+      file_type: 'docx',
+      indexing_status: 'skipped',
+    },
   ],
   'lecture-05': [
     { suffix: 'mat-1', title: '講義スライド', document_type: 'file', file_type: 'pdf' },
@@ -284,14 +299,18 @@ const defaultMaterials = [
 const SAMPLE_PDF_PORTRAIT = '/sample_portrait.pdf'
 const SAMPLE_PDF_LANDSCAPE = '/sample_landscape.pdf'
 const SAMPLE_NOTEBOOK = '/sample_notebook.ipynb'
+// Excel・Word は画面で開かずダウンロードだけに使うため、中身は形式どおりでなくてよい
+const SAMPLE_OFFICE_FILE = 'data:application/octet-stream,sample'
 const SAMPLE_PDF_COVER =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250"%3E%3Crect width="400" height="250" fill="%23f5f5f4"/%3E%3Crect x="72" y="30" width="256" height="190" rx="4" fill="%23ffffff" stroke="%23d6d3d1"/%3E%3Ctext x="96" y="82" font-family="sans-serif" font-size="22" fill="%231c1917"%3E講義資料%3C/text%3E%3Cpath d="M96 126h208M96 154h168M96 182h192" stroke="%23a8a29e" stroke-width="8"/%3E%3C/svg%3E'
 
 const LANDSCAPE_TITLES = ['講義スライド', '環境構築ガイド', 'スライド']
 const NOTEBOOK_TITLES = ['演習ノートブック']
+const OFFICE_TITLES = ['演習の集計表', 'レポートのひな形']
 
 function getSampleFileUrl(title: string): string {
   if (NOTEBOOK_TITLES.some((t) => title.includes(t))) return SAMPLE_NOTEBOOK
+  if (OFFICE_TITLES.some((t) => title.includes(t))) return SAMPLE_OFFICE_FILE
   return LANDSCAPE_TITLES.some((t) => title.includes(t))
     ? SAMPLE_PDF_LANDSCAPE
     : SAMPLE_PDF_PORTRAIT
@@ -371,7 +390,7 @@ function getMaterialsForLecture(courseSlug: string, lectureSlug: string, lecture
     content_url: def.document_type === 'file' ? getSampleFileUrl(def.title) : null,
     thumbnail_url: def.file_type === 'pdf' ? SAMPLE_PDF_COVER : null,
     external_url: def.document_type === 'link' ? (def.external_url ?? null) : null,
-    indexing_status: 'indexed' as const,
+    indexing_status: def.indexing_status ?? ('indexed' as const),
     revised_at: '2026-03-01T10:00:00+09:00',
     course_slug: courseSlug,
     course_title: courseTitle,

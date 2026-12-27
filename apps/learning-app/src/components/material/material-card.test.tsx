@@ -79,6 +79,8 @@ describe('MaterialCard', () => {
     ['file', 'pdf', 'PDF', 'PDF'],
     ['file', 'ipynb', 'Notebook', 'NOTEBOOK'],
     ['file', 'txt', 'Text', 'TXT'],
+    ['file', 'xlsx', 'Excel', 'XLSX'],
+    ['file', 'docx', 'Word', 'DOCX'],
     ['file', null, 'File', 'FILE'],
   ] as const)(
     '英語表示では %s / %s の種別ラベルを辞書の文言へ切り替える',

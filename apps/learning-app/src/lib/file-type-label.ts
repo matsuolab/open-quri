@@ -4,6 +4,8 @@ const FILE_TYPE_KEYS: Record<string, MessageKey> = {
   pdf: 'material_filetype_pdf',
   ipynb: 'material_filetype_notebook',
   txt: 'material_filetype_text',
+  xlsx: 'material_filetype_excel',
+  docx: 'material_filetype_word',
 }
 
 export function fileTypeLabel(
