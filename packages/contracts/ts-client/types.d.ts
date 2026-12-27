@@ -1417,8 +1417,8 @@ export interface components {
          *     - pdf: PDFファイル
          *     - ipynb: Jupyter Notebook
          *     - txt: テキストファイル
-         *     - xlsx: Excel ブック
-         *     - docx: Word 文書
+         *     - xlsx: Excelファイル
+         *     - docx: Wordファイル
          *     source_uriから拡張子を抽出して判定。LinkDocumentまたは判定不可の場合はnull。
          * @example pdf
          * @enum {string|null}
