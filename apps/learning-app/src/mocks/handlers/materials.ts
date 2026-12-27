@@ -375,12 +375,9 @@ function withSelectedDocument<T extends { id: string; title: string; indexing_st
   }
 }
 
-function getMaterialsForLecture(courseSlug: string, lectureSlug: string, lectureTitle: string) {
-  const course = mockCourseList.find((c) => c.slug === courseSlug)
-  const courseTitle = course ? resolveLocalized(course.titles) : null
-  const defs = lectureMaterials[lectureSlug] ?? defaultMaterials
-  return defs.map((def, index) => ({
-    id: `${courseSlug}-${lectureSlug}-${def.suffix}`,
+// 講義の教材とコース直属の教材で同じになる項目
+function materialFieldsFromDefinition(def: MockMaterialDefinition) {
+  return {
     title: def.title,
     document_type: def.document_type,
     file_type: def.file_type ?? null,
@@ -390,6 +387,16 @@ function getMaterialsForLecture(courseSlug: string, lectureSlug: string, lecture
     external_url: def.document_type === 'link' ? (def.external_url ?? null) : null,
     indexing_status: def.indexing_status ?? ('indexed' as const),
     revised_at: '2026-03-01T10:00:00+09:00',
+  }
+}
+
+function getMaterialsForLecture(courseSlug: string, lectureSlug: string, lectureTitle: string) {
+  const course = mockCourseList.find((c) => c.slug === courseSlug)
+  const courseTitle = course ? resolveLocalized(course.titles) : null
+  const defs = lectureMaterials[lectureSlug] ?? defaultMaterials
+  return defs.map((def, index) => ({
+    id: `${courseSlug}-${lectureSlug}-${def.suffix}`,
+    ...materialFieldsFromDefinition(def),
     course_slug: courseSlug,
     course_title: courseTitle,
     lecture_slug: lectureSlug,
@@ -437,15 +444,7 @@ function getCourseMaterials(courseSlug: string) {
   const defs = courseMaterials[courseSlug] ?? []
   return defs.map((def, index) => ({
     id: `${courseSlug}-${def.suffix}`,
-    title: def.title,
-    document_type: def.document_type,
-    file_type: def.file_type ?? null,
-    google_drive_file_id: def.google_drive_file_id ?? null,
-    content_url: def.document_type === 'file' ? getSampleFileUrl(def.title, def.file_type) : null,
-    thumbnail_url: def.file_type === 'pdf' ? SAMPLE_PDF_COVER : null,
-    external_url: def.document_type === 'link' ? (def.external_url ?? null) : null,
-    indexing_status: def.indexing_status ?? ('indexed' as const),
-    revised_at: '2026-03-01T10:00:00+09:00',
+    ...materialFieldsFromDefinition(def),
     course_slug: courseSlug,
     course_title: courseTitle,
     lecture_slug: null,
