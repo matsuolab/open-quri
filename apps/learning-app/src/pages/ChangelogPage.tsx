@@ -92,10 +92,7 @@ export default function ChangelogPage() {
               const TypeIcon = getTypeIcon(entry.type)
 
               return (
-                <article
-                  key={`${entry.date}-${entry.title.en}`}
-                  className="relative pb-8 pl-9 last:pb-0 sm:pl-11"
-                >
+                <article key={entry.id} className="relative pb-8 pl-9 last:pb-0 sm:pl-11">
                   {index < changelogEntries.length - 1 && (
                     <span
                       aria-hidden="true"

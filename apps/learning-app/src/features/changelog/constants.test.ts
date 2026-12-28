@@ -12,6 +12,7 @@ vi.mock('./content', async (importOriginal) => ({
 
 function entry(date: string, showcaseId?: string): ChangelogEntry {
   return {
+    id: `update-${date}`,
     date,
     type: 'feature',
     title: { ja: '更新', en: 'Update' },

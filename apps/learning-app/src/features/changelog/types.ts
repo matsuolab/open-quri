@@ -20,6 +20,8 @@ export type ChangelogShowcase = {
 }
 
 export type ChangelogEntry = {
+  // 変更ごとの利用状況の集計が参照するので、公開後は変えない。告知の既読に使う showcase.id とは別に持つ
+  id: string
   date: string
   type: 'feature' | 'improvement' | 'fix'
   title: LocalizedText

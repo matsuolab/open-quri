@@ -26,6 +26,12 @@ To also announce a release in-app with the update banner and showcase dialog, se
 - Avoid internal component names, code terms, and PR numbers in the visible changelog.
 - Describe what changed for learners and why it matters.
 
+## Entry ID
+
+- Give every entry a unique `id` in lowercase kebab-case, named after the feature, such as `chat-message-edit`. Leave the date out; `date` already holds it.
+- Never change or reuse an `id` after release. Usage aggregation outside this repository refers to it.
+- `showcase.id` is separate: it records who has seen an announcement. Do not derive one from the other.
+
 ## Files to Edit
 
 The paths below are relative to the open-quri repository root. When invoked from
