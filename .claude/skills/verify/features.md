@@ -50,7 +50,7 @@ Click the user name at the bottom of the sidebar, then 「設定」 in the menu.
 
 Queue a tool call and then a text `reply`, and ask for the material. Works when a button to open the material appears above the answer, the right panel shows its title and content, and the tool result in `.verify/model-requests.jsonl` has `"status": "saved"`.
 
-- **Slides** (`write_slide_artifact`): 「スライドを開く」. The panel shows the first slide and 「1 / <count>」; 「次のスライド」 moves on.
+- **Slides** (`write_slide_artifact`): 「スライドを開く」. The panel shows the first slide and 「1 / <count>」; 「次のスライド」 moves on. Clicking an external link in a slide works when `.verify/app.log` gets one `[opened]` line with its URL and the slide stays.
 - **HTML material** (`write_html_artifact`): 「HTML教材を開く」. The content is in `[frame=1]`, and its own buttons respond.
 - **Text material** (`write_markdown_artifact`): 「テキスト教材を開く」. Headings, emphasis, and math are rendered, not shown as source.
 - **A call that saves nothing**: queue a `write_…_artifact` tool call without its content (`html`, for example) and then a text `reply`. Works when the step reads 「変更しませんでした」 without a button to open a material, also after a restart.

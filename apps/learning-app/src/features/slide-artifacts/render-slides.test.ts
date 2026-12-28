@@ -88,3 +88,25 @@ describe('renderSlides が外を読み込ませないこと', () => {
     expect(doc.querySelectorAll('.katex [style]').length).toBeGreaterThan(0)
   })
 })
+
+describe('renderSlides のリンク', () => {
+  it.each([
+    ['https', '[外へ](https://outside.example/a)'],
+    ['http', '[外へ](http://outside.example/a)'],
+    ['大文字のスキーム', '[外へ](HTTPS://outside.example/a)'],
+    ['フッター', '<!-- footer: "[外へ](https://outside.example/a)" -->\n\n## 題'],
+  ])('外部のリンク（%s）は、いまの画面を移らずに別のタブで開く', (_name, markdown) => {
+    const link = parsedSlides(markdown).querySelector('a')
+
+    expect(link?.textContent).toBe('外へ')
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('アプリの中へのリンクは、いまの画面で開く', () => {
+    const links = [...parsedSlides('[チャット](/chat/1) [題](#a)').querySelectorAll('a')]
+
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/chat/1', '#a'])
+    expect(links.filter((link) => link.hasAttribute('target'))).toEqual([])
+  })
+})
