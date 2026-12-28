@@ -2249,6 +2249,24 @@ describe('ChatPage', () => {
       expect(iq.disabledReason).toBeTruthy()
     })
 
+    it('コースがなければ、講師への質問のボタンを出さず、講義に触れない案内にする', async () => {
+      mockApiGet.mockImplementation((url: string) =>
+        Promise.resolve(mockResponse(url === '/v1/users/me/courses' ? [] : null))
+      )
+      useChatStore
+        .getState()
+        .setMessages('thread-no-course', [
+          { id: 'msg-2', role: 'assistant', content: '回答', timestamp: 2000, feedback: null },
+        ])
+
+      renderChatPage('thread-no-course')
+
+      await waitFor(() =>
+        expect(lastChatScreenProps.emptyPrompt).toBe('学びたいことを質問してみましょう')
+      )
+      expect(lastChatScreenProps.instructorQuestion).toBeUndefined()
+    })
+
     it('既にオープンな質問があると送信できず、ステータス行が出る', async () => {
       mockApiGet.mockImplementation((url: string) => {
         if (url === '/v1/threads/{thread_id}') {

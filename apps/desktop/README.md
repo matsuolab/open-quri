@@ -27,6 +27,7 @@ Electron の main（src/main/router.ts）
 バックエンドは、learning-app の契約どおりのチャット・スレッド・フィードバックの API を自分で持ち、`packages/chat-core` の
 エンジンを Pydantic AI の `openai-chatgpt` provider（Sign in with ChatGPT）か、OpenAI の API キーで動かします。会話とプロジェクトはバックエンドの SQLite に保存します（[DB と移行](#db-と移行)）。
 講座・講義の名前は、main にクラウドへの取得を頼みます。
+どのコースにも所属していない人にはクラウドがコース一覧の代わりに 403 を返すので、main が空の一覧に替え、コースなしで使えるようにします。
 
 バックエンドだけが落ちたときは、main が待っている要求をエラーで終わらせ、次の要求が来たときに起動し直します
 （起動のたびに落ちても、要求がなければ起動を繰り返しません）。

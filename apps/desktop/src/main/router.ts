@@ -15,6 +15,8 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 // 試作での回避: material-viewer が「//unpkg.com/...」で読む PDF の部品は app:// では届かないので https で取りに行く
 const PDF_WORKER_HOST = "unpkg.com";
 const PDF_WORKER_PATH = /^\/pdfjs-dist@[\d.]+\/build\/pdf\.worker\.min\.mjs$/;
+// どのコースにも所属していない人には、クラウドが 403 を返す（契約の listMyCourses）
+const MY_COURSES_PATH = "/v1/users/me/courses";
 // クラウドへそのまま渡さない要求ヘッダー
 const DROPPED_HEADERS = new Set(["host", "origin", "referer", "cookie", "authorization"]);
 
@@ -71,6 +73,8 @@ async function forwardToCloud(
   });
   // 期限内でもクラウドに拒否された（取り消された、署名の鍵が変わったなど）トークンは使えない
   if (response.status === 401) onTokenRejected();
+  // デスクトップ版の会話とプロジェクトは PC の中にあり、コースがなくても使えるので、画面全体のエラーにしない
+  if (response.status === 403 && url.pathname === MY_COURSES_PATH) return Response.json([]);
   return response;
 }
 

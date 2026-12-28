@@ -65,6 +65,29 @@ describe("クラウドへの要求", () => {
     expect(netFetch).not.toHaveBeenCalled();
     expect(onLoginRequired).not.toHaveBeenCalled();
   });
+
+  it("どのコースにも所属していない人のコース一覧は、403 ではなく空の一覧にする", async () => {
+    const { handle } = setup({ kind: "ok", token: "access-1" });
+    netFetch.mockResolvedValueOnce(Response.json({ detail: "Not a member of any course" }, { status: 403 }));
+
+    const response = await handle(cloudRequest());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([]);
+  });
+
+  it.each([
+    ["ほかの要求の 403", "/v1/courses/ml-101", 403],
+    ["コース一覧の一時的な障害", "/v1/users/me/courses", 503],
+  ])("%s は、そのまま画面に返す", async (_name, path, status) => {
+    const { handle } = setup({ kind: "ok", token: "access-1" });
+    netFetch.mockResolvedValueOnce(Response.json({ detail: "error" }, { status }));
+
+    const response = await handle(new Request(`app://quri${path}`));
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ detail: "error" });
+  });
 });
 
 describe("バックエンドへの要求", () => {

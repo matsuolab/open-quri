@@ -157,6 +157,38 @@ describe('HomePage', () => {
     expect(screen.getByText('Intro to Machine Learning 2026')).toHaveAttribute('dir', 'ltr')
   })
 
+  it('コースがなければ、講義を前提にした質問の代わりにテーマの相談を勧める', async () => {
+    applyLocale('ja')
+    renderHomePage()
+
+    expect(
+      await screen.findByRole('button', { name: '取り組むテーマを一緒に考えたい' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '学習の進め方を相談したい' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'この講義の要点を教えて' })).not.toBeInTheDocument()
+  })
+
+  it('コースがあれば、講義の要点などの質問を勧める', async () => {
+    applyLocale('ja')
+    mockApiGet.mockImplementation((url: string) =>
+      Promise.resolve(
+        mockLocaleApiResponse(
+          url === '/v1/users/me/courses'
+            ? [{ slug: 'ml-101', title: 'ML', title_locale: 'ja', closes_at: null, lectures: [] }]
+            : null
+        )
+      )
+    )
+    renderHomePage()
+
+    expect(
+      await screen.findByRole('button', { name: 'この講義の要点を教えて' })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '取り組むテーマを一緒に考えたい' })
+    ).not.toBeInTheDocument()
+  })
+
   it('locale 切替後も未送信の質問を保持する', async () => {
     renderHomePage()
     const textarea = await screen.findByRole('textbox')

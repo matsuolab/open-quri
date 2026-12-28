@@ -7,6 +7,7 @@ import { text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 import { AUTHKIT_DOMAIN } from "./fakes/authkit.ts";
+import { parseCloudCondition } from "./fakes/cloud.ts";
 import { parseCondition, parseModelReply } from "./fakes/openai.ts";
 import { type Fakes, startFakes } from "./fakes/server.ts";
 import {
@@ -206,6 +207,10 @@ const commands: Record<string, Command> = {
   },
   openai: async ({ fakes }, [condition]) => {
     fakes.openai.become(parseCondition(condition));
+    return "";
+  },
+  cloud: async ({ fakes }, [condition]) => {
+    fakes.cloud.become(parseCloudCondition(condition));
     return "";
   },
 };

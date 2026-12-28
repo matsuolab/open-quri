@@ -90,6 +90,9 @@ export default function ChatPage() {
   // スコープポップオーバー用コース一覧
   const { data: coursesData } = $api.useQuery('get', '/v1/users/me/courses')
 
+  // コースを取り終える前は、コースがある人と同じ表示にしておく
+  const hasNoCourse = coursesData?.length === 0
+
   const scopeDisplay = useMemo(() => {
     if (!effectiveScope) return { label: t('chat_scope_all_courses_label'), isContent: false }
     const course = coursesData?.find((c) => c.slug === effectiveScope.courseSlug)
@@ -484,7 +487,8 @@ export default function ChatPage() {
         onCancelEdit={handleEditCancel}
         onSubmitEdit={handleEditSubmit}
         onSwitchVersion={handleVersionSwitch}
-        instructorQuestion={instructorQuestion}
+        emptyPrompt={hasNoCourse ? t('chat_empty_prompt_no_course') : undefined}
+        instructorQuestion={hasNoCourse ? undefined : instructorQuestion}
         instructorQuestionDetail={instructorQuestionDetail}
         streamingStatus={toStreamingStatus(thread)}
         inputPrefix={

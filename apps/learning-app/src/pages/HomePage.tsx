@@ -15,21 +15,23 @@ export default function HomePage() {
   const { sendMessage } = useChatStream()
   const { questions: recommendedQuestions } = useRecommendedQuestions()
 
-  const promptSuggestions =
-    recommendedQuestions.length > 0
-      ? recommendedQuestions
-      : [
+  // WebShell が既にフェッチ済みなので TanStack Query のキャッシュから取得（追加リクエストなし）
+  const { data: coursesData } = $api.useSuspenseQuery('get', '/v1/users/me/courses')
+
+  const defaultSuggestions =
+    coursesData.length > 0
+      ? [
           t('home_suggest_summarize'),
           t('home_suggest_explain_terms'),
           t('home_suggest_check_understanding'),
         ]
-
-  // WebShell が既にフェッチ済みなので TanStack Query のキャッシュから取得（追加リクエストなし）
-  const { data: coursesData } = $api.useSuspenseQuery('get', '/v1/users/me/courses')
+      : [t('home_suggest_find_theme'), t('home_suggest_plan_learning')]
+  const promptSuggestions =
+    recommendedQuestions.length > 0 ? recommendedQuestions : defaultSuggestions
 
   // 開いたままの画面でも closes_at を過ぎたら終了扱いにするため、メモ化せず描画のたびに現在時刻で計算する
   const now = new Date()
-  const courseSchedules: CourseSchedule[] = (coursesData ?? []).map((course) => {
+  const courseSchedules: CourseSchedule[] = coursesData.map((course) => {
     const scheduled = course.lectures
       .filter((l) => l.scheduled_at != null)
       .map((l) => ({ ...l, scheduledAt: new Date(l.scheduled_at!) }))

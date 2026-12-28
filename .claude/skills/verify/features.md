@@ -27,6 +27,8 @@ Click the user name at the bottom of the sidebar, then 「設定」 in the menu.
 ## Chat
 
 - **Ask and get an answer**: fill `role=textbox[name=/質問を入力/]` and click 「送信」. Works when the `reply` text appears in full and the thread appears under 「最近のチャット」.
+- **Use without a course**: `cloud no-courses`, then `eval 'location.reload()'`. Works when the home screen opens with 「取り組むテーマを一緒に考えたい」 and 「学習の進め方を相談したい」 instead of the lecture questions, no course section appears, a project can be created from a chat, and the answer has no 「講師にも質問する」 button.
+- **Recover when the courses could not be loaded**: `cloud courses-unavailable`, then `eval 'location.reload()'`. Works when an error with 「再試行」 appears, and the button opens the screen after `cloud normal` without a reload.
 - **Ask about a lecture**: open a lecture from the home screen and ask in 「この講義について質問...」. Works when the last request in `.verify/model-requests.jsonl` has the course and lecture names in `instructions`.
 - **Continue after a restart**: `stop`, `start` without `--fresh`, `sign-in`, and open the thread under 「最近のチャット」. Works when no new sign-in was needed and the question, the answer, and its materials are all there.
 - **Quit while an answer is streaming**: queue a `reply` of tens of thousands of characters, ask, and `stop` before it ends. After a restart, works when the thread has the question and 「回答は途中で止まりました」, and 「メッセージを編集」 then 「編集を送信」 gets an answer. A killed app and `eval 'location.reload()'` give the same result.

@@ -77,6 +77,8 @@
   "home_suggest_summarize": "لخّص هذه المحاضرة",
   "home_suggest_explain_terms": "اشرح المصطلحات الأساسية",
   "home_suggest_check_understanding": "اختبر مدى فهمي",
+  "home_suggest_find_theme": "ساعدني في اختيار موضوع أعمل عليه",
+  "home_suggest_plan_learning": "ساعدني في التخطيط لتعلّمي",
 
   "changelog_title": "Quri الآن",
   "changelog_description": "عرض موجز لما نعمل عليه وما تغيّر مؤخرًا بينما نواصل تحسين تجربة التعلّم.",
@@ -231,6 +233,7 @@
 
   "chat_input_placeholder": "اكتب سؤالك…",
   "chat_empty_prompt": "اسأل سؤالًا عن المحاضرة",
+  "chat_empty_prompt_no_course": "اسأل عمّا تريد أن تتعلّمه",
   "chat_scope_all_courses": "اسأل عن جميع الدورات",
   "chat_scope_all_courses_label": "جميع الدورات",
   "chat_copy": "نسخ",
