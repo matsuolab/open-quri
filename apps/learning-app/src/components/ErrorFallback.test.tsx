@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Suspense } from 'react'
+import { ErrorBoundary } from 'react-error-boundary'
+import { QueryClient, QueryClientProvider, useSuspenseQuery } from '@tanstack/react-query'
 import ErrorFallback from './ErrorFallback'
 
 describe('ErrorFallback', () => {
@@ -80,5 +83,27 @@ describe('ErrorFallback', () => {
     await user.click(screen.getByRole('button', { name: '再試行' }))
 
     expect(resetFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('データの取得に失敗したあと、再試行すると取り直して中身を表示する', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const load = vi.fn().mockRejectedValueOnce({ detail: 'unavailable' }).mockResolvedValue('中身')
+    function Content() {
+      return <p>{useSuspenseQuery({ queryKey: ['content'], queryFn: load, retry: false }).data}</p>
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ErrorBoundary FallbackComponent={ErrorFallback}>
+          <Suspense fallback={null}>
+            <Content />
+          </Suspense>
+        </ErrorBoundary>
+      </QueryClientProvider>
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: '再試行' }))
+
+    expect(await screen.findByText('中身')).toBeInTheDocument()
+    consoleError.mockRestore()
   })
 })

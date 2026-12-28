@@ -77,6 +77,8 @@
   "home_suggest_summarize": "Summarize this lecture",
   "home_suggest_explain_terms": "Explain key terms",
   "home_suggest_check_understanding": "Check my understanding",
+  "home_suggest_find_theme": "Help me find a theme to work on",
+  "home_suggest_plan_learning": "Help me plan my learning",
 
   "changelog_title": "Quri Now",
   "changelog_description": "A concise view of what we are working on and what recently changed as we keep improving the learning experience.",
@@ -231,6 +233,7 @@
 
   "chat_input_placeholder": "Type your question…",
   "chat_empty_prompt": "Ask a question about the lecture",
+  "chat_empty_prompt_no_course": "Ask about anything you want to learn",
   "chat_scope_all_courses": "Ask across all courses",
   "chat_scope_all_courses_label": "All courses",
   "chat_copy": "Copy",

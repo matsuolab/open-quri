@@ -4,13 +4,14 @@ import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { FakeAuthKit } from "./authkit.ts";
-import { createCloud } from "./cloud.ts";
+import { type Cloud, createCloud } from "./cloud.ts";
 import { FakeOpenAI } from "./openai.ts";
 
 export interface Fakes {
   url: string;
   authkit: FakeAuthKit;
   openai: FakeOpenAI;
+  cloud: Pick<Cloud, "become">;
   close(): Promise<void>;
 }
 
@@ -63,6 +64,7 @@ export async function startFakes(onModelRequest: (body: unknown) => void): Promi
     url,
     authkit,
     openai,
+    cloud,
     close: async () => {
       server.closeAllConnections();
       server.close();

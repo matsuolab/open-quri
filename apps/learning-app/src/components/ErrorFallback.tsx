@@ -1,3 +1,4 @@
+import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import ErrorCard from '@/components/ErrorCard'
@@ -34,9 +35,15 @@ function getUserMessage(error: unknown): string {
 
 export default function ErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
   const t = useTranslation()
+  const { reset } = useQueryErrorResetBoundary()
+  const retry = () => {
+    // 先に消さないと、useSuspenseQuery が取り直さずに前の失敗を投げ直す
+    reset()
+    resetErrorBoundary()
+  }
   return (
     <ErrorCard message={getUserMessage(error)}>
-      <Button className="w-full" onClick={resetErrorBoundary}>
+      <Button className="w-full" onClick={retry}>
         <RotateCcw className="size-4" />
         {t('errors_retry_button')}
       </Button>

@@ -67,6 +67,8 @@ To connect with an OpenAI API key instead of ChatGPT, select it with `click '#se
 
 To make the current connection fail, run `openai <state>`: `revoked` invalidates every token and key used so far (new ones work), `expired` makes the next question refresh the ChatGPT token, which then takes 5 seconds so that it can be interrupted, `unavailable` is a temporary outage in which tokens cannot be refreshed either, `usage-limit` refuses answers (ChatGPT: the plan's limit, sent inside a stream that started with 200; API key: no credit), and `normal` ends the last two.
 
+To change the list of courses that the Quri cloud returns, run `cloud <state>`: `no-courses` is a learner who belongs to no course, `courses-unavailable` fails the list of courses with 503, and `normal` ends both. Screens already loaded keep their data until `eval 'location.reload()'`.
+
 URLs the app opens in the OS browser are logged as `[opened]` in `.verify/app.log`.
 
 ## Main process and OS dialogs

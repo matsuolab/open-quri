@@ -15,7 +15,18 @@ interface Msw {
   getResponse(handlers: unknown[], request: Request, context: { baseUrl: string }): Promise<Response | undefined>;
 }
 
+// 受講中のコース一覧（/v1/users/me/courses）の返し方。normal ではモックのコースを返す
+const CONDITIONS = ["normal", "no-courses", "courses-unavailable"] as const;
+export type CloudCondition = (typeof CONDITIONS)[number];
+
+export function parseCloudCondition(text: string): CloudCondition {
+  const condition = CONDITIONS.find((name) => name === text);
+  if (!condition) throw new Error(`cloud に渡せるのは ${CONDITIONS.join("・")} です`);
+  return condition;
+}
+
 export interface Cloud {
+  become(condition: CloudCondition): void;
   handle(request: Request): Promise<Response>;
   close(): Promise<void>;
 }
@@ -36,8 +47,20 @@ export async function createCloud(): Promise<Cloud> {
   });
   const { handlers } = (await vite.ssrLoadModule("/src/mocks/handlers.ts")) as { handlers: unknown[] };
   const { getResponse } = (await vite.ssrLoadModule("msw")) as Msw;
+  let condition: CloudCondition = "normal";
   return {
+    become: (next) => {
+      condition = next;
+    },
     handle: async (request) => {
+      if (new URL(request.url).pathname === "/v1/users/me/courses") {
+        if (condition === "no-courses") {
+          return Response.json({ detail: "Not a member of any course" }, { status: 403 });
+        }
+        if (condition === "courses-unavailable") {
+          return Response.json({ detail: "Access context service temporarily unavailable" }, { status: 503 });
+        }
+      }
       const response = await getResponse(handlers, request, { baseUrl: new URL(request.url).origin });
       return response ?? Response.json({ detail: "動作確認用のクラウドにない要求です。" }, { status: 404 });
     },

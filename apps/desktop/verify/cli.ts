@@ -45,6 +45,7 @@ const COMMANDS = new Map<string, [min: number, max: number]>([
   ["deny", [1, 1]],
   ["reply", [1, 1]],
   ["openai", [1, 1]],
+  ["cloud", [1, 1]],
 ]);
 
 const USAGE = `使い方: pnpm verify <コマンド>
@@ -60,6 +61,8 @@ const USAGE = `使い方: pnpm verify <コマンド>
   reply <JSON> | reply @<ファイル>  AI の次の回答を決める
   openai revoked|expired|unavailable|usage-limit|normal
                                  OpenAI の状態を変える（今の接続の取り消し、アクセストークンの期限切れ、一時的な障害、利用上限、元に戻す）
+  cloud no-courses|courses-unavailable|normal
+                                 クラウドの Quri が返すコース一覧を変える（どのコースにも所属していない、一時的に取れない、元に戻す）
   stop                           終了する（データは残る）`;
 
 function fail(message: string): never {
