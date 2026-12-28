@@ -120,6 +120,7 @@ const mockPromptSuggestions = [
 
 /** 標準表示（講義スケジュール + 資料 + チャット履歴） */
 export const Default: Story = {
+  globals: { viewport: { value: 'desktop' } },
   args: {
     title: 'LLM講座 2026 Spring',
     lectures: mockLectures,
@@ -196,6 +197,7 @@ function RenameChatStory() {
 }
 
 export const RenameChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <RenameChatStory />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getAllByRole('button', { name: /その他の操作/ })[0])

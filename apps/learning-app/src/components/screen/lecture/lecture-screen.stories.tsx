@@ -149,6 +149,7 @@ const mockPromptSuggestions = ['この講義を要約して', '重要なポイ�
 
 /** 受験済み。「詳細を見る」と「もう一度チェックする」が表示される */
 export const WithQuizResult: Story = {
+  globals: { viewport: { value: 'desktop' } },
   args: {
     title: '第2回: Transformer アーキテクチャ',
     materials: mockMaterials,
@@ -356,6 +357,7 @@ function RenameChatStory() {
 }
 
 export const RenameChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <RenameChatStory />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getAllByRole('button', { name: /その他の操作/ })[0])

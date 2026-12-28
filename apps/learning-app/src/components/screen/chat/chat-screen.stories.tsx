@@ -278,7 +278,7 @@ function ArabicScopeTitlesStory() {
 }
 
 export const ArabicScopeTitles: Story = {
-  globals: { locale: 'en' },
+  globals: { locale: 'en', viewport: { value: 'desktop' } },
   render: () => <ArabicScopeTitlesStory />,
   play: async ({ canvas, canvasElement }) => {
     const scopeButton = canvas.getByRole('button', { name: 'Quri: مقدمة في النماذج اللغوية' })
@@ -412,6 +412,7 @@ function MixedLanguageStory() {
 
 /** UI の LTR / RTL を切り替え、混在言語のリンク・リスト・コード・数式・表の本文方向を確認する */
 export const MixedLanguage: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <MixedLanguageStory />,
   play: async ({ canvas }) => {
     const window = canvas.getByText('فقرة عربية').ownerDocument.defaultView!
@@ -568,6 +569,7 @@ function WithOperationErrorStory() {
 }
 
 export const WithOperationError: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <WithOperationErrorStory />,
   play: async () => {
     const body = within(document.body)

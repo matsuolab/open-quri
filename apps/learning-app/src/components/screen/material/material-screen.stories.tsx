@@ -471,6 +471,7 @@ function WithMessageActionsStory() {
 }
 
 export const RenameChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <RenameChatStory />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'チャット履歴' }))
@@ -495,6 +496,7 @@ export const RenameChat: Story = {
 }
 
 export const RenameChatSaveFailure: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <RenameChatStory saveFails />,
   play: async ({ canvas }) => {
     const page = within(document.body)
@@ -513,6 +515,7 @@ export const RenameChatSaveFailure: Story = {
 }
 
 export const WithMessageActions: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <WithMessageActionsStory />,
   play: async ({ canvas }) => {
     const badButton = canvas.getByRole('button', { name: 'Bad' })
@@ -665,6 +668,7 @@ function WithAnnotationsStory({
 
 /** サイドパネルの上端でチャットとメモを切り替える。切り替えても入力は残る。チャット履歴と新規チャットのボタンは、チャットの表示中だけ出る */
 export const WithAnnotations: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <WithAnnotationsStory />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('tab', { name: 'メモ' }))
@@ -697,6 +701,7 @@ export const WithAnnotationsMobile: Story = {
 
 /** 会話が長くても、「チャット」タブの入力欄がパネルの下端からはみ出さない */
 export const WithAnnotationsLongChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => (
     <WithAnnotationsStory
       messages={Array.from({ length: 8 }, (_, i) =>
@@ -716,6 +721,7 @@ export const WithAnnotationsLongChat: Story = {
 
 /** Notebook の教材にはページがないため並び順のプルダウンを表示せず、タブのすぐ下に「付箋を作成」ボタンを置く */
 export const WithAnnotationsNotebook: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <WithAnnotationsStory notebook />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('tab', { name: 'メモ' }))
@@ -726,6 +732,7 @@ export const WithAnnotationsNotebook: Story = {
 
 /** 教材を閉じる前に付箋を保存している間、閉じるボタンの隣に保存中であることを表示する */
 export const ClosingWhileSavingAnnotations: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <WithAnnotationsStory closePending />,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: '閉じる' })).toBeDisabled()
