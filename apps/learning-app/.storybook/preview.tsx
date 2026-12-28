@@ -24,8 +24,8 @@ function disableAnimations(storyId: string) {
 
 const preview: Preview = {
   // play function はアニメーションの終わりを待たずに進むため、止めて Radix の Presence をすぐ unmount させる。
-  beforeEach: ({ id, playFunction }) => {
-    if (!playFunction) return
+  beforeEach: ({ id, playFunction, viewMode }) => {
+    if (!playFunction || viewMode === 'docs') return
     disableAnimations(id)
     return () => enableAnimations(id)
   },
