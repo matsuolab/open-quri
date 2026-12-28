@@ -1,75 +1,33 @@
 import path from 'node:path'
-import ts from 'typescript'
+import { compareStoryExports } from './story-exports.mjs'
 
 const APP_DIR = 'apps/learning-app'
 const CONFIG_DIR = `${APP_DIR}/.storybook/`
 const PREVIEW = `${CONFIG_DIR}preview.tsx`
 const STORY_FILE = /\.stories\.tsx?$/
-const COMPONENT_FILE = /\/components\/.*(?<!\.test|\.stories)\.tsx$/
-const CSS_IMPORT = /@import\s+['"](\.[^'"]+)['"]/g
+const TEST_FILE = /\.test\.tsx?$/
+// pages・app・エントリポイントはデータの取得や部品の組み立てを担い、Story を書く対象ではない
+const COMPONENT_FILE =
+  /^(apps\/learning-app\/src\/(?!pages\/|app\/|test\/|mocks\/|main\.)|packages\/(ui|material-viewer)\/src\/).*\.tsx$/
+const CSS_IMPORT = /@import\s+['"]([^'"]+)['"]/g
+const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
+const PACKAGE_IMPORT = /^@quri\/([^/]+)\/(.+)$/
 
 /** Storybook の出力は learning-app からの相対パスなので、git と同じリポジトリからの相対パスにそろえる */
 const toRepoPath = (appPath) => path.posix.join(APP_DIR, appPath)
 
-function collectIdentifiers(node, found = new Set()) {
-  if (ts.isIdentifier(node)) found.add(node.text)
-  ts.forEachChild(node, (child) => void collectIdentifiers(child, found))
-  return found
-}
-
-function declaredNames(statement) {
-  if (ts.isExportAssignment(statement)) return ['default']
-  if (ts.isVariableStatement(statement)) {
-    return statement.declarationList.declarations.flatMap(({ name }) => [
-      ...collectIdentifiers(name),
-    ])
-  }
-  if (ts.isImportDeclaration(statement)) {
-    return statement.importClause ? [...collectIdentifiers(statement.importClause)] : []
-  }
-  return statement.name ? [statement.name.text] : []
-}
-
-/** トップレベルの宣言ごとに、整形の違いを除いた文面と、その中で使っている名前を集める */
-function parseDeclarations(source) {
-  const file = ts.createSourceFile(
-    'story.tsx',
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  )
-  return new Map(
-    file.statements.flatMap((statement) => {
-      const declaration = {
-        text: statement.getFullText().replace(/\s+/g, ''),
-        uses: collectIdentifiers(statement),
-      }
-      return declaredNames(statement).map((name) => [name, declaration])
-    })
-  )
-}
-
-function findChangedExports(before, after) {
-  const previous = parseDeclarations(before)
-  const current = parseDeclarations(after)
-
-  const isChanged = (name, visited = new Set()) => {
-    const declaration = current.get(name)
-    if (!declaration || visited.has(name)) return false
-    visited.add(name)
-    if (declaration.text !== previous.get(name)?.text) return true
-    return [...declaration.uses].some((used) => isChanged(used, visited))
-  }
-  return {
-    isAdded: (name) => !previous.has(name),
-    isUpdated: (name) => isChanged(name) || isChanged('default'),
-  }
-}
-
 function groupStoriesByFile(index) {
   const stories = Object.values(index.entries).filter(({ type }) => type === 'story')
   return Map.groupBy(stories, ({ importPath }) => toRepoPath(importPath))
+}
+
+function resolveCssImport(specifier, cssPath, readAfter) {
+  if (specifier.startsWith('.')) return path.posix.join(path.posix.dirname(cssPath), specifier)
+  const [, name, entry] = PACKAGE_IMPORT.exec(specifier) ?? []
+  if (!name) return null
+  const packageDir = `packages/${name}`
+  const target = JSON.parse(readAfter(`${packageDir}/package.json`) || '{}').exports?.[`./${entry}`]
+  return target ? path.posix.join(packageDir, target) : null
 }
 
 function collectImporters(stats, readAfter) {
@@ -80,9 +38,13 @@ function collectImporters(stats, readAfter) {
     for (const { moduleName } of reasons) add(toRepoPath(id), toRepoPath(moduleName))
   }
   // CSS の @import はビルド時に 1 つにまとめられて stats に残らないので、読み込み元から補う
+  const visited = new Set()
   const addCssImports = (cssPath) => {
-    for (const [, specifier] of readAfter(cssPath).matchAll(CSS_IMPORT)) {
-      const imported = path.posix.join(path.posix.dirname(cssPath), specifier)
+    if (visited.has(cssPath)) return
+    visited.add(cssPath)
+    for (const [, specifier] of readAfter(cssPath).replace(CSS_COMMENT, '').matchAll(CSS_IMPORT)) {
+      const imported = resolveCssImport(specifier, cssPath, readAfter)
+      if (imported === null) continue
       add(imported, cssPath)
       addCssImports(imported)
     }
@@ -117,22 +79,24 @@ function traceUsage(file, importers) {
 function classifyEditedStories(changes, storiesByFile, readBefore, readAfter) {
   const added = []
   const updated = []
+  const relinkedFiles = []
   for (const { path: file, previousPath } of changes) {
     const stories = storiesByFile.get(file)
     if (!stories) continue
     const before = previousPath === null ? '' : readBefore(previousPath)
-    const { isAdded, isUpdated } = findChangedExports(before, readAfter(file))
+    const { isAdded, isUpdated, isRelinked } = compareStoryExports(before, readAfter(file))
+    if (isRelinked) relinkedFiles.push(file)
     for (const { id, title, name, exportName } of stories) {
       if (isAdded(exportName)) added.push({ id, title, name })
       else if (isUpdated(exportName)) updated.push({ id, title, name })
     }
   }
-  return { added, updated }
+  return { added, updated, relinkedFiles }
 }
 
-function rankAffected(usages, storiesByFile, listedIds) {
+function rankAffected(reached, storiesByFile, listedIds) {
   const distances = new Map()
-  for (const [file, distance] of usages.flatMap(({ storyFiles }) => [...storyFiles])) {
+  for (const [file, distance] of reached) {
     distances.set(file, Math.min(distance, distances.get(file) ?? Infinity))
   }
   return [...distances]
@@ -148,7 +112,12 @@ function rankAffected(usages, storiesByFile, listedIds) {
 export function findStoryChanges({ changes, index, stats, readBefore, readAfter }) {
   const storiesByFile = groupStoriesByFile(index)
   const present = changes.filter(({ status }) => status !== 'D')
-  const { added, updated } = classifyEditedStories(present, storiesByFile, readBefore, readAfter)
+  const { added, updated, relinkedFiles } = classifyEditedStories(
+    present,
+    storiesByFile,
+    readBefore,
+    readAfter
+  )
 
   const importers = collectImporters(stats, readAfter)
   const usages = present
@@ -160,13 +129,19 @@ export function findStoryChanges({ changes, index, stats, readBefore, readAfter 
     added,
     updated,
     affected: rankAffected(
-      local,
+      [
+        ...relinkedFiles.map((file) => [file, 1]),
+        ...local.flatMap(({ storyFiles }) => [...storyFiles]),
+      ],
       storiesByFile,
       new Set([...added, ...updated].map(({ id }) => id))
     ),
     shared: usages.filter(({ isShared }) => isShared).map(({ file }) => file),
     uncovered: local
-      .filter(({ file, storyFiles }) => COMPONENT_FILE.test(file) && storyFiles.size === 0)
+      .filter(
+        ({ file, storyFiles }) =>
+          COMPONENT_FILE.test(file) && !TEST_FILE.test(file) && storyFiles.size === 0
+      )
       .map(({ file }) => file),
   }
 }

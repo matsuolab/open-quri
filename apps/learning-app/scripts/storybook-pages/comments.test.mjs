@@ -87,8 +87,19 @@ describe('composeComments', () => {
         uncovered: files,
       })
 
-      expect(body.length).toBeLessThan(65536)
+      expect(body.length).toBeLessThanOrEqual(65536)
       expect(body).toContain('- ほか 1950 件')
+    })
+
+    it('名前が長くて上限を超えるときは、一覧を省いて URL だけを知らせる', () => {
+      const long = 'とても長い日本語の名前'.repeat(10)
+      const added = Array.from({ length: 50 }, (_, i) => story(long, `${long}${i}`))
+
+      const body = bodyWith({ added })
+
+      expect(body.length).toBeLessThanOrEqual(65536)
+      expect(body).toContain('**[プレビューを開く](https://example.test/catalog/pr-12/)**')
+      expect(body).toContain('変更が多いので、ストーリーの一覧は省きました')
     })
 
     it('名前に含まれる記号で、リンクやメンションを作らせない', () => {

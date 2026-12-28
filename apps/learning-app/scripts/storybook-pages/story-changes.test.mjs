@@ -111,6 +111,61 @@ describe('Story のファイルを変えたとき', () => {
   })
 })
 
+describe('変わっていない Story を更新に混ぜない', () => {
+  it.each([
+    [
+      '別の Story のために import を増やした',
+      (s) => s.replace('import { Button }', 'import { Button, variants }'),
+    ],
+    [
+      'プロパティ名と同じ名前の値を足した',
+      (s) => `${s}\nconst primary = 1\nconst args = 2\nconst component = 3`,
+    ],
+    [
+      '区切りのコメントを変えた',
+      (s) => s.replace('export const Primary', '// --- 種類 ---\nexport const Primary'),
+    ],
+    ['末尾のカンマを足した', (s) => s.replace('primary: true }', 'primary: true, }')],
+  ])('%s', (_, edit) => {
+    expect(editStories(edit).updated).toEqual([])
+  })
+})
+
+describe('Story の変更を見落とさない', () => {
+  it.each([
+    ['文字列の中の空白', (s) => s.replace('押す', '押 す'), ['Large']],
+    [
+      'カタログに出る説明',
+      (s) => s.replace('export const Primary', '/** 主な操作 */\nexport const Primary'),
+      ['Primary'],
+    ],
+  ])('%s', (_, edit, expected) => {
+    expect(names(editStories(edit).updated)).toEqual(expected)
+  })
+
+  it('import 元だけを変えたら、更新ではなく、影響を受ける側に出す', () => {
+    const { updated, affected } = editStories((source) =>
+      source.replace('../components/button', '../components/new-button')
+    )
+
+    expect(updated).toEqual([])
+    expect(affected).toEqual([{ title: 'Button', id: 'button--primary', count: 2 }])
+  })
+
+  it('別名で export した Story も、変えたら更新にする', () => {
+    const source = 'const impl = { args: { a: 1 } }\nexport { impl as Primary }'
+
+    const { added, updated } = find({
+      changes: [modified(BUTTON_STORIES)],
+      before: { [BUTTON_STORIES]: `${source}\nexport const Large = {}` },
+      after: { [BUTTON_STORIES]: `${source.replace('1', '2')}\nexport const Large = {}` },
+    })
+
+    expect(added).toEqual([])
+    expect(names(updated)).toEqual(['Primary'])
+  })
+})
+
 describe('Story 以外のファイルを変えたとき', () => {
   it('それを使うコンポーネントを、変更に近い順に並べる', () => {
     expect(find({ changes: [modified(BUTTON)] }).affected).toEqual([
@@ -157,17 +212,55 @@ describe('Story 以外のファイルを変えたとき', () => {
   })
 })
 
+describe('共有パッケージの CSS', () => {
+  it('互いに @import していても止まる', () => {
+    const theme = `${APP}/src/theme.css`
+
+    const { shared } = find({
+      changes: [modified(theme)],
+      after: {
+        [`${APP}/src/index.css`]: "@import './theme.css';",
+        [theme]: "@import './index.css';",
+      },
+    })
+
+    expect(shared).toEqual([theme])
+  })
+
+  it('パッケージ名で @import した CSS も、全 Story に関わるファイルとして扱う', () => {
+    const math = 'packages/ui/math.css'
+
+    const { shared } = find({
+      changes: [modified(math)],
+      after: {
+        [`${APP}/src/index.css`]: "@import '@quri/ui/math';\n@import '@quri/ui/unknown';",
+        [math]: "/* アプリの CSS で `@import '@quri/ui/math'` する */",
+        'packages/ui/package.json': JSON.stringify({ exports: { './math': './math.css' } }),
+      },
+    })
+
+    expect(shared).toEqual([math])
+  })
+})
+
 describe('どの Story にも出てこないコンポーネント', () => {
   const orphan = `${APP}/src/features/memo/components/MemoPanel.tsx`
 
-  it('変えたコンポーネントを挙げる', () => {
-    expect(find({ changes: [modified(orphan)] }).uncovered).toEqual([orphan])
+  it.each([
+    orphan,
+    `${APP}/src/shells/desktop/DesktopShell.tsx`,
+    'packages/material-viewer/src/NewViewer.tsx',
+  ])('変えたコンポーネントを挙げる: %s', (path) => {
+    expect(find({ changes: [modified(path)] }).uncovered).toEqual([path])
   })
 
   it.each([
     ['削除したもの', { status: 'D', path: orphan, previousPath: orphan }],
     ['テスト', modified(orphan.replace('.tsx', '.test.tsx'))],
     ['ページの組み立て', modified(`${APP}/src/pages/MemoPage.tsx`)],
+    ['アプリの組み立て', modified(`${APP}/src/app/AuthGuard.tsx`)],
+    ['エントリポイント', modified(`${APP}/src/main.tsx`)],
+    ['画面を持たないパッケージ', modified('packages/auth-react/src/OidcAuthProvider.tsx')],
     ['Story に出てくるもの', modified(BUTTON)],
   ])('%s は挙げない', (_, change) => {
     expect(find({ changes: [change] }).uncovered).toEqual([])

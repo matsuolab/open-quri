@@ -1,6 +1,8 @@
 const MARKER = '<!-- storybook-preview -->'
 const AUTHOR = 'github-actions[bot]'
 const PAGE_SIZE = 100
+// GitHub のコメントの上限
+const MAX_BODY_LENGTH = 65536
 const MAX_UNFOLDED = 10
 const MAX_ITEMS = 50
 
@@ -12,7 +14,6 @@ const compose = (number, ...paragraphs) => ({
 /** 名前はリポジトリの外から見える本文に入るので、Markdown の記号とメンションとして働かないようにする */
 const escapeText = (text) => text.replace(/[\\`*_[\]()<>|]/g, '\\$&').replaceAll('@', '@\u200b')
 
-/** GitHub のコメントの上限 (65536 文字) を超えないよう、多すぎる一覧は省く */
 const limit = (items) => ({ shown: items.slice(0, MAX_ITEMS), omitted: items.length - MAX_ITEMS })
 
 const toList = (lines, omitted) =>
@@ -77,12 +78,17 @@ function storySections(changes, previewUrl) {
 
 function publishedComment({ pullRequest, sha, pageUrl, storyChanges }) {
   const previewUrl = new URL(`pr-${pullRequest}/`, pageUrl)
-  return compose(
-    pullRequest,
-    `**[プレビューを開く](${previewUrl})**（${sha.slice(0, 7)} の時点）`,
-    ...storySections(storyChanges, previewUrl),
-    'PR を更新すると置き換わり、マージするか閉じると削除されます。'
-  )
+  const composeWith = (sections) =>
+    compose(
+      pullRequest,
+      `**[プレビューを開く](${previewUrl})**（${sha.slice(0, 7)} の時点）`,
+      ...sections,
+      'PR を更新すると置き換わり、マージするか閉じると削除されます。'
+    )
+  const comment = composeWith(storySections(storyChanges, previewUrl))
+  return comment.body.length <= MAX_BODY_LENGTH
+    ? comment
+    : composeWith(['変更が多いので、ストーリーの一覧は省きました。'])
 }
 
 const fullComment = ({ pullRequest, site, buildUrl }) =>
