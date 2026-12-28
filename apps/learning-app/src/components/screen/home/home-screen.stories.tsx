@@ -119,6 +119,7 @@ export const NoCourses: Story = {
 
 /** 提供終了したコースあり。通常の一覧には出ず、折りたたみ領域から開ける（既定は閉） */
 export const WithClosedCourse: Story = {
+  globals: { viewport: { value: 'desktop' } },
   args: {
     greeting: '何について学びますか？',
     promptSuggestions: mockPromptSuggestions,

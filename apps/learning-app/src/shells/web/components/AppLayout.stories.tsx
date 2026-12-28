@@ -197,6 +197,7 @@ const mockCoursesWithClosed: SidebarCourse[] = [
 
 /** 提供終了したコースは「受講中のコース」から外し、既定で閉じた「提供終了したコース」に入れる */
 export const WithClosedCourses: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <InteractiveAppLayout courses={mockCoursesWithClosed} />,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: /提供終了したコース/ })).toHaveAttribute(
@@ -209,6 +210,7 @@ export const WithClosedCourses: Story = {
 
 /** 「提供終了したコース」を開くと、コースの下の講義と同じ段差（縦線つき）で終了コースが並ぶ */
 export const ClosedCoursesExpanded: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <InteractiveAppLayout courses={mockCoursesWithClosed} />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: /提供終了したコース/ }))
@@ -224,6 +226,7 @@ export const ClosedCourseActive: Story = {
 }
 
 export const RenameChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <InteractiveAppLayout renameable />,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getAllByRole('button', { name: /その他の操作/ })[0])

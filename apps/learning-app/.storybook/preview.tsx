@@ -9,7 +9,28 @@ import { applyLocale, isLocale } from '../src/lib/i18n'
 import { setCurrentLocale } from '../src/mocks/handlers/users'
 import { LocaleProvider } from '../src/app/LocaleProvider'
 
+const animationsOffId = (storyId: string) => `animations-off-${storyId}`
+
+const enableAnimations = (storyId: string) =>
+  document.getElementById(animationsOffId(storyId))?.remove()
+
+function disableAnimations(storyId: string) {
+  const style = document.createElement('style')
+  style.id = animationsOffId(storyId)
+  style.textContent =
+    '*, *::before, *::after { animation: none !important; transition: none !important; }'
+  document.head.appendChild(style)
+}
+
 const preview: Preview = {
+  // play function はアニメーションの終わりを待たずに進むため、止めて Radix の Presence をすぐ unmount させる。
+  beforeEach: ({ id, playFunction, viewMode }) => {
+    if (!playFunction || viewMode === 'docs') return
+    disableAnimations(id)
+    return () => enableAnimations(id)
+  },
+  // カタログを見る人が動きも確かめられるよう、play function が終わったら戻す。
+  afterEach: ({ id }) => enableAnimations(id),
   globalTypes: {
     locale: {
       name: 'Locale',

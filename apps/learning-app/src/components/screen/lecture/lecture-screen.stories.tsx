@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent } from 'storybook/test'
 import { LectureScreen } from './lecture-screen'
 import type { MaterialItem, QuizSummary, ChatHistoryItem } from './lecture-screen'
 import { AppLayout } from '@/shells/web/components/AppLayout'
@@ -8,6 +8,7 @@ import { SidebarContent } from '@/features/navigation'
 import { mockPdfCoverUrl } from '@/stories/fixtures/material-card-story-data'
 import { materialGridColumns } from '@/components/material/material-grid-columns'
 import { mockSidebarProps } from '@/stories/fixtures/mock-sidebar-data'
+import { renameFirstChat } from '@/stories/rename-first-chat'
 
 const meta = {
   title: 'Screens/LectureScreen',
@@ -149,6 +150,7 @@ const mockPromptSuggestions = ['この講義を要約して', '重要なポイ�
 
 /** 受験済み。「詳細を見る」と「もう一度チェックする」が表示される */
 export const WithQuizResult: Story = {
+  globals: { viewport: { value: 'desktop' } },
   args: {
     title: '第2回: Transformer アーキテクチャ',
     materials: mockMaterials,
@@ -356,15 +358,9 @@ function RenameChatStory() {
 }
 
 export const RenameChat: Story = {
+  globals: { viewport: { value: 'desktop' } },
   render: () => <RenameChatStory />,
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getAllByRole('button', { name: /その他の操作/ })[0])
-    await userEvent.click(within(document.body).getByRole('menuitem', { name: '名前を変更' }))
-    const input = canvas.getByRole('textbox', { name: /の名前を変更$/ })
-    await userEvent.clear(input)
-    await userEvent.type(input, 'Attentionの復習{enter}')
-    await expect(canvas.getByText('Attentionの復習')).toBeVisible()
-  },
+  play: renameFirstChat,
 }
 
 /** URL で始まるアラビア語の講義名も、アラビア語の本文方向で表示される。 */

@@ -155,7 +155,6 @@ export default defineConfig(({ mode }) => ({
           name: 'storybook',
           // 複数ファイルを同じページで並列に実行するとフォーカスを取り合い、フォーカスを確かめる play function が不安定になる
           fileParallelism: false,
-          setupFiles: ['./.storybook/vitest.setup.ts'],
           browser: {
             enabled: true,
             headless: true,
