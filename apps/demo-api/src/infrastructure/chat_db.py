@@ -1,6 +1,6 @@
-"""chat.sqlite - チャット永続化データベース。
+"""chat.sqlite - チャットと付箋の永続化データベース。
 
-スレッド、シーケンス、メッセージ、ユーザー設定を格納する単一ユーザー向けの軽量DB。
+スレッド、シーケンス、メッセージ、付箋、ユーザー設定を格納する単一ユーザー向けの軽量DB。
 使い捨てのdemo用DBなので、スキーマ移行は行わず削除・再生成で更新する。
 """
 
@@ -51,6 +51,18 @@ CREATE TABLE IF NOT EXISTS messages (
     sent_at TEXT NOT NULL,
     feedback_type TEXT
 );
+
+-- 教材は index.sqlite にあるため、material_id と document_id は外部キーにできない
+CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY,
+    material_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    document_id TEXT,
+    page_number INTEGER,
+    created_at TEXT NOT NULL,
+    CHECK ((document_id IS NULL) = (page_number IS NULL))
+);
+CREATE INDEX IF NOT EXISTS notes_material_id_idx ON notes(material_id);
 """
 
 _INCOMPATIBLE_SCHEMA_ERROR = (
