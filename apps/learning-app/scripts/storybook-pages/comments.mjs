@@ -12,7 +12,8 @@ const compose = (number, ...paragraphs) => ({
 })
 
 /** 名前はリポジトリの外から見える本文に入るので、Markdown の記号とメンションとして働かないようにする */
-const escapeText = (text) => text.replace(/[\\`*_[\]()<>|]/g, '\\$&').replaceAll('@', '@\u200b')
+const escapeText = (text) =>
+  text.replace(/[\\`*_[\]()<>|]/g, String.raw`\$&`).replaceAll('@', '@\u200b')
 
 const limit = (items) => ({ shown: items.slice(0, MAX_ITEMS), omitted: items.length - MAX_ITEMS })
 

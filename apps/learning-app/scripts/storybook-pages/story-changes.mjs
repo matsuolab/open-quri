@@ -62,7 +62,9 @@ function traceUsage(file, importers) {
   const visited = new Set([file])
   let isShared = file.startsWith(CONFIG_DIR)
   let frontier = [file]
-  for (let distance = 1; frontier.length > 0; distance++) {
+  let distance = 0
+  while (frontier.length > 0) {
+    distance += 1
     const next = frontier.flatMap((current) => importers.get(current) ?? [])
     frontier = []
     for (const importer of next) {

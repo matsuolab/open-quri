@@ -18,7 +18,10 @@ function isPropertyName(node) {
 
 function collectUses(node, found = new Set()) {
   if (ts.isIdentifier(node) && !isPropertyName(node)) found.add(node.text)
-  ts.forEachChild(node, (child) => void collectUses(child, found))
+  // forEachChild は、真とみなす値が返ると残りの子を飛ばす
+  ts.forEachChild(node, (child) => {
+    collectUses(child, found)
+  })
   return found
 }
 
