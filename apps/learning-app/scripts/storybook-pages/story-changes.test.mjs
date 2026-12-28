@@ -1,0 +1,175 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { findStoryChanges } from './story-changes.mjs'
+
+const APP = 'apps/learning-app'
+const BUTTON = `${APP}/src/components/button.tsx`
+const BUTTON_STORIES = `${APP}/src/stories/Button.stories.tsx`
+const CARD_STORIES = `${APP}/src/stories/Card.stories.tsx`
+
+const story = (importPath, title, exportName) => ({
+  type: 'story',
+  id: `${title}--${exportName}`.toLowerCase(),
+  title,
+  name: exportName,
+  exportName,
+  importPath,
+})
+const index = {
+  entries: Object.fromEntries(
+    [
+      story('./src/stories/Button.stories.tsx', 'Button', 'Primary'),
+      story('./src/stories/Button.stories.tsx', 'Button', 'Large'),
+      story('./src/stories/Card.stories.tsx', 'Card', 'Plain'),
+      { type: 'docs', id: 'button--docs', importPath: './src/stories/Button.stories.tsx' },
+    ].map((entry) => [entry.id, entry])
+  ),
+}
+
+const module = (id, ...importers) => ({
+  id,
+  reasons: importers.map((moduleName) => ({ moduleName })),
+})
+const stats = {
+  modules: [
+    module('./src/stories/Button.stories.tsx', '/virtual:/storybook-stories.js'),
+    module('./src/stories/Card.stories.tsx', '/virtual:/storybook-stories.js'),
+    module('./src/components/button.tsx', './src/stories/Button.stories.tsx', './src/card.tsx'),
+    module('./src/card.tsx', './src/stories/Card.stories.tsx'),
+    module('./src/index.css', './.storybook/preview.tsx'),
+    module('./../../packages/ui/src/utils.ts', './src/components/button.tsx'),
+  ],
+}
+
+const SOURCE = `
+import { Button } from '../components/button'
+const meta = { component: Button }
+export default meta
+const label = '押す'
+function Wrapper() { return <Button>{label}</Button> }
+export const Primary = { args: { primary: true } }
+export const Large = { render: () => <Wrapper /> }
+`
+
+function find({ changes, before = {}, after = {} }) {
+  return findStoryChanges({
+    changes,
+    index,
+    stats,
+    readBefore: (path) => before[path] ?? '',
+    readAfter: (path) => after[path] ?? '',
+  })
+}
+const modified = (path) => ({ status: 'M', path, previousPath: path })
+const editStories = (edit, before = SOURCE) =>
+  find({
+    changes: [modified(BUTTON_STORIES)],
+    before: { [BUTTON_STORIES]: before },
+    after: { [BUTTON_STORIES]: edit(SOURCE) },
+  })
+const names = (stories) => stories.map(({ name }) => name)
+
+describe('Story のファイルを変えたとき', () => {
+  it('新しいファイルの Story は、すべて追加にする', () => {
+    const { added, updated } = find({
+      changes: [{ status: 'A', path: BUTTON_STORIES, previousPath: null }],
+      after: { [BUTTON_STORIES]: SOURCE },
+    })
+
+    expect(added).toEqual([
+      { id: 'button--primary', title: 'Button', name: 'Primary' },
+      { id: 'button--large', title: 'Button', name: 'Large' },
+    ])
+    expect(updated).toEqual([])
+  })
+
+  it('前のファイルにない Story だけを追加にする', () => {
+    const { added, updated } = editStories(
+      (source) => source,
+      SOURCE.replace(/export const Large.*\n/, '')
+    )
+
+    expect(names(added)).toEqual(['Large'])
+    expect(updated).toEqual([])
+  })
+
+  it.each([
+    ['Story 自身', (s) => s.replace('primary: true', 'primary: false'), ['Primary']],
+    ['Story が間接的に使う値', (s) => s.replace('押す', '送る'), ['Large']],
+    [
+      '全 Story に掛かる meta',
+      (s) => s.replace('{ component: Button }', '{ component: Button, tags: [] }'),
+      ['Primary', 'Large'],
+    ],
+    [
+      '改行と字下げだけ',
+      (s) => s.replace('{ args: { primary: true } }', '{\n  args: { primary: true }\n}'),
+      [],
+    ],
+  ])('%s を変えたら、それを使う Story だけを更新にする', (_, edit, expected) => {
+    expect(names(editStories(edit).updated)).toEqual(expected)
+  })
+})
+
+describe('Story 以外のファイルを変えたとき', () => {
+  it('それを使うコンポーネントを、変更に近い順に並べる', () => {
+    expect(find({ changes: [modified(BUTTON)] }).affected).toEqual([
+      { title: 'Button', id: 'button--primary', count: 2 },
+      { title: 'Card', id: 'card--plain', count: 1 },
+    ])
+  })
+
+  it('共有パッケージの変更もたどる', () => {
+    const { affected } = find({ changes: [modified('packages/ui/src/utils.ts')] })
+
+    expect(affected.map(({ title }) => title)).toEqual(['Button', 'Card'])
+  })
+
+  it('追加か更新として挙げた Story は、影響を受ける側では数えない', () => {
+    const { affected } = find({
+      changes: [modified(BUTTON), modified(BUTTON_STORIES), modified(CARD_STORIES)],
+      before: { [BUTTON_STORIES]: SOURCE, [CARD_STORIES]: '' },
+      after: {
+        [BUTTON_STORIES]: SOURCE.replace('primary: true', 'primary: false'),
+        [CARD_STORIES]: 'export const Plain = {}',
+      },
+    })
+
+    expect(affected).toEqual([{ title: 'Button', id: 'button--large', count: 1 }])
+  })
+
+  it.each([
+    ['プレビューが読み込むファイル', `${APP}/src/index.css`],
+    ['Storybook の設定', `${APP}/.storybook/main.ts`],
+  ])('%s は、全 Story に関わるファイルとして分ける', (_, path) => {
+    expect(find({ changes: [modified(path)] })).toMatchObject({ affected: [], shared: [path] })
+  })
+
+  it('CSS から @import した CSS も、全 Story に関わるファイルとして扱う', () => {
+    const theme = `${APP}/src/theme.css`
+
+    const { shared } = find({
+      changes: [modified(theme)],
+      after: { [`${APP}/src/index.css`]: "@import 'tailwindcss';\n@import './theme.css';" },
+    })
+
+    expect(shared).toEqual([theme])
+  })
+})
+
+describe('どの Story にも出てこないコンポーネント', () => {
+  const orphan = `${APP}/src/features/memo/components/MemoPanel.tsx`
+
+  it('変えたコンポーネントを挙げる', () => {
+    expect(find({ changes: [modified(orphan)] }).uncovered).toEqual([orphan])
+  })
+
+  it.each([
+    ['削除したもの', { status: 'D', path: orphan, previousPath: orphan }],
+    ['テスト', modified(orphan.replace('.tsx', '.test.tsx'))],
+    ['ページの組み立て', modified(`${APP}/src/pages/MemoPage.tsx`)],
+    ['Story に出てくるもの', modified(BUTTON)],
+  ])('%s は挙げない', (_, change) => {
+    expect(find({ changes: [change] }).uncovered).toEqual([])
+  })
+})

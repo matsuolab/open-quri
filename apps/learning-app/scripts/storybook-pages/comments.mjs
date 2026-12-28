@@ -1,17 +1,86 @@
 const MARKER = '<!-- storybook-preview -->'
 const AUTHOR = 'github-actions[bot]'
 const PAGE_SIZE = 100
+const MAX_UNFOLDED = 10
+const MAX_ITEMS = 50
 
 const compose = (number, ...paragraphs) => ({
   number,
   body: [MARKER, '### UI カタログのプレビュー', ...paragraphs].join('\n\n'),
 })
 
-function publishedComment({ pullRequest, sha, pageUrl }) {
+/** 名前はリポジトリの外から見える本文に入るので、Markdown の記号とメンションとして働かないようにする */
+const escapeText = (text) => text.replace(/[\\`*_[\]()<>|]/g, '\\$&').replaceAll('@', '@\u200b')
+
+/** GitHub のコメントの上限 (65536 文字) を超えないよう、多すぎる一覧は省く */
+const limit = (items) => ({ shown: items.slice(0, MAX_ITEMS), omitted: items.length - MAX_ITEMS })
+
+const toList = (lines, omitted) =>
+  [...lines, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].map((line) => `- ${line}`).join('\n')
+
+function listItems(items, toLine) {
+  const { shown, omitted } = limit(items)
+  return toList(shown.map(toLine), omitted)
+}
+
+function editedSection(heading, stories, toLink) {
+  if (stories.length === 0) return []
+  const { shown, omitted } = limit(stories)
+  const lines = [...Map.groupBy(shown, ({ title }) => title)].map(([title, group]) => {
+    const links = group.map(({ id, name }) => toLink(id, name)).join('、')
+    return `${escapeText(title)}: ${links}`
+  })
+  return [`**${heading}（${stories.length} 件）**`, toList(lines, omitted)]
+}
+
+function affectedSection(affected, toLink) {
+  if (affected.length === 0) return []
+  const toLine = ({ id, title, count }) => `${toLink(id, title)}（${count} 件）`
+  const folded = affected.slice(MAX_UNFOLDED)
+  return [
+    `**変更の影響を受けるコンポーネント（${affected.length} 個）**`,
+    'ストーリー自体は同じですが、使っている部品が変わりました。変更した部品に近い順です。',
+    listItems(affected.slice(0, MAX_UNFOLDED), toLine),
+    ...(folded.length > 0
+      ? [
+          `<details><summary>ほか ${folded.length} 個</summary>`,
+          listItems(folded, toLine),
+          '</details>',
+        ]
+      : []),
+  ]
+}
+
+function filesSection(heading, files) {
+  return files.length === 0 ? [] : [heading, listItems(files, (file) => `\`${file}\``)]
+}
+
+function storySections(changes, previewUrl) {
+  if (changes === null) return []
+  const toLink = (id, text) =>
+    `[${escapeText(text)}](${previewUrl}?path=/story/${encodeURIComponent(id)})`
+  const sections = [
+    ...editedSection('追加したストーリー', changes.added, toLink),
+    ...editedSection('更新したストーリー', changes.updated, toLink),
+    ...affectedSection(changes.affected, toLink),
+    ...filesSection(
+      '**全ストーリーに関わるファイル**\n\n次の変更は、上に挙げていないストーリーの見た目も変えることがあります。',
+      changes.shared
+    ),
+    ...filesSection(
+      '⚠️ **ストーリーのないコンポーネント**\n\n次の変更は、どのストーリーにも出てこないので、カタログでは確かめられません。',
+      changes.uncovered
+    ),
+  ]
+  return sections.length > 0 ? sections : ['見た目が変わるストーリーは見つかりませんでした。']
+}
+
+function publishedComment({ pullRequest, sha, pageUrl, storyChanges }) {
   const previewUrl = new URL(`pr-${pullRequest}/`, pageUrl)
   return compose(
     pullRequest,
     `**[プレビューを開く](${previewUrl})**（${sha.slice(0, 7)} の時点）`,
+    ...storySections(storyChanges, previewUrl),
     'PR を更新すると置き換わり、マージするか閉じると削除されます。'
   )
 }
@@ -41,7 +110,7 @@ function composeResult(run) {
   return [publishedComment(run)]
 }
 
-/** 公開の結果から、PR に付けるコメントを組み立てる。site は、サイトの更新まで進まなかったときは null */
+/** 公開の結果から、PR に付けるコメントを組み立てる。site は、サイトの更新まで進まなかったときは null。storyChanges は、変更を調べていないビルドでは null */
 export function composeComments(run) {
   const removed = run.deployed && run.site ? run.site.removed : []
   return [...composeResult(run), ...removed.map(removedComment)]
