@@ -126,6 +126,11 @@ describe('変わっていない Story を更新に混ぜない', () => {
       (s) => s.replace('export const Primary', '// --- 種類 ---\nexport const Primary'),
     ],
     ['末尾のカンマを足した', (s) => s.replace('primary: true }', 'primary: true, }')],
+    [
+      'カタログに出ないヘルパーの説明を変えた',
+      (s) => s.replace('function Wrapper', '/** 幅をそろえる */\nfunction Wrapper'),
+    ],
+    ['JSX の中のコメントを足した', (s) => s.replace('{label}', '{/* 文言 */}{label}')],
   ])('%s', (_, edit) => {
     expect(editStories(edit).updated).toEqual([])
   })
@@ -141,6 +146,24 @@ describe('Story の変更を見落とさない', () => {
     ],
   ])('%s', (_, edit, expected) => {
     expect(names(editStories(edit).updated)).toEqual(expected)
+  })
+
+  it('タグの付いた説明の本文の違いも見分ける', () => {
+    const withDoc = (text) =>
+      SOURCE.replace(
+        'export const Primary',
+        `/**\n * ${text}\n * @summary 要約\n */\nexport const Primary`
+      )
+
+    expect(names(editStories(() => withDoc('新しい説明'), withDoc('前の説明')).updated)).toEqual([
+      'Primary',
+    ])
+  })
+
+  it('meta の説明を変えたら、ファイルの全 Story を更新にする', () => {
+    const { updated } = editStories((s) => s.replace('const meta', '/** 押せる部品 */\nconst meta'))
+
+    expect(names(updated)).toEqual(['Primary', 'Large'])
   })
 
   it('import 元だけを変えたら、更新ではなく、影響を受ける側に出す', () => {
@@ -209,6 +232,65 @@ describe('Story 以外のファイルを変えたとき', () => {
     })
 
     expect(shared).toEqual([theme])
+  })
+})
+
+describe('index.ts がまとめて export する部品', () => {
+  const FEATURE = `${APP}/src/features/chat`
+  const barrelStats = {
+    modules: [
+      module('./src/stories/Button.stories.tsx', '/virtual:/storybook-stories.js'),
+      module('./src/stories/Card.stories.tsx', '/virtual:/storybook-stories.js'),
+      module(
+        './src/features/chat/index.ts',
+        './src/stories/Button.stories.tsx',
+        './src/stories/Card.stories.tsx'
+      ),
+      module('./src/features/chat/Panel.tsx', './src/features/chat/index.ts'),
+      module('./src/features/chat/Orphan.tsx', './src/features/chat/index.ts'),
+      module(
+        './src/features/chat/Label.tsx',
+        './src/features/chat/index.ts',
+        './src/features/chat/Panel.tsx'
+      ),
+    ],
+  }
+  const files = {
+    [`${FEATURE}/index.ts`]:
+      "export { Panel } from './Panel'\nexport { Orphan } from './Orphan'\nexport { Label } from './Label'",
+    [`${FEATURE}/Panel.tsx`]: "import { Label } from './Label'",
+    [BUTTON_STORIES]: "import { Panel as P } from '@/features/chat'",
+    [CARD_STORIES]: "import { other } from '@/features/chat'",
+  }
+  const findIn = (path, overrides = {}) =>
+    findStoryChanges({
+      changes: [modified(path)],
+      index,
+      stats: barrelStats,
+      readBefore: () => '',
+      readAfter: (file) => ({ ...files, ...overrides })[file] ?? '',
+    })
+  const affectedTitles = (...args) => findIn(...args).affected.map(({ title }) => title)
+
+  it('その部品を import しているコンポーネントだけを、影響を受ける側に出す', () => {
+    expect(affectedTitles(`${FEATURE}/Panel.tsx`)).toEqual(['Button'])
+  })
+
+  it('同じ index.ts の別の部品が中で使っていれば、そこからもたどる', () => {
+    expect(affectedTitles(`${FEATURE}/Label.tsx`)).toEqual(['Button'])
+  })
+
+  it('export しているだけでどの Story も使わない部品を警告する', () => {
+    const orphan = `${FEATURE}/Orphan.tsx`
+
+    expect(findIn(orphan)).toMatchObject({ affected: [], uncovered: [orphan] })
+  })
+
+  it.each([
+    ['import * で使う', { [CARD_STORIES]: "import * as chat from '@/features/chat'" }],
+    ['動的に import する', { [CARD_STORIES]: "const load = () => import('@/features/chat')" }],
+  ])('使う名前が分からない（%s）ときは、影響を受けるとみなす', (_, overrides) => {
+    expect(affectedTitles(`${FEATURE}/Panel.tsx`, overrides)).toEqual(['Button', 'Card'])
   })
 })
 

@@ -25,8 +25,9 @@ function collectUses(node, found = new Set()) {
   return found
 }
 
-/** 空白、末尾のカンマ、JSDoc 以外のコメントを除いた字句の並び。JSDoc はカタログに説明として出るので残す */
+/** 空白とコメントを除いた字句の並び */
 function collectTokens(node, file) {
+  if (ts.isJSDoc(node) || (ts.isJsxExpression(node) && !node.expression)) return []
   const children = node.getChildren(file)
   if (children.length > 0) return children.flatMap((child) => collectTokens(child, file))
   const text = node.getText(file)
@@ -87,7 +88,14 @@ function parseDeclarations(source) {
     file.statements.flatMap((statement) => {
       if (ts.isImportDeclaration(statement)) return declareImports(statement)
       if (ts.isExportDeclaration(statement)) return declareExports(statement)
-      const declaration = { text: normalize(statement, file), uses: collectUses(statement) }
+      const declaration = {
+        text: normalize(statement, file),
+        doc: ts
+          .getJSDocCommentsAndTags(statement)
+          .map((doc) => doc.getText(file))
+          .join('\n'),
+        uses: collectUses(statement),
+      }
       return namesOf(statement).map((name) => [name, declaration])
     })
   )
@@ -105,11 +113,15 @@ export function compareStoryExports(before, after) {
     if (declaration.text !== previous.get(name)?.text) return true
     return [...declaration.uses].some((used) => isChanged(used, visited))
   }
+  // Story と meta の JSDoc だけが、カタログに説明として出る
+  const isDocChanged = (name) => current.get(name)?.doc !== previous.get(name)?.doc
+  const isMetaChanged =
+    isChanged('default') || [...(current.get('default')?.uses ?? [])].some(isDocChanged)
   return {
     isAdded: (name) => !previous.has(name),
     isRelinked: [...current].some(
       ([name, { from }]) => from && previous.get(name)?.from && previous.get(name).from !== from
     ),
-    isUpdated: (name) => isChanged(name) || isChanged('default'),
+    isUpdated: (name) => isMetaChanged || isDocChanged(name) || isChanged(name),
   }
 }
