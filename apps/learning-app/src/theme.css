@@ -25,6 +25,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-link: var(--link);
   --color-unread: var(--unread);
   --color-unread-foreground: var(--unread-foreground);
   --color-showcase-surface: var(--showcase-surface);
@@ -58,6 +59,8 @@
   --muted-foreground: oklch(0 0 0 / 38%);
   --accent: oklch(0.55 0.15 250);
   --accent-foreground: oklch(0.985 0 0);
+  /* 文章の中のリンク。下線を付けないので、地にも本文の色にも差のある段を選ぶ */
+  --link: var(--color-blue-600);
   --unread: oklch(0.68 0.14 235);
   --unread-foreground: oklch(0.985 0 0);
   /* --background のままだと画像と地の境目が消える */
@@ -92,6 +95,7 @@
   --muted-foreground: oklch(1 0 0 / 45%);
   --accent: oklch(0.65 0.15 250);
   --accent-foreground: oklch(0.985 0 0);
+  --link: var(--color-blue-500);
   --unread: oklch(0.74 0.13 235);
   --unread-foreground: oklch(0.985 0 0);
   --showcase-surface: oklch(0.205 0 0);

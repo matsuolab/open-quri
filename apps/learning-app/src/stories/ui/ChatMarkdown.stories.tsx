@@ -13,6 +13,36 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof MixedDirectionListsStory>
 
+const linkedAnswer = `詳しくは[公式のチュートリアル](https://docs.python.org/ja/3/tutorial/)で確かめられます。[\`list\` の説明](https://docs.python.org/ja/3/library/stdtypes.html#list)もあります。
+
+- 続きは[この講座のチャット](/chat/1)で聞けます
+- 出典は脚注にあります[^1]
+
+> [引用の中のリンク](https://docs.python.org/ja/3/)
+
+[^1]: [Python のドキュメント](https://docs.python.org/ja/3/)`
+
+/** 下線ではなく青色にして、押せる場所を文章の中で見分けられるようにする。 */
+export const Links: StoryObj<typeof meta> = {
+  args: { children: linkedAnswer },
+  render: (args) => (
+    <div className="chat-markdown mx-auto max-w-2xl">
+      <ChatMarkdown {...args} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const sample = canvasElement.appendChild(document.createElement('span'))
+    sample.style.color = 'var(--link)'
+    const linkColor = getComputedStyle(sample).color
+    sample.remove()
+    for (const link of canvas.getAllByRole('link')) {
+      const style = getComputedStyle(link)
+      await expect(style.color).toBe(linkColor)
+      await expect(style.textDecorationLine).toBe('none')
+    }
+  },
+}
+
 const listCases = [
   { title: '空行のない箇条書き', markdown: '- عنصر عربي\n- English item' },
   { title: '段落を含む箇条書き', markdown: '- عنصر عربي\n\n- English item' },
