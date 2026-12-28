@@ -28,7 +28,8 @@ To also announce a release in-app with the update banner and showcase dialog, se
 
 ## Entry ID
 
-- Give every entry a unique `id` in lowercase kebab-case, named after the feature, such as `chat-message-edit`. Leave the date out; `date` already holds it.
+- Give every entry a unique `id`: the year and month of the release, then the feature's name in lowercase kebab-case, such as `2026-09-chat-message-edit`. The year and month keep a later change to the same feature from colliding with an earlier `id`.
+- Keep the `id` when the release slips into another month. `date` holds the actual release date.
 - Never change or reuse an `id` after release. Usage aggregation outside this repository refers to it.
 - `showcase.id` is separate: it records who has seen an announcement. Do not derive one from the other.
 

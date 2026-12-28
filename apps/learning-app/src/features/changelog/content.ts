@@ -21,7 +21,7 @@ export const roadmapItems: RoadmapItem[] = [
 
 export const changelogEntries: ChangelogEntry[] = [
   {
-    id: 'material-notes',
+    id: '2026-12-material-notes',
     date: '2026-12-28',
     type: 'feature',
     title: {
@@ -67,7 +67,7 @@ export const changelogEntries: ChangelogEntry[] = [
     },
   },
   {
-    id: 'material-updated-at',
+    id: '2026-12-material-updated-at',
     date: '2026-12-21',
     type: 'improvement',
     title: {
@@ -81,7 +81,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'chat-figures',
+    id: '2026-12-chat-figures',
     date: '2026-12-02',
     type: 'feature',
     title: {
@@ -95,7 +95,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'lecture-materials-zip-download',
+    id: '2026-11-lecture-materials-zip-download',
     date: '2026-11-11',
     type: 'improvement',
     title: {
@@ -109,7 +109,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'ended-courses-section',
+    id: '2026-11-ended-courses-section',
     date: '2026-11-02',
     type: 'improvement',
     title: {
@@ -123,7 +123,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'コース', en: 'Courses' }],
   },
   {
-    id: 'display-languages-es-fr-hi',
+    id: '2026-10-display-languages-es-fr-hi',
     date: '2026-10-27',
     type: 'feature',
     title: {
@@ -137,7 +137,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '設定', en: 'Settings' }],
   },
   {
-    id: 'chat-rename',
+    id: '2026-10-chat-rename',
     date: '2026-10-26',
     type: 'feature',
     title: {
@@ -151,7 +151,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'material-pdf-covers',
+    id: '2026-10-material-pdf-covers',
     date: '2026-10-19',
     type: 'improvement',
     title: {
@@ -165,7 +165,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'material-display-language',
+    id: '2026-10-material-display-language',
     date: '2026-10-16',
     type: 'feature',
     title: {
@@ -179,7 +179,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'chat-message-edit',
+    id: '2026-09-chat-message-edit',
     date: '2026-09-13',
     type: 'feature',
     title: {
@@ -225,7 +225,7 @@ export const changelogEntries: ChangelogEntry[] = [
     },
   },
   {
-    id: 'chat-input-compact',
+    id: '2026-09-chat-input-compact',
     date: '2026-09-10',
     type: 'improvement',
     title: {
@@ -239,7 +239,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'material-chat-answer-actions',
+    id: '2026-09-material-chat-answer-actions',
     date: '2026-09-10',
     type: 'improvement',
     title: {
@@ -257,7 +257,7 @@ export const changelogEntries: ChangelogEntry[] = [
     ],
   },
   {
-    id: 'notebook-reading-position',
+    id: '2026-09-notebook-reading-position',
     date: '2026-09-07',
     type: 'improvement',
     title: {
@@ -271,7 +271,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'lecture-material-download',
+    id: '2026-08-lecture-material-download',
     date: '2026-08-17',
     type: 'feature',
     title: {
@@ -285,7 +285,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'material-instant-open',
+    id: '2026-08-material-instant-open',
     date: '2026-08-15',
     type: 'improvement',
     title: {
@@ -299,7 +299,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'pdf-image-memory-fix',
+    id: '2026-08-pdf-image-memory-fix',
     date: '2026-08-15',
     type: 'fix',
     title: {
@@ -313,7 +313,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'pdf-reading-position',
+    id: '2026-07-pdf-reading-position',
     date: '2026-07-28',
     type: 'improvement',
     title: {
@@ -327,7 +327,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'chat-beyond-materials',
+    id: '2026-07-chat-beyond-materials',
     date: '2026-07-14',
     type: 'improvement',
     title: {
@@ -341,7 +341,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'pdf-link-fix',
+    id: '2026-07-pdf-link-fix',
     date: '2026-07-08',
     type: 'fix',
     title: {
@@ -355,7 +355,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'instructor-question',
+    id: '2026-06-instructor-question',
     date: '2026-06-19',
     type: 'feature',
     title: {
@@ -369,7 +369,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '講師への質問', en: 'Instructor questions' }],
   },
   {
-    id: 'notebook-open-in-colab',
+    id: '2026-06-notebook-open-in-colab',
     date: '2026-06-18',
     type: 'feature',
     title: {
@@ -383,7 +383,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '教材', en: 'Materials' }],
   },
   {
-    id: 'chat-code-block-copy',
+    id: '2026-06-chat-code-block-copy',
     date: '2026-06-11',
     type: 'feature',
     title: {
@@ -397,7 +397,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'material-page-improvement',
+    id: '2026-06-material-page-improvement',
     date: '2026-06-11',
     type: 'improvement',
     title: {
@@ -414,7 +414,7 @@ export const changelogEntries: ChangelogEntry[] = [
     ],
   },
   {
-    id: 'mobile-browser-support',
+    id: '2026-06-mobile-browser-support',
     date: '2026-06-01',
     type: 'improvement',
     title: {
@@ -431,7 +431,7 @@ export const changelogEntries: ChangelogEntry[] = [
     ],
   },
   {
-    id: 'chat-scroll-stability',
+    id: '2026-05-chat-scroll-stability',
     date: '2026-05-26',
     type: 'improvement',
     title: {
@@ -445,7 +445,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'quiz-explanation',
+    id: '2026-05-quiz-explanation',
     date: '2026-05-26',
     type: 'feature',
     title: {
@@ -459,7 +459,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '理解度チェック', en: 'Understanding check' }],
   },
   {
-    id: 'chat-math-readability',
+    id: '2026-05-chat-math-readability',
     date: '2026-05-22',
     type: 'fix',
     title: {
@@ -473,7 +473,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'AIチャット', en: 'AI chat' }],
   },
   {
-    id: 'user-setup-retry',
+    id: '2026-05-user-setup-retry',
     date: '2026-05-21',
     type: 'fix',
     title: {
@@ -487,7 +487,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: 'ログイン', en: 'Sign-in' }],
   },
   {
-    id: 'display-languages-ja-en',
+    id: '2026-05-display-languages-ja-en',
     date: '2026-05-16',
     type: 'feature',
     title: {
@@ -501,7 +501,7 @@ export const changelogEntries: ChangelogEntry[] = [
     categories: [{ ja: '英語対応', en: 'English support' }],
   },
   {
-    id: 'notion-column-layout-fix',
+    id: '2026-05-notion-column-layout-fix',
     date: '2026-05-12',
     type: 'fix',
     title: {
@@ -518,7 +518,7 @@ export const changelogEntries: ChangelogEntry[] = [
     ],
   },
   {
-    id: 'beta-release',
+    id: '2026-05-beta-release',
     date: '2026-05-11',
     type: 'feature',
     title: {

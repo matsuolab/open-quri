@@ -8,7 +8,8 @@ describe('changelogEntries の id', () => {
     expect(ids).toEqual([...new Set(ids)])
   })
 
-  it('英小文字と数字をハイフンでつないだ形にする', () => {
-    expect(ids.filter((id) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id))).toEqual([])
+  it('年月のあとに、英小文字と数字をハイフンでつないだ名前を続ける', () => {
+    const format = /^\d{4}-(0[1-9]|1[0-2])-[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+    expect(ids.filter((id) => !format.test(id))).toEqual([])
   })
 })

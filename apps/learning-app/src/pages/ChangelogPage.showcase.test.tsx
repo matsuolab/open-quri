@@ -8,7 +8,7 @@ import ChangelogPage from './ChangelogPage'
 // vi.mock はファイル先頭へ巻き上げられるため、参照する値も hoisted で作る
 const { WITH_SHOWCASE, WITHOUT_SHOWCASE } = vi.hoisted(() => {
   const withShowcase: ChangelogEntry = {
-    id: 'with-showcase',
+    id: '2026-08-with-showcase',
     date: '2026-08-16',
     type: 'feature',
     title: { ja: '紹介つきの更新', en: 'Update with a walkthrough' },
@@ -26,7 +26,7 @@ const { WITH_SHOWCASE, WITHOUT_SHOWCASE } = vi.hoisted(() => {
     },
   }
   const withoutShowcase: ChangelogEntry = {
-    id: 'without-showcase',
+    id: '2026-08-without-showcase',
     date: '2026-08-01',
     type: 'fix',
     title: { ja: '紹介なしの更新', en: 'Update without a walkthrough' },
