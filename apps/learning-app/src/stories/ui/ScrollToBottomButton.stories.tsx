@@ -3,14 +3,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor } from 'storybook/test'
 import { ScrollToBottomButton } from '@/components/ui/scroll-to-bottom-button'
 
-function ChatLog({ lines }: { lines: number }) {
+function ChatLog({ lines }: Readonly<{ lines: number }>) {
   const containerRef = useRef<HTMLDivElement>(null)
   return (
     <div
       ref={containerRef}
       role="log"
       aria-label="会話"
-      tabIndex={0}
       className="h-80 w-96 overflow-y-auto rounded-lg border border-border p-4"
     >
       <div className="space-y-4 text-sm">

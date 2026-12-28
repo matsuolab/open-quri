@@ -1,3 +1,4 @@
+import { useId, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent } from 'storybook/test'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,21 @@ const LOCALES = [
   { value: 'ar', label: 'العربية' },
 ]
 
+// docs では同じページに全ストーリーが並ぶため、id が重なるとラベルが別のストーリーの選択肢を選んでしまう
+function LocaleRadioGroup(props: Readonly<ComponentProps<typeof RadioGroup>>) {
+  const id = useId()
+  return (
+    <RadioGroup {...props}>
+      {LOCALES.map(({ value, label }) => (
+        <div key={value} className="flex items-center gap-2">
+          <RadioGroupItem id={`${id}-${value}`} value={value} />
+          <Label htmlFor={`${id}-${value}`}>{label}</Label>
+        </div>
+      ))}
+    </RadioGroup>
+  )
+}
+
 /** すべての選択肢を見せたまま、1 つだけ選んでもらう。 */
 const meta = {
   title: 'Components/ui/RadioGroup',
@@ -16,16 +32,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: { layout: 'centered' },
   args: { defaultValue: 'ja', 'aria-label': '表示言語' },
-  render: (args) => (
-    <RadioGroup {...args}>
-      {LOCALES.map(({ value, label }) => (
-        <div key={value} className="flex items-center gap-2">
-          <RadioGroupItem id={`locale-${value}`} value={value} />
-          <Label htmlFor={`locale-${value}`}>{label}</Label>
-        </div>
-      ))}
-    </RadioGroup>
-  ),
+  render: (args) => <LocaleRadioGroup {...args} />,
 } satisfies Meta<typeof RadioGroup>
 
 export default meta
