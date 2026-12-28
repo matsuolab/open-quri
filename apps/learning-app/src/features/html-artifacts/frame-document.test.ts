@@ -19,12 +19,18 @@ describe('buildFrameDocument', () => {
     '教材のどの文字よりも前に、外から何も読み込ませない CSP と教材の枠の口を置く（check: %s）',
     (check) => {
       const doc = parse(buildFrameDocument(authored, { check }))
-      const [csp] = doc.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')
+      const [csp, inlineScriptsOnly] = doc.head.querySelectorAll(
+        'meta[http-equiv="Content-Security-Policy"]'
+      )
       const [hostScript, authoredScript] = doc.querySelectorAll('script')
 
       expect(doc.compatMode).toBe('CSS1Compat')
       expect(csp.getAttribute('content')).toBe(POLICY)
-      expect(csp.compareDocumentPosition(hostScript)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      // 外のスクリプトは nonce があっても止める（重ねた CSP は、両方が許すものだけを通す）
+      expect(inlineScriptsOnly.getAttribute('content')).toBe("script-src 'unsafe-inline'")
+      expect(inlineScriptsOnly.compareDocumentPosition(hostScript)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
       expect(hostScript.textContent).toContain('quri')
       expect(authoredScript.textContent).toBe('window.authored = true')
       // javascript: の URL を止めるため script 要素は nonce で許すので、口にも教材の script にも同じ nonce が付く

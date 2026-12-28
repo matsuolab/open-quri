@@ -26,7 +26,7 @@ import { DisplaySettingsClient } from "./display-settings";
 import { createHandler } from "./router";
 import { SecretFile } from "./secret-file";
 import { SettingsView } from "./settings-view";
-import { keepSubframesInPlace } from "./subframes";
+import { keepSubframesInPlace, refuseSubframeRequests } from "./subframes";
 import { isolatedWebPreferences } from "./web-preferences";
 
 const APP_ORIGIN = "app://quri";
@@ -46,6 +46,9 @@ protocol.registerSchemesAsPrivileged([
     },
   },
 ]);
+
+// リンクの先読みの名前解決（dns-prefetch）は CSP で止まらず、教材がホスト名にデータを載せて外へ出せるので、Chromium の設定で切る。Chromium はこの設定名の互換を約束していないので、効いていることは integration/guards.test.ts が確かめる
+app.commandLine.appendSwitch("blink-settings", "dnsPrefetchingEnabled=false");
 
 let mainWindow: BrowserWindow | null = null;
 let settingsView: SettingsView | null = null;
@@ -356,6 +359,7 @@ void app.whenReady().then(() => {
     return;
   }
   allowMaterialsFromApp();
+  refuseSubframeRequests(session.defaultSession);
   session.defaultSession.registerPreloadScript({
     type: "frame",
     filePath: path.join(__dirname, "..", "preload", "no-webrtc.js"),

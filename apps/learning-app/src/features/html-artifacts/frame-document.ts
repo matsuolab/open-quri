@@ -14,6 +14,12 @@ const POLICY = [
   "base-uri 'none'",
 ].join('; ')
 
+// nonce は教材の script にも付くので、上の CSP だけでは外のスクリプトも読み込める。CSP を重ねると両方が許すものだけが通るので、文書に直接書いたものだけを許す CSP を足して止める
+const INLINE_SCRIPTS_ONLY = "script-src 'unsafe-inline'"
+
+const cspMeta = (policy: string) =>
+  `<meta http-equiv="Content-Security-Policy" content="${policy}">`
+
 const BUTTONS = 'button, [role="button"], input[type="button"], input[type="submit"]'
 const INTERACTIVE = 'button, [role="button"], input, select, textarea, [contenteditable], summary'
 
@@ -94,5 +100,5 @@ const withNonce = (html: string) => html.replace(/<script(?=[\t\n\f\r />])/gi, `
 
 /** sandbox="allow-scripts" の枠の srcdoc（表示と検査で同じもの）。教材の文書は後ろに付け、CSP と口を教材のどのコードよりも先に効かせる */
 export function buildFrameDocument(html: string, options: { check: boolean }): string {
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><script nonce=${NONCE}>${hostScript(options.check)}</script>${withNonce(html)}`
+  return `<!doctype html><meta charset="utf-8">${cspMeta(POLICY)}${cspMeta(INLINE_SCRIPTS_ONLY)}<script nonce=${NONCE}>${hostScript(options.check)}</script>${withNonce(html)}`
 }

@@ -93,6 +93,19 @@ export function watchFrameNavigations(app: ElectronApplication) {
   });
 }
 
+// 始まろうとしたダウンロードの URL（通信を止めたものも含む）。クリックがダウンロードになったことの確かめに使う
+export function watchDownloads(app: ElectronApplication) {
+  return app.evaluateHandle(({ session }) => {
+    const seen: string[] = [];
+    session.defaultSession.on("will-download", (event, item) => {
+      seen.push(item.getURL());
+      // 保存先を聞くダイアログを開かせない
+      event.preventDefault();
+    });
+    return seen;
+  });
+}
+
 // file: の枠は本体の keepSubframesInPlace が作らせないので、ほかの守りを 1 枚ずつ確かめるときに、開いているウィンドウからだけ外す
 export async function stopKeepingSubframesInPlace(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
