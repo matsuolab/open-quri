@@ -21,6 +21,19 @@ export const roadmapItems: RoadmapItem[] = [
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    type: 'feature',
+    title: {
+      ja: '教材を読みながら付箋でメモを残せるようになりました',
+      en: 'You can now write notes while reading materials',
+    },
+    description: {
+      ja: '教材閲覧ページのサイドパネルに「メモ」タブを追加しました。PDFとノートブックの教材で、気づいたことを付箋に書き残し、あとから見返せます。書いた内容は自動で保存され、同じアカウントでログインすれば別の端末でも見られます。PDFの付箋には書いたときのページ番号が付き、押すとそのページへ移動します。',
+      en: 'The side panel on the material viewing page now has an "Annotations" tab. In PDF and notebook materials, you can write down your thoughts as notes and look back at them later. Notes are saved automatically and are available on your other devices when you sign in with the same account. Notes on PDFs show the page you were on when you wrote them, and you can select the page number to go back to it.',
+    },
+    categories: [{ ja: '教材', en: 'Materials' }],
+  },
+  {
     date: '2026-12-21',
     type: 'improvement',
     title: {
