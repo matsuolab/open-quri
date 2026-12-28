@@ -128,6 +128,11 @@ export const LongJapaneseTitle: Story = {
       title.getBoundingClientRect().top
     )
     await userEvent.unhover(title)
+    // unhover は座標 (0, 0) までしか動かず、Radix は Tooltip へ移る途中とみなして閉じないため、その範囲の外まで動かす
+    await userEvent.pointer({
+      target: canvasElement.ownerDocument.body,
+      coords: { clientX: 0, clientY: window.innerHeight },
+    })
     await waitFor(() => expect(page.queryByRole('tooltip')).not.toBeInTheDocument())
     await userEvent.click(canvas.getByRole('button', { name: 'ダウンロード' }))
     await expect(onDownload).toHaveBeenCalledTimes(1)
