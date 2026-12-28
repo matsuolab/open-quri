@@ -40,13 +40,18 @@ export function useDesktopPlatform(): Platform {
       ARTIFACT_PANELS[kind].getState().openArtifact(id)
       refetch(id)
     }
+    // プロジェクトの画面は教材の一覧（題と、直した順）も出すので、一緒に読み直させる
+    const changed = (id: string) => {
+      refetch(id)
+      refetchProjects()
+    }
     return {
       openSlideArtifact: (artifactId) => open('slides', artifactId),
-      slideArtifactChanged: refetch,
+      slideArtifactChanged: changed,
       openHtmlArtifact: (artifactId) => open('html', artifactId),
-      htmlArtifactChanged: refetch,
+      htmlArtifactChanged: changed,
       openMarkdownArtifact: (artifactId) => open('markdown', artifactId),
-      markdownArtifactChanged: refetch,
+      markdownArtifactChanged: changed,
       openProject: (projectId) => navigate(`/projects/${projectId}`),
       ProjectProposal,
       projectsChanged: refetchProjects,

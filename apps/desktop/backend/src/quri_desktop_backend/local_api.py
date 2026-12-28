@@ -119,13 +119,11 @@ class CloudScopeResolver:
 USAGE_LIMITS = UsageLimits(request_limit=30, tool_calls_limit=24)
 
 
-def create_chat_engine(
-    model: Model, *, shared_tools: Sequence[Tool], project_tools: Sequence[Tool]
-) -> PydanticAIChatEngine:
+def create_chat_engine(model: Model, *, tools: Sequence[Tool]) -> PydanticAIChatEngine:
     return PydanticAIChatEngine(
         model=model,
         usage_limits=USAGE_LIMITS,
-        extra_tools=[*project_tools, *shared_tools],
+        extra_tools=tools,
         visible_tool_names=(
             *VISIBLE_PROJECT_TOOLS,
             *VISIBLE_SLIDE_TOOLS,
@@ -222,23 +220,27 @@ def create_local_api(
     proposal_repo = ProposalRepository(open_database(db_path))
     # 読む API はすべての種類を読み、AI のツールは種類ごとに読み書きする
     artifact_reader = ArtifactReader(data_dir / "artifacts")
-    # 同じ教材への直しを 1 つずつにするロックをツールが持つので、教材のツールは会話ごとに作らず共有する
-    shared_tools: list[Tool] = [
-        *slide_tools(repo=artifact_reader.of(SLIDES), check=slide_check),
-        *html_tools(repo=artifact_reader.of(HTML), check=html_check),
-        *markdown_tools(repo=artifact_reader.of(MARKDOWN)),
-        *local_file_tools(folders=local_folders),
-    ]
+
+    def artifact_tools_for(thread_id: ThreadId) -> list[Tool]:
+        record = partial(project_repo.record_artifact, thread_id)
+        return [
+            *slide_tools(repo=artifact_reader.of(SLIDES, on_create=record), check=slide_check),
+            *html_tools(repo=artifact_reader.of(HTML, on_create=record), check=html_check),
+            *markdown_tools(repo=artifact_reader.of(MARKDOWN, on_create=record)),
+        ]
+
+    file_tools = local_file_tools(folders=local_folders)
 
     def engine_for(thread_id: ThreadId) -> ChatEngine:
         return ConnectedChatEngine(
             current_model,
             partial(
                 create_chat_engine,
-                shared_tools=shared_tools,
-                project_tools=project_tools(
-                    repo=project_repo, proposals=proposal_repo, thread_id=thread_id
-                ),
+                tools=[
+                    *project_tools(repo=project_repo, proposals=proposal_repo, thread_id=thread_id),
+                    *artifact_tools_for(thread_id),
+                    *file_tools,
+                ],
             ),
             on_answer_failure,
         )

@@ -17,6 +17,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
 from quri_desktop_backend import local_api
+from quri_desktop_backend.artifact_tools import content_hash
 from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.storage.database import open_database
 
@@ -32,7 +33,7 @@ async def _model(
 ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
     """「テーマは」で始まる質問ではプロジェクトを提案し、ほかの質問では read_project の結果をそのまま答える
 
-    提案の後に「確かめて」と頼まれていれば、read_project も使う。
+    提案の後に「確かめて」と頼まれていれば、read_project も使う。「教材: 題」ではテキスト教材を作り、「直して: ID」ではその教材を直す。
     """
     last = messages[-1].parts[-1]
     if isinstance(last, ToolReturnPart) and last.tool_name == "propose_project":
@@ -43,7 +44,17 @@ async def _model(
             yield str(last.content)
     elif isinstance(last, ToolReturnPart):
         yield str(last.content)
-    elif str(getattr(last, "content", "")).startswith("テーマは"):
+    elif (question := str(getattr(last, "content", ""))).startswith("教材: "):
+        args = {"title": question.removeprefix("教材: "), "markdown": "# 本文"}
+        yield {0: DeltaToolCall(name="write_markdown_artifact", json_args=json.dumps(args))}
+    elif question.startswith("直して: "):
+        args = {
+            "artifact_id": question.removeprefix("直して: "),
+            "base_hash": content_hash("# 本文"),
+            "markdown": "# 直した本文",
+        }
+        yield {0: DeltaToolCall(name="rewrite_markdown_artifact", json_args=json.dumps(args))}
+    elif question.startswith("テーマは"):
         yield {0: DeltaToolCall(name="propose_project", json_args=json.dumps(CONTENT))}
     else:
         yield {0: DeltaToolCall(name="read_project", json_args="{}")}
@@ -146,6 +157,7 @@ async def test_提案を受け入れると_その会話の入ったプロジェ�
         "id": item["id"],
         **CONTENT,
         "threads": [{"id": thread["id"], "title": "テーマは短歌の生成です"}],
+        "artifacts": [],
     }
     # 続けて押しても、2 つ目は作らない
     assert (await client.post(accept, json=CONTENT)).json() == accepted
@@ -411,3 +423,69 @@ async def test_プロジェクトに入れられなければ_会話も残さな�
         await client.post(f"/v1/projects/{item['id']}/threads", json={"message": "教材を作って"})
 
     assert len((await client.get("/v1/threads")).json()["threads"]) == 1
+
+
+async def _only_thread_id(client: AsyncClient) -> str:
+    [thread] = (await client.get("/v1/threads")).json()["threads"]
+    return thread["id"]
+
+
+async def _only_project(client: AsyncClient) -> dict[str, Any]:
+    [item] = (await client.get("/v1/projects")).json()["items"]
+    return (await client.get(f"/v1/projects/{item['id']}")).json()
+
+
+async def _titles(client: AsyncClient) -> list[str]:
+    return [artifact["title"] for artifact in (await _only_project(client))["artifacts"]]
+
+
+async def test_プロジェクトの会話で作った教材だけが_プロジェクトに入る(client: AsyncClient) -> None:
+    await _create_project(client)
+    assert await _titles(client) == []
+
+    await _ask(client, "教材: 短歌の音数", await _only_thread_id(client))
+    await _ask(client, "教材: 売上の予測")
+
+    [artifact] = (await _only_project(client))["artifacts"]
+    assert artifact == {
+        "id": ANY,
+        "kind": "markdown",
+        "title": "短歌の音数",
+        "updated_at": ANY,
+    }
+    assert (await client.get(f"/v1/artifacts/{artifact['id']}")).json()["title"] == "短歌の音数"
+
+
+async def test_提案を受け入れると_その会話で先に作った教材も入る(client: AsyncClient) -> None:
+    await _ask(client, "教材: 短歌の音数")
+    thread_id = await _only_thread_id(client)
+    await _ask(client, "テーマは短歌の生成です", thread_id)
+    proposal_id = json.loads(await _last_answer(client, thread_id))["proposal_id"]
+
+    await client.post(f"/v1/project-proposals/{proposal_id}/accept", json=CONTENT)
+
+    assert await _titles(client) == ["短歌の音数"]
+
+
+async def test_教材は新しく作った_直した順に並び_ほかの会話で直しても元のプロジェクトに残る(
+    client: AsyncClient,
+) -> None:
+    await _create_project(client)
+    thread_id = await _only_thread_id(client)
+    await _ask(client, "教材: 一つ目", thread_id)
+    await _ask(client, "教材: 二つ目", thread_id)
+    assert await _titles(client) == ["二つ目", "一つ目"]
+
+    first = (await _only_project(client))["artifacts"][1]["id"]
+    await _ask(client, f"直して: {first}")
+
+    assert await _titles(client) == ["一つ目", "二つ目"]
+
+
+async def test_起動し直しても_プロジェクトに教材が残る(tmp_path: Path) -> None:
+    async with _client(tmp_path) as client:
+        await _create_project(client)
+        await _ask(client, "教材: 短歌の音数", await _only_thread_id(client))
+
+    async with _client(tmp_path) as client:
+        assert await _titles(client) == ["短歌の音数"]

@@ -4,12 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { ChatStreamEvent, StreamErrorCode } from '@quri/contracts/sse'
 import type { components } from '@quri/contracts/types'
 import { useClient } from '@/lib/api-context'
+import { ARTIFACT_KINDS } from '@/lib/artifact-kinds'
 import { usePlatform } from '@/lib/platform'
 import { isAttachableReference, type ScopeRef, type ContextReference } from '../threadContext'
 import { t } from '@/i18n/messages'
 import { useLocaleStore } from '@/stores/localeStore'
 import { generateId, useChatStore, type ChatMessage, type ToolStep } from '../stores/chatStore'
-import { ARTIFACTS, writtenArtifactOf } from '../components/tool-artifact'
+import { writtenArtifactOf } from '../components/tool-artifact'
 import { projectProposalIdOf, savedProjectIdOf } from '../components/tool-project'
 import {
   collectKnownReferenceLabels,
@@ -262,7 +263,7 @@ export function useChatStream(trackingThreadId?: string) {
                     .threads.get(key)
                     ?.toolSteps.find((s) => s.toolCallId === event.toolCallId)
                   const written = step ? writtenArtifactOf(step) : null
-                  if (written) platform[ARTIFACTS[written.artifact].changed]?.(written.id)
+                  if (written) platform[ARTIFACT_KINDS[written.artifact].changed]?.(written.id)
                   if (step && (savedProjectIdOf(step) ?? projectProposalIdOf(step)) !== null) {
                     platform.projectsChanged?.()
                   }

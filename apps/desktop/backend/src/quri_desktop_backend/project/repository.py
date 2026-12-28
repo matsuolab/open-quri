@@ -1,4 +1,4 @@
-"""プロジェクトと、プロジェクトに属する会話を、デスクトップ版の DB に保存する"""
+"""プロジェクトと、プロジェクトに属する会話と、会話で作った教材を、デスクトップ版の DB に保存する"""
 
 import sqlite3
 from dataclasses import dataclass, replace
@@ -159,6 +159,26 @@ class ProjectRepository:
                 (str(project_id),),
             ).fetchall()
         return tuple(ProjectThread(id=UUID(row["external_id"]), title=row["title"]) for row in rows)
+
+    def record_artifact(self, thread_id: ThreadId, artifact_id: str) -> None:
+        """会話で作った教材として記録する。会話が後からプロジェクトに入れば、教材もそのプロジェクトのものになる"""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO thread_artifacts (artifact_id, thread_id) "
+                "VALUES (?, (SELECT id FROM threads WHERE external_id = ?))",
+                (artifact_id, str(thread_id.value)),
+            )
+
+    def artifact_ids(self, project_id: UUID) -> frozenset[str]:
+        """プロジェクトに属する会話で作った教材の ID"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT ta.artifact_id FROM thread_artifacts ta "
+                "JOIN threads t ON t.id = ta.thread_id "
+                "JOIN projects p ON p.id = t.project_id WHERE p.external_id = ?",
+                (str(project_id),),
+            ).fetchall()
+        return frozenset(row["artifact_id"] for row in rows)
 
     def _find_of_thread(self, thread_id: ThreadId) -> Project | None:
         row = self._conn.execute(

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from quri_desktop_backend.artifacts import HTML, SLIDES, ArtifactRepository
+from quri_desktop_backend.artifacts import HTML, SLIDES, ArtifactReader, ArtifactRepository
 from quri_desktop_backend.html.tools import VISIBLE_HTML_TOOLS, html_tools
 from tests.artifact_tool_helpers import ctx, refusal, run
 
@@ -307,6 +307,35 @@ def test_同じ原稿から同時に直しても_先の直しを消さず_後の
     assert json.loads(first)["checkpoint"] == 2
     assert json.loads(second)["reason"] == "stale"
     assert repo.get(artifact_id).source == PAGE.replace("答え", "こたえ")
+
+
+def test_ツールを会話ごとに作っても_別の会話からの同時の直しで先の直しを消さない(
+    tmp_path: Path,
+) -> None:
+    class SlowCheck(FakeCheck):
+        async def __call__(self, html: str) -> dict[str, Any]:
+            await asyncio.sleep(0.01)
+            return await super().__call__(html)
+
+    reader = ArtifactReader(tmp_path / "artifacts")
+    one, other = (_tools(reader.of(HTML), SlowCheck()) for _ in range(2))
+    artifact_id = reader.of(HTML).create(title="二分探索", source=PAGE)
+    base = _content_hash(one, artifact_id)
+
+    async def edit_both() -> list[str]:
+        return await asyncio.gather(
+            one["edit_html_artifact"](
+                ctx("run-1"), artifact_id, base, old_string="答え", new_string="こたえ"
+            ),
+            other["edit_html_artifact"](
+                ctx("run-2"), artifact_id, base, old_string="doctype", new_string="DOCTYPE"
+            ),
+        )
+
+    first, second = asyncio.run(edit_both())
+
+    assert json.loads(first)["checkpoint"] == 2
+    assert json.loads(second)["reason"] == "stale"
 
 
 def test_一覧は新しく直した順に_IDと題とチェックポイントと行数を返し_スライドは含めない(

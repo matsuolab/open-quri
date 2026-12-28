@@ -15,6 +15,11 @@ from py_models.generated.desktop_models import (
 from py_models.generated.desktop_models import Project as ProjectModel
 from py_models.generated.desktop_models import ProjectThread as ProjectThreadModel
 
+from quri_desktop_backend.artifacts import (
+    ArtifactReader,
+    artifact_list_item,
+    get_artifact_reader,
+)
 from quri_desktop_backend.chat.thread_title import thread_title
 from quri_desktop_backend.project.repository import ProjectRepository
 
@@ -43,14 +48,24 @@ def list_projects(repo: ProjectRepoDep) -> ProjectListResponse:
 
 
 @router.get("/{project_id}", responses=_NOT_FOUND)
-def get_project(project_id: UUID, repo: ProjectRepoDep) -> ProjectModel:
+def get_project(
+    project_id: UUID,
+    repo: ProjectRepoDep,
+    artifact_reader: Annotated[ArtifactReader, Depends(get_artifact_reader)],
+) -> ProjectModel:
     project = repo.get(project_id)
     if project is None:
         raise _not_found()
+    artifact_ids = repo.artifact_ids(project.id)
     return ProjectModel(
         id=project.id,
         **asdict(project.content),
         threads=[ProjectThreadModel(id=t.id, title=t.title) for t in repo.list_threads(project.id)],
+        artifacts=[
+            artifact_list_item(summary)
+            for summary in artifact_reader.summaries()
+            if summary.id in artifact_ids
+        ],
     )
 
 
