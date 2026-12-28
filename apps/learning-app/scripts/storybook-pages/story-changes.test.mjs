@@ -262,11 +262,11 @@ describe('index.ts がまとめて export する部品', () => {
     [BUTTON_STORIES]: "import { Panel as P } from '@/features/chat'",
     [CARD_STORIES]: "import { other } from '@/features/chat'",
   }
-  const findIn = (path, overrides = {}) =>
+  const findIn = (path, overrides = {}, stats = barrelStats) =>
     findStoryChanges({
       changes: [modified(path)],
       index,
-      stats: barrelStats,
+      stats,
       readBefore: () => '',
       readAfter: (file) => ({ ...files, ...overrides })[file] ?? '',
     })
@@ -284,6 +284,58 @@ describe('index.ts がまとめて export する部品', () => {
     const orphan = `${FEATURE}/Orphan.tsx`
 
     expect(findIn(orphan)).toMatchObject({ affected: [], uncovered: [orphan] })
+  })
+
+  describe('別の index.ts がさらに export し直しているとき', () => {
+    const OUTER = `${APP}/src/features/course/index.ts`
+    const nestedStats = {
+      modules: [
+        module('./src/features/chat/index.ts', './src/features/course/index.ts'),
+        module('./src/features/chat/Panel.tsx', './src/features/chat/index.ts'),
+        module(
+          './src/features/course/index.ts',
+          './src/features/chat/index.ts',
+          './src/stories/Button.stories.tsx',
+          './src/stories/Card.stories.tsx'
+        ),
+      ],
+    }
+    const affectedThrough = (reexport) =>
+      findIn(
+        `${FEATURE}/Panel.tsx`,
+        {
+          [OUTER]: reexport,
+          [BUTTON_STORIES]: "import { Side } from '@/features/course'",
+          [CARD_STORIES]: "import { Panel } from '@/features/course'",
+        },
+        nestedStats
+      ).affected.map(({ title }) => title)
+
+    it('付け替えた名前で使っているコンポーネントだけを出す', () => {
+      expect(affectedThrough("export { Panel as Side } from '@/features/chat'")).toEqual(['Button'])
+    })
+
+    it('ほかの名前しか export し直していなければ、何も出さない', () => {
+      expect(affectedThrough("export { Label } from '@/features/chat'")).toEqual([])
+    })
+  })
+
+  it('default で export し直した部品を使うコンポーネントも出す', () => {
+    const titles = affectedTitles(`${FEATURE}/Panel.tsx`, {
+      [`${FEATURE}/index.ts`]: "export { default } from './Panel'",
+      [BUTTON_STORIES]: "import Panel from '@/features/chat'",
+    })
+
+    expect(titles).toEqual(['Button'])
+  })
+
+  it('index.ts 自身も部品を使っているなら、使う名前によらず影響を受けるとみなす', () => {
+    const titles = affectedTitles(`${FEATURE}/Panel.tsx`, {
+      [`${FEATURE}/index.ts`]:
+        "import { Panel } from './Panel'\nexport { Panel } from './Panel'\nexport const other = Panel",
+    })
+
+    expect(titles).toEqual(['Button', 'Card'])
   })
 
   it.each([

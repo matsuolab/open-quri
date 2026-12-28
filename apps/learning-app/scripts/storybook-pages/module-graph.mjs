@@ -52,12 +52,16 @@ export function collectImporters(stats, readAfter) {
 
 const parse = (source) => ts.createSourceFile('module.tsx', source, ts.ScriptTarget.Latest)
 
-/** barrel が file を export し直している名前。export し直していないか、名前が決まらない (export *) なら null */
+const importedName = ({ name, propertyName }) => (propertyName ?? name).text
+
+/** barrel が file を export し直している名前。barrel 自身も使っているか、名前が決まらない (export *) なら null */
 function findReexportedNames(file, barrel, readAfter) {
   if (!BARREL.test(barrel)) return null
+  const { statements } = parse(readAfter(barrel))
+  if (statements.some(ts.isImportDeclaration)) return null
   const target = file.replace(/(\/index)?\.tsx?$/, '')
-  const clauses = parse(readAfter(barrel))
-    .statements.filter(
+  const clauses = statements
+    .filter(
       (statement) =>
         ts.isExportDeclaration(statement) &&
         statement.moduleSpecifier?.text.startsWith('.') &&
@@ -69,20 +73,38 @@ function findReexportedNames(file, barrel, readAfter) {
   return new Set(clauses.flatMap(({ elements }) => elements.map(({ name }) => name.text)))
 }
 
-/** import 元は解決せず、名前だけで比べる。使う名前が分からない書き方なら、使うとみなす */
-function mayUse(user, names, readAfter) {
-  const source = readAfter(user)
-  if (source.includes('import(')) return true
-  return parse(source).statements.some((statement) => {
-    if (ts.isExportDeclaration(statement) && !statement.exportClause) return true
-    const bindings = ts.isImportDeclaration(statement)
-      ? statement.importClause?.namedBindings
-      : ts.isExportDeclaration(statement) && statement.exportClause
+/** user が names のどれかを import しているか。import 元は解決せず名前だけで比べ、使う名前が分からない書き方なら使うとみなす */
+function mayImport(statements, names) {
+  return statements.filter(ts.isImportDeclaration).some(({ importClause }) => {
+    if (importClause?.name && names.has('default')) return true
+    const bindings = importClause?.namedBindings
     if (!bindings) return false
-    if (!bindings.elements) return true
-    return bindings.elements.some(({ name, propertyName }) =>
-      names.has((propertyName ?? name).text)
+    return (
+      ts.isNamespaceImport(bindings) ||
+      bindings.elements.some((element) => names.has(importedName(element)))
     )
+  })
+}
+
+/** barrel が export する names を使うファイル。別の index.ts がさらに export し直していれば、その先までたどる */
+function findUsersThrough(barrel, names, importers, readAfter, visited = new Set()) {
+  if (visited.has(barrel)) return []
+  visited.add(barrel)
+  return (importers.get(barrel) ?? []).flatMap((user) => {
+    const source = readAfter(user)
+    const { statements } = parse(source)
+    const clauses = statements
+      .filter(ts.isExportDeclaration)
+      .map(({ exportClause }) => exportClause)
+    const isUnknown = clauses.some((clause) => !clause || !ts.isNamedExports(clause))
+    if (isUnknown || source.includes('import(') || mayImport(statements, names)) return [user]
+
+    const forwarded = clauses
+      .flatMap(({ elements }) => [...elements])
+      .filter((element) => names.has(importedName(element)))
+      .map(({ name }) => name.text)
+    if (forwarded.length === 0) return []
+    return findUsersThrough(user, new Set(forwarded), importers, readAfter, visited)
   })
 }
 
@@ -90,8 +112,7 @@ function mayUse(user, names, readAfter) {
 function findUsers(file, importers, readAfter) {
   return (importers.get(file) ?? []).flatMap((importer) => {
     const names = findReexportedNames(file, importer, readAfter)
-    if (names === null) return [importer]
-    return (importers.get(importer) ?? []).filter((user) => mayUse(user, names, readAfter))
+    return names === null ? [importer] : findUsersThrough(importer, names, importers, readAfter)
   })
 }
 
