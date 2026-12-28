@@ -375,6 +375,10 @@ body::after {
   .chat-markdown .shiki * {
     background-color: transparent !important;
   }
+  /* インラインコードの余白が残ると、1 行目だけ右にずれる */
+  .chat-markdown .shiki code {
+    padding: 0;
+  }
 
   /* デュアルテーマ: defaultColor="light" によりライト色はインラインで適用済み。
      ダークモードのみ Shiki が出力する --shiki-dark 変数で上書きする。
