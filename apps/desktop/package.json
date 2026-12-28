@@ -18,7 +18,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:integration": "pnpm run build && vitest run --config vitest.integration.config.ts",
-    "verify": "node verify/cli.ts"
+    "verify": "node verify/cli.ts",
+    "verify:update": "node verify/update.ts"
   },
   "devDependencies": {
     "@quri/eslint-config": "workspace:*",
@@ -29,5 +30,8 @@
     "playwright-core": "1.58.2",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
   }
 }

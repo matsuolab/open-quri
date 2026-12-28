@@ -1,6 +1,7 @@
 // クラウドの Quri の API の代わり。learning-app の開発用のモック（MSW）を、そのまま HTTP で返す
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { desktopDir } from "../paths.ts";
 
 // vite と msw は learning-app の依存で、desktop からは型を読めない。使うものだけを書く
@@ -24,7 +25,8 @@ export async function createCloud(): Promise<Cloud> {
   const appDir = path.join(desktopDir, "../learning-app");
   // モックと同じ msw を使うよう、learning-app から探す
   const require = createRequire(path.join(appDir, "package.json"));
-  const { createServer } = (await import(require.resolve("vite"))) as Vite;
+  // Windows のパス（D:\…）は、そのままでは import できない
+  const { createServer } = (await import(pathToFileURL(require.resolve("vite")).href)) as Vite;
   const vite = await createServer({
     root: appDir,
     configFile: false,

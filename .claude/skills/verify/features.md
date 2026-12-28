@@ -55,3 +55,7 @@ Queue a tool call and then a text `reply`, and ask for the material. Works when 
 - **A call that saves nothing**: queue a `write_…_artifact` tool call without its content (`html`, for example) and then a text `reply`. Works when the step reads 「変更しませんでした」 without a button to open a material, also after a restart.
 - **Revise a material** (`edit_…`, with the `artifact_id` and `content_hash` of the last tool result): the panel shows the new content, and 「表示する履歴」 has one more entry.
 - **See an earlier version**: `eval 'document.querySelector("select[aria-label=表示する履歴]").focus()'`, then `press ArrowUp`. The panel shows the earlier content.
+
+## Updates
+
+- **Update without losing data**: after one packaged build (`pnpm dist:win`, or `pnpm build`, `pnpm build:web`, and `scripts/build-backend.sh` on Linux), run `xvfb-run --auto-servernum pnpm verify:update` (`pnpm verify:update` on Windows). It installs one version, creates a chat and a material, updates from a local server on quit, and compares them in the new version. Works when it ends with 「会話と教材が残っていることを確かめました」. macOS needs a signed app, so it is not covered.
