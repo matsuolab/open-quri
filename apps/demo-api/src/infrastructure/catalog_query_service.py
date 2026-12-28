@@ -3,7 +3,7 @@
 import asyncio
 import sqlite3
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from py_models import (
     CourseDetail,
@@ -11,9 +11,10 @@ from py_models import (
     LectureDetail,
     LectureListItem,
     MaterialDetail,
+    MaterialDocumentSummary,
     MaterialListItem,
 )
-from py_models.generated.models import DocumentType, FileType, IndexingStatus
+from py_models.generated.models import DisplayLocale, DocumentType, FileType, IndexingStatus
 from quri_chat_core.domain.errors import ScopeResolutionError
 from quri_chat_core.domain.value_objects.resolved_scope import ResolvedScope
 from quri_chat_core.domain.value_objects.scope import CourseScope, LectureScope, Scope
@@ -34,6 +35,22 @@ def _file_type_from_name(file_name: str) -> FileType | None:
         if file_name.lower().endswith(ext):
             return ft
     return None
+
+
+def _document_summary(material_id: UUID, title: str) -> MaterialDocumentSummary:
+    """教材のドキュメントを組み立てる。PDF に書いた付箋が、記入元のドキュメントの ID を必要とする。
+
+    索引は 1 教材 1 ファイルでドキュメントの ID を持たないため、教材の ID から決まる ID を使う。
+    教材の一覧には入れない。入れると、learning-app がこのサーバーにない /v1/documents を呼ぶ。
+    """
+    return MaterialDocumentSummary(
+        id=uuid5(material_id, "document"),
+        # 索引は教材の言語を持たない
+        locale=DisplayLocale("ja"),
+        title=title,
+        indexing_status=IndexingStatus.indexed,
+        revised_at=_FIXED_REVISED_AT,
+    )
 
 
 class CatalogQueryService:
@@ -247,6 +264,7 @@ class CatalogQueryService:
         content_url = self._content_url(row["file_name"])
         return MaterialDetail(
             id=UUID(row["id"]),
+            document=_document_summary(UUID(row["id"]), row["title"]),
             title=row["title"],
             document_type=DocumentType.file,
             indexing_status=IndexingStatus.indexed,

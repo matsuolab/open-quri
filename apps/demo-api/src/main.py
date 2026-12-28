@@ -21,12 +21,14 @@ from src.infrastructure.catalog_query_service import CatalogQueryService
 from src.infrastructure.chat_db import init_chat_db
 from src.infrastructure.index_db import connect_index, ensure_index_embedding_model
 from src.infrastructure.llm_provider import LlmProvider, create_llm_provider
+from src.infrastructure.repositories.note_repository import SqliteNoteRepository
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 from src.infrastructure.retrieval.sqlite_retriever import (
     SqliteKeywordRetriever,
     SqliteVectorRetriever,
 )
 from src.infrastructure.trace_log import IndexVersion, TraceLog
+from src.presentation.rest.annotations import router as annotations_router
 from src.presentation.rest.courses import router as courses_router
 from src.presentation.rest.health import router as health_router
 from src.presentation.rest.messages import router as messages_router
@@ -108,6 +110,7 @@ def create_app(
     # インフラ層の構築
     catalog_service = CatalogQueryService(_index_conn, public_base_url=settings.public_base_url)
     thread_repo = SqliteThreadRepository(chat_conn)
+    note_repo = SqliteNoteRepository(init_chat_db(Path(settings.chat_db_path)))
     trace_log = build_trace_log(settings)
 
     # エンジン構築（テスト時は注入されたエンジンを使用）
@@ -193,6 +196,7 @@ def create_app(
 
     # アプリ状態への格納
     app.state.thread_repo = thread_repo
+    app.state.note_repo = note_repo
     app.state.catalog_service = catalog_service
     app.state.chat_use_case = use_case
     app.state.settings = settings
@@ -203,6 +207,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(users_router)
     app.include_router(courses_router)
+    app.include_router(annotations_router)
     app.include_router(threads_router)
     app.include_router(messages_router)
     app.include_router(quiz_router)

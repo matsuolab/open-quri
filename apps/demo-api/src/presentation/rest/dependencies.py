@@ -11,6 +11,7 @@ from quri_chat_core.domain.value_objects.user_id import UserId
 
 from src.application.catalog import CatalogService
 from src.application.chat import ChatUseCase
+from src.infrastructure.repositories.note_repository import SqliteNoteRepository
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 
 # 単一ユーザーモード: 全リクエストで固定の UserId を使用
@@ -19,6 +20,10 @@ SINGLE_USER = UserId(value="local-user")
 
 def _thread_repo(request: Request) -> SqliteThreadRepository:
     return request.app.state.thread_repo  # type: ignore[no-any-return]
+
+
+def _note_repo(request: Request) -> SqliteNoteRepository:
+    return request.app.state.note_repo  # type: ignore[no-any-return]
 
 
 def _catalog_service(request: Request) -> CatalogService:
@@ -30,5 +35,6 @@ def _chat_use_case(request: Request) -> ChatUseCase:
 
 
 ThreadRepoDep = Annotated[SqliteThreadRepository, Depends(_thread_repo)]
+NoteRepoDep = Annotated[SqliteNoteRepository, Depends(_note_repo)]
 CatalogServiceDep = Annotated[CatalogService, Depends(_catalog_service)]
 ChatUseCaseDep = Annotated[ChatUseCase, Depends(_chat_use_case)]
