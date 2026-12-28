@@ -97,7 +97,7 @@ describe("デスクトップ版のメインプロセスと preload の守り", (
       await expect.poll(() => reported(page, "webrtc"), REPORTS).toEqual(inArtifactFrames([]));
       expect(await reported(page, "checkHost")).toEqual(inArtifactFrames("undefined"));
       expect(await page.evaluate(() => typeof window.quriCheckHost)).toBe("object");
-      expect(running.receivedByBackend()).toContainEqual(HTML_CHECK_RETURNED);
+      await expect.poll(() => running.receivedByBackend(), REPORTS).toContainEqual(HTML_CHECK_RETURNED);
       expect(await receivedAfterGrace(running.sinks)).toEqual([]);
     });
 
