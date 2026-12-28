@@ -94,10 +94,13 @@ async def create_material_note(
                 created_at=datetime.now(UTC),
             )
         )
-    except NoteIdConflictError as e:
+    except NoteIdConflictError:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
-            content={"detail": str(e), "error_code": "annotation_id_conflict"},
+            content={
+                "detail": f"Note id is already in use: {request.id}",
+                "error_code": "annotation_id_conflict",
+            },
         )
     if not created:
         response.status_code = status.HTTP_200_OK
