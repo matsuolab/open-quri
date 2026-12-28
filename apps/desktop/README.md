@@ -136,6 +136,7 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 | タイトル（必須） | project の `title` | `/v1/projects`、DB の `projects`・`project_proposals` の表 |
 | ゴール（プロジェクト全体で到達したい状態。任意。個々の知識やスキルの「学習目標」とは呼び分ける） | project の `goal` | 同上 |
 | 説明（背景、前提知識、制約、方針などを書いた Markdown。任意） | project の `description` | 同上 |
+| プロジェクトの教材（プロジェクトのチャットで作った教材。ほかのチャットで直しても、属するプロジェクトは変わらない） | project の `artifacts` | `/v1/projects/{project_id}`、DB の `thread_artifacts` の表（どの会話で作ったか） |
 | チャット | thread（文書とコメントでは「会話」） | `/v1/threads`、`/v1/projects/{project_id}/threads` |
 
 ## 起動

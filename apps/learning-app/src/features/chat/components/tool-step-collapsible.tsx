@@ -1,29 +1,21 @@
 import { useState } from 'react'
-import {
-  AppWindow,
-  Check,
-  ChevronRight,
-  FileText,
-  FolderOpen,
-  Loader2,
-  Minus,
-  Presentation,
-} from 'lucide-react'
+import { Check, ChevronRight, FolderOpen, Loader2, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/i18n/messages'
+import { ARTIFACT_KINDS } from '@/lib/artifact-kinds'
 import { usePlatform, type Platform } from '@/lib/platform'
 import type { ToolStep } from '../stores/chatStore'
 import { getToolLabel } from './tool-labels'
-import { ARTIFACTS, artifactToolOf, writtenArtifactOf } from './tool-artifact'
+import { artifactToolOf, writtenArtifactOf } from './tool-artifact'
 import { projectProposalIdOf, projectToolOf, savedProjectIdOf } from './tool-project'
 import { toolResultOf } from './tool-result'
 
 const OPEN_PROJECT_BUTTON = { icon: FolderOpen, label: 'chat_tool_open_project' } as const
 
-const OPEN_BUTTONS = {
-  slides: { icon: Presentation, label: 'chat_tool_open_slide_artifact' },
-  html: { icon: AppWindow, label: 'chat_tool_open_html_artifact' },
-  markdown: { icon: FileText, label: 'chat_tool_open_markdown_artifact' },
+const OPEN_ARTIFACT_LABELS = {
+  slides: 'chat_tool_open_slide_artifact',
+  html: 'chat_tool_open_html_artifact',
+  markdown: 'chat_tool_open_markdown_artifact',
 } as const
 
 /** 書くツールが、変更せずに終わったか。引数の誤りで受け付けなかった呼び出しは、結果が status のないエラーの文で届くので、saved でないことで決める */
@@ -36,8 +28,10 @@ function toolRefused(step: ToolStep): boolean {
 function openButtonOf(step: ToolStep, platform: Platform) {
   const written = writtenArtifactOf(step)
   if (written) {
-    const open = platform[ARTIFACTS[written.artifact].open]
-    return open ? { ...OPEN_BUTTONS[written.artifact], onClick: () => open(written.id) } : null
+    const { icon, open: openName } = ARTIFACT_KINDS[written.artifact]
+    const open = platform[openName]
+    const label = OPEN_ARTIFACT_LABELS[written.artifact]
+    return open ? { icon, label, onClick: () => open(written.id) } : null
   }
   const projectId = savedProjectIdOf(step)
   const { openProject } = platform

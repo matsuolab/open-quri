@@ -7,10 +7,13 @@ import { ProjectScreen } from '@/components/screen/project/project-screen'
 import { useChatStore, useChatStream } from '@/features/chat'
 import { isMessageTooLong, useCreateProjectThread, useProject } from '@/features/projects'
 import { useTranslation } from '@/i18n/messages'
+import { ARTIFACT_KINDS } from '@/lib/artifact-kinds'
+import { usePlatform } from '@/lib/platform'
 import { useViewTransitionNavigate } from '@/lib/useViewTransitionNavigate'
 
 function ProjectContent({ projectId }: Readonly<{ projectId: string }>) {
   const navigate = useViewTransitionNavigate()
+  const platform = usePlatform()
   const project = useProject(projectId)
   const { sendMessage } = useChatStream()
   const [tooLong, setTooLong] = useState(false)
@@ -35,11 +38,13 @@ function ProjectContent({ projectId }: Readonly<{ projectId: string }>) {
       title={project.title}
       goal={project.goal}
       description={project.description}
+      artifacts={project.artifacts}
       chats={project.threads}
       starting={isPending}
       unsentMessage={unsentMessage}
       startError={tooLong ? 'too_long' : createError}
       onSubmit={startChat}
+      onArtifactClick={({ kind, id }) => platform[ARTIFACT_KINDS[kind].open]?.(id)}
       onChatClick={(chat) => navigate(`/chat/${chat.id}`)}
     />
   )

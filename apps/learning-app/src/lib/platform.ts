@@ -4,7 +4,7 @@ import { createContext, useContext, type ComponentType } from 'react'
 export interface Platform {
   /** 手元に保存したスライドを、本文の横の欄に開く */
   openSlideArtifact?: (artifactId: string) => void
-  /** AI がスライドを書き換えた（開いている欄を読み直す） */
+  /** AI がスライドを作った・書き換えた（開いている欄と、プロジェクトの教材の一覧を読み直す） */
   slideArtifactChanged?: (artifactId: string) => void
   /** 手元に保存した HTML の教材を、本文の横の欄に開く */
   openHtmlArtifact?: (artifactId: string) => void
@@ -12,7 +12,7 @@ export interface Platform {
   htmlArtifactChanged?: (artifactId: string) => void
   /** 手元に保存したテキスト教材を、本文の横の欄に開く */
   openMarkdownArtifact?: (artifactId: string) => void
-  /** AI がテキスト教材を書き換えた（開いている欄を読み直す） */
+  /** AI がテキスト教材を作った・書き換えた（開いている欄と、プロジェクトの教材の一覧を読み直す） */
   markdownArtifactChanged?: (artifactId: string) => void
   /** プロジェクトの画面を開く */
   openProject?: (projectId: string) => void

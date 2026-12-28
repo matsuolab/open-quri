@@ -92,8 +92,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * プロジェクトのタイトル・ゴール・説明と会話を取得する
-         * @description プロジェクトのタイトル・ゴール・説明と、属する会話の一覧を返す。
+         * プロジェクトのタイトル・ゴール・説明と、会話と教材を取得する
+         * @description プロジェクトのタイトル・ゴール・説明と、属する会話の一覧と、その会話で作った教材の一覧を返す。
          */
         get: operations["getProject"];
         put?: never;
@@ -263,6 +263,8 @@ export interface components {
             description: string | null;
             /** @description プロジェクトに属する会話の一覧（最後に話した順） */
             threads: components["schemas"]["ProjectThread"][];
+            /** @description プロジェクトに属する会話で作った教材の一覧（新しく作った・直した順） */
+            artifacts: components["schemas"]["ArtifactListItem"][];
         };
         ProjectProposal: components["schemas"]["UnacceptedProjectProposal"] | components["schemas"]["AcceptedProjectProposal"];
         ProjectListResponse: {

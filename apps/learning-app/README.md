@@ -6,12 +6,12 @@
 
 learning-app は環境変数から接続先を解決します（`src/lib/apiMode.ts` の `resolveApiMode()`）。
 
-| モード | 条件 | 接続先 |
-|--------|------|--------|
-| **mock** | `VITE_API_BASE_URL` 未設定 | MSW モック（バックエンド不要） |
-| **oidc** | `VITE_API_BASE_URL` 設定 + OIDC 変数（`VITE_OIDC_*`）が 1 つでもある | 汎用 OIDC（例: WorkOS AuthKit）のトークンで保護された API |
-| **auth0** | `VITE_API_BASE_URL` 設定 + OIDC 変数なし + Auth0 変数（`VITE_AUTH0_*`）が 1 つでもある | Auth0 で保護された本番 API |
-| **local** | `VITE_API_BASE_URL` 設定 + OIDC 変数・Auth0 変数がすべて未設定 | `apps/demo-api`（認証なし・ローカル RAG agent） |
+| モード    | 条件                                                                                   | 接続先                                                    |
+| --------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **mock**  | `VITE_API_BASE_URL` 未設定                                                             | MSW モック（バックエンド不要）                            |
+| **oidc**  | `VITE_API_BASE_URL` 設定 + OIDC 変数（`VITE_OIDC_*`）が 1 つでもある                   | 汎用 OIDC（例: WorkOS AuthKit）のトークンで保護された API |
+| **auth0** | `VITE_API_BASE_URL` 設定 + OIDC 変数なし + Auth0 変数（`VITE_AUTH0_*`）が 1 つでもある | Auth0 で保護された本番 API                                |
+| **local** | `VITE_API_BASE_URL` 設定 + OIDC 変数・Auth0 変数がすべて未設定                         | `apps/demo-api`（認証なし・ローカル RAG agent）           |
 
 上から順に判定し、OIDC 変数は Auth0 変数より優先します。認証の変数が 1 つでもあれば認証つきのモードになり、
 必要な変数がそろっていなければ、欠けた変数名を示して起動時に止まります（設定漏れを local モードとして黙って動かさないため）。
@@ -81,14 +81,15 @@ flowchart TD
 
 機能をまたぐ用事は、上の層で組み合わせます。
 
-| 用事 | 組み合わせる場所 | 形 |
-| --- | --- | --- |
-| 出典のプレビュー（チャットの回答から教材を開く） | `pages`（`ChatPage`・`MaterialPage`） | `chat` の出典のプレビューに、`course` の `MaterialPreview` を差し込む |
-| サイドバーの名前の変更と変更履歴の未読 | `shells` | `navigation` の `<Sidebar />` に、`chat` の名前の変更と `changelog` の入口を渡す |
-| サイドバーのプロジェクトの一覧（デスクトップ版だけ） | `shells/desktop`（`DesktopShell`） | `navigation` の `<Sidebar />` に、`projects` の一覧と画面への遷移を渡す |
-| チャットのツールの記録からプロジェクトを開く・一覧を読み直す（デスクトップ版だけ） | `shells/desktop`（`useDesktopPlatform`） | `lib/platform` の操作として、`projects` の読み直しと画面への遷移を渡す |
-| チャットの中のプロジェクトの提案（デスクトップ版だけ） | `shells/desktop`（`useDesktopPlatform`） | `lib/platform` の部品として、`projects` の `<ProjectProposal />` を渡す |
-| プロジェクトの中でチャットを始める（デスクトップ版だけ） | `pages`（`ProjectPage`） | `projects` で会話を作り、`chat` で最初の質問を送る |
+| 用事                                                                               | 組み合わせる場所                         | 形                                                                               |
+| ---------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| 出典のプレビュー（チャットの回答から教材を開く）                                   | `pages`（`ChatPage`・`MaterialPage`）    | `chat` の出典のプレビューに、`course` の `MaterialPreview` を差し込む            |
+| サイドバーの名前の変更と変更履歴の未読                                             | `shells`                                 | `navigation` の `<Sidebar />` に、`chat` の名前の変更と `changelog` の入口を渡す |
+| サイドバーのプロジェクトの一覧（デスクトップ版だけ）                               | `shells/desktop`（`DesktopShell`）       | `navigation` の `<Sidebar />` に、`projects` の一覧と画面への遷移を渡す          |
+| チャットのツールの記録からプロジェクトを開く・一覧を読み直す（デスクトップ版だけ） | `shells/desktop`（`useDesktopPlatform`） | `lib/platform` の操作として、`projects` の読み直しと画面への遷移を渡す           |
+| チャットの中のプロジェクトの提案（デスクトップ版だけ）                             | `shells/desktop`（`useDesktopPlatform`） | `lib/platform` の部品として、`projects` の `<ProjectProposal />` を渡す          |
+| プロジェクトの教材を開く（デスクトップ版だけ）                                     | `pages`（`ProjectPage`）                 | `lib/platform` の操作で、`shells/desktop` が持つ本文の横の欄に開く               |
+| プロジェクトの中でチャットを始める（デスクトップ版だけ）                           | `pages`（`ProjectPage`）                 | `projects` で会話を作り、`chat` で最初の質問を送る                               |
 
 ## Google Analytics
 
@@ -96,8 +97,8 @@ production / staging 環境で Google Analytics 4 (gtag.js) を読み込む。�
 
 ### 環境変数
 
-| 環境変数 | 用途 | 設定先 |
-|----------|------|--------|
+| 環境変数                 | 用途                              | 設定先                                                                                                                                                        |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_GA_MEASUREMENT_ID` | GA4 Measurement ID（`G-XXXXXXX`） | CI/CD では SSM Parameter Store `/quri/<env>/deploy-config` からデプロイスクリプトが注入する（GA Measurement ID は HTML に露出する公開値のため Secret 化不要） |
 
 ### 挙動
@@ -135,27 +136,27 @@ trackEvent('material_view', {
 
 #### 送信するイベント一覧
 
-| イベント名 | 用途 |
-|---|---|
-| `material_view` | 教材詳細画面 (`MaterialPage`) で教材を内部ビューアで閲覧した時 |
-| `material_link_open` | 外部リンク教材をクリックして開こうとした時 |
-| `chat_message_send` | AI チャットでメッセージを送信した時 |
-| `quiz_start` | 理解度チェックを開始した時 |
-| `quiz_answer` | 理解度チェックで問に回答またはスキップした時 |
-| `quiz_submit` | 理解度チェックの回答をサーバーへ提出し成功した時 |
-| `note_create` | 教材閲覧ページで付箋を作成できた時（`material_type` は `pdf` または `notebook`、`has_page` は PDF のページを記録したか） |
-| `note_page_jump` | 付箋のページ表示を押して、ビューアがそのページへ移動できた時 |
+| イベント名           | 用途                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `material_view`      | 教材詳細画面 (`MaterialPage`) で教材を内部ビューアで閲覧した時                                                           |
+| `material_link_open` | 外部リンク教材をクリックして開こうとした時                                                                               |
+| `chat_message_send`  | AI チャットでメッセージを送信した時                                                                                      |
+| `quiz_start`         | 理解度チェックを開始した時                                                                                               |
+| `quiz_answer`        | 理解度チェックで問に回答またはスキップした時                                                                             |
+| `quiz_submit`        | 理解度チェックの回答をサーバーへ提出し成功した時                                                                         |
+| `note_create`        | 教材閲覧ページで付箋を作成できた時（`material_type` は `pdf` または `notebook`、`has_page` は PDF のページを記録したか） |
+| `note_page_jump`     | 付箋のページ表示を押して、ビューアがそのページへ移動できた時                                                             |
 
 #### 自動付与される共通パラメータ
 
 すべてのイベントに以下が付与される。呼び出し元で指定する必要はない。
 
-| パラメータ | 値 |
-|---|---|
-| `app_name` | `"learning-app"` |
-| `event_version` | `1` |
-| `page_location` | `window.location.href` |
-| `page_path` | `window.location.pathname + window.location.search` |
+| パラメータ      | 値                                                  |
+| --------------- | --------------------------------------------------- |
+| `app_name`      | `"learning-app"`                                    |
+| `event_version` | `1`                                                 |
+| `page_location` | `window.location.href`                              |
+| `page_path`     | `window.location.pathname + window.location.search` |
 
 #### 相関 ID（`*_correlation_id`）の扱い
 
@@ -187,9 +188,9 @@ pnpm storybook   # http://localhost:6006
 
 公開しているカタログ:
 
-| 対象 | URL | 更新 |
-|------|------|------|
-| main | https://matsuolab.github.io/open-quri/ | learning-app か依存するパッケージが main で変わるたび |
+| 対象                                      | URL                                                | 更新                                                                                                              |
+| ----------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| main                                      | https://matsuolab.github.io/open-quri/             | learning-app か依存するパッケージが main で変わるたび                                                             |
 | 画面に出るものを変えた PR（Draft を含む） | `https://matsuolab.github.io/open-quri/pr-<番号>/` | PR を更新するたび。マージするか閉じると削除（コンフリクトのある PR を閉じたときは、次の公開か毎晩の片付けで削除） |
 
 - PR の結果は、公開が終わると PR のコメントに出る。追加・更新したストーリーと、使っている部品が変わったコンポーネントへ直接リンクし、変えたのにどのストーリーにも出てこないコンポーネントを警告する。fork と dependabot の PR は公開しない
@@ -223,11 +224,11 @@ pnpm test:storybook
 
 ストーリーの配置:
 
-| 対象 | パス |
-|------|------|
-| `@quri/ui` 準拠コンポーネント | `src/stories/ui/*.stories.tsx` |
-| 共有コンポーネント | `src/components/*.stories.tsx` |
-| Feature コンポーネント | `src/features/*/components/*.stories.tsx` |
+| 対象                          | パス                                      |
+| ----------------------------- | ----------------------------------------- |
+| `@quri/ui` 準拠コンポーネント | `src/stories/ui/*.stories.tsx`            |
+| 共有コンポーネント            | `src/components/*.stories.tsx`            |
+| Feature コンポーネント        | `src/features/*/components/*.stories.tsx` |
 
 ## Vite
 

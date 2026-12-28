@@ -1,4 +1,5 @@
 import { ArrowUp } from 'lucide-react'
+import { ContentCard } from '@/components/material/content-card'
 import {
   PromptInput,
   PromptInputActions,
@@ -8,11 +9,20 @@ import {
 import { ChatHistoryList, type ChatHistoryItem } from '@/features/chat'
 import { ProjectDescription } from '@/features/projects'
 import { useTranslation } from '@/i18n/messages'
+import { ARTIFACT_KINDS, type ArtifactKind } from '@/lib/artifact-kinds'
 
 const START_ERRORS = {
   failed: 'project_start_chat_failed',
   too_long: 'project_message_too_long',
 } as const
+
+const ARTIFACT_LABELS = {
+  slides: 'project_artifact_slides',
+  html: 'project_artifact_html',
+  markdown: 'project_artifact_markdown',
+} as const satisfies Record<ArtifactKind, string>
+
+export type ProjectArtifact = Readonly<{ id: string; kind: ArtifactKind; title: string }>
 
 export type ProjectScreenProps = {
   title: string
@@ -20,6 +30,8 @@ export type ProjectScreenProps = {
   goal: string | null
   /** 取り組みに固有の背景などを書いた Markdown。なければ null */
   description: string | null
+  /** プロジェクトのチャットで作った教材 */
+  artifacts: readonly ProjectArtifact[]
   /** プロジェクトに属するチャット */
   chats: ChatHistoryItem[]
   /** 新しいチャットを始めている間か。二重に始めないよう、入力を止める */
@@ -30,6 +42,7 @@ export type ProjectScreenProps = {
   startError?: keyof typeof START_ERRORS
   /** 新しいチャットの最初の質問を送る */
   onSubmit?: (text: string) => void
+  onArtifactClick?: (artifact: ProjectArtifact) => void
   onChatClick?: (chat: ChatHistoryItem) => void
 }
 
@@ -38,11 +51,13 @@ export function ProjectScreen({
   title,
   goal,
   description,
+  artifacts,
   chats,
   starting = false,
   unsentMessage,
   startError,
   onSubmit,
+  onArtifactClick,
   onChatClick,
 }: Readonly<ProjectScreenProps>) {
   const t = useTranslation()
@@ -110,6 +125,29 @@ export function ProjectScreen({
               {t('project_description_heading')}
             </h2>
             <ProjectDescription markdown={description} />
+          </section>
+        )}
+
+        {artifacts.length > 0 && (
+          <section className="@container">
+            <h2 className="mb-2 text-xs font-medium text-muted-foreground">
+              {t('project_artifacts_heading')}
+            </h2>
+            {/* 横の欄を開くとこの画面だけが狭くなるので、窓ではなくこの場所の幅で列を決める */}
+            <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+              {artifacts.map((artifact) => {
+                const { icon: Icon } = ARTIFACT_KINDS[artifact.kind]
+                return (
+                  <ContentCard
+                    key={artifact.id}
+                    icon={<Icon className="size-4" />}
+                    label={artifact.title}
+                    description={t(ARTIFACT_LABELS[artifact.kind])}
+                    onClick={() => onArtifactClick?.(artifact)}
+                  />
+                )
+              })}
+            </div>
           </section>
         )}
 

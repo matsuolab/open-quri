@@ -62,13 +62,12 @@ def _answer(loads: list[str], tmp_path: Path) -> tuple[str, list[Any], str]:
     sent: list[list[ModelMessage]] = []
     engine = create_chat_engine(
         _loading_model(loads, sent),
-        shared_tools=[
+        tools=[
             *slide_tools(repo=ArtifactRepository(tmp_path, kind=SLIDES), check=_check),
             *html_tools(repo=ArtifactRepository(tmp_path, kind=HTML), check=_check),
             *markdown_tools(repo=ArtifactRepository(tmp_path, kind=MARKDOWN)),
             *local_file_tools(folders=LocalFolders(tmp_path / "local-folders.json")),
         ],
-        project_tools=[],
     )
 
     async def collect() -> list[Any]:

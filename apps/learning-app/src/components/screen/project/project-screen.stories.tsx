@@ -23,11 +23,17 @@ const meta = {
     title: '短歌の生成',
     goal: '自分の短歌を学習させて、短歌を 10 首作る',
     description: '## 学習の背景\n\n- 線形代数は履修済み\n- 研究室配属まであと 1 か月',
+    artifacts: [
+      { id: 'artifact-1', kind: 'slides', title: '言語モデルのしくみ' },
+      { id: 'artifact-2', kind: 'html', title: '短歌の音数を数えてみる' },
+      { id: 'artifact-3', kind: 'markdown', title: '自分の短歌を学習データにまとめる手順' },
+    ],
     chats: [
       { id: 'chat-1', title: '言語モデルのしくみの教材を作って' },
       { id: 'chat-2', title: '短歌の生成に取り組みたい' },
     ],
     onSubmit: fn(),
+    onArtifactClick: fn(),
     onChatClick: fn(),
   },
   decorators: [
@@ -52,8 +58,8 @@ type Story = StoryObj<typeof meta>
 /** プロジェクトの内容を確かめて、続きのチャットを選ぶか、新しいチャットを始める */
 export const Default: Story = {}
 
-/** 名前だけを決めて始めたプロジェクト。ゴールの決め方を示す */
-export const TitleOnly: Story = { args: { goal: null, description: null } }
+/** タイトルだけを決めて始めたプロジェクト。ゴールの決め方を示し、まだない教材の見出しは出さない */
+export const TitleOnly: Story = { args: { goal: null, description: null, artifacts: [] } }
 
 /** 新しいチャットを始められなかったとき。書いた質問を残し、もう一度送れるようにする */
 export const StartFailed: Story = {

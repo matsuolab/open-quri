@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatStore } from '@/features/chat'
+import { PlatformProvider, type Platform } from '@/lib/platform'
 import { TestApiProvider } from '@/test/api-test-utils'
 import ProjectPage from './ProjectPage'
 
@@ -46,18 +47,20 @@ function ChatProbe() {
   )
 }
 
-function renderPage() {
+function renderPage(platform: Platform = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <TestApiProvider>
-        <MemoryRouter initialEntries={[`/projects/${PROJECT_ID}`]}>
-          <Routes>
-            <Route path="/projects/:projectId" element={<ProjectPage />} />
-            <Route path="/chat/:threadId" element={<ChatProbe />} />
-          </Routes>
-        </MemoryRouter>
-      </TestApiProvider>
+      <PlatformProvider value={platform}>
+        <TestApiProvider>
+          <MemoryRouter initialEntries={[`/projects/${PROJECT_ID}`]}>
+            <Routes>
+              <Route path="/projects/:projectId" element={<ProjectPage />} />
+              <Route path="/chat/:threadId" element={<ChatProbe />} />
+            </Routes>
+          </MemoryRouter>
+        </TestApiProvider>
+      </PlatformProvider>
     </QueryClientProvider>
   )
 }
@@ -73,6 +76,16 @@ describe('ProjectPage', () => {
         goal: null,
         description: null,
         threads: [{ id: 'thread-1', title: '最初のチャット' }],
+        artifacts: [
+          {
+            id: 'slide-1',
+            kind: 'slides',
+            title: '短歌の歴史',
+            updated_at: '2026-12-28T00:00:00Z',
+          },
+          { id: 'html-1', kind: 'html', title: '音数を数える', updated_at: '2026-12-27T00:00:00Z' },
+          { id: 'text-1', kind: 'markdown', title: '作り方', updated_at: '2026-12-26T00:00:00Z' },
+        ],
       })
     )
   })
@@ -211,6 +224,19 @@ describe('ProjectPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: '最初のチャット' }))
 
     expect(await screen.findByText('チャット thread-1')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['短歌の歴史', 'openSlideArtifact', 'slide-1'],
+    ['音数を数える', 'openHtmlArtifact', 'html-1'],
+    ['作り方', 'openMarkdownArtifact', 'text-1'],
+  ] as const)('教材を選ぶと、種類に合った欄に開く: %s', async (title, open, artifactId) => {
+    const openArtifact = vi.fn()
+    renderPage({ [open]: openArtifact })
+
+    await userEvent.click(await screen.findByRole('button', { name: new RegExp(title) }))
+
+    expect(openArtifact).toHaveBeenCalledExactlyOnceWith(artifactId)
   })
 
   it('プロジェクトがなければ、見つからないことを出す', async () => {

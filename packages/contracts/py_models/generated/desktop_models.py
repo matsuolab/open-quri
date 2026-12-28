@@ -241,6 +241,12 @@ class Project(BaseModel):
         list[ProjectThread],
         Field(description="プロジェクトに属する会話の一覧（最後に話した順）"),
     ]
+    artifacts: Annotated[
+        list[ArtifactListItem],
+        Field(
+            description="プロジェクトに属する会話で作った教材の一覧（新しく作った・直した順）"
+        ),
+    ]
 
 
 class AcceptedProjectProposal(ProjectProposalBase):

@@ -4,10 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectScreen } from './project-screen'
 
 const chats = [{ id: 'chat-1', title: '短歌の音数を数えるには' }]
+const artifacts = [
+  { id: 'artifact-1', kind: 'slides' as const, title: '短歌の歴史' },
+  { id: 'artifact-2', kind: 'markdown' as const, title: '短歌の作り方' },
+]
 const base = {
   title: '短歌の生成',
   goal: '短歌を 10 首作る',
   description: '## 学習の背景\n\n- 線形代数は履修済み',
+  artifacts,
   chats,
 }
 
@@ -23,6 +28,26 @@ describe('ProjectScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: chats[0].title }))
 
     expect(onChatClick).toHaveBeenCalledWith(chats[0])
+  })
+
+  it('教材を種類と題で並べ、選んだ教材を通知する', async () => {
+    const onArtifactClick = vi.fn()
+    render(<ProjectScreen {...base} onArtifactClick={onArtifactClick} />)
+
+    expect(screen.getByRole('button', { name: /短歌の歴史/ })).toHaveTextContent('スライド')
+    const text = screen.getByRole('button', { name: /短歌の作り方/ })
+    expect(text).toHaveTextContent('テキスト教材')
+    await userEvent.click(text)
+
+    expect(onArtifactClick).toHaveBeenCalledExactlyOnceWith(artifacts[1])
+  })
+
+  it('教材がなければ、見出しも出さない', () => {
+    render(<ProjectScreen {...base} artifacts={[]} />)
+
+    expect(
+      screen.queryByRole('heading', { name: 'このプロジェクトの教材' })
+    ).not.toBeInTheDocument()
   })
 
   it('ゴールが決まっていなければ、決め方を示す', () => {

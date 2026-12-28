@@ -1,11 +1,13 @@
 """手元の教材（スライド・HTML・テキスト）を教材のフォルダにチェックポイントごとに保存し、learning-app に返す（デスクトップ版だけの API）"""
 
+import asyncio
 import json
 import os
 import secrets
 import tempfile
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path as FilePath
@@ -104,11 +106,16 @@ def _write_atomically(path: FilePath, text: str) -> None:
 class _ArtifactLocks:
     def __init__(self) -> None:
         self._locks: dict[str, threading.Lock] = {}
+        self._edit_locks: dict[str, asyncio.Lock] = {}
         self._guard = threading.Lock()
 
     def lock_for(self, artifact_id: str) -> threading.Lock:
         with self._guard:
             return self._locks.setdefault(artifact_id, threading.Lock())
+
+    def edit_lock_for(self, artifact_id: str) -> asyncio.Lock:
+        with self._guard:
+            return self._edit_locks.setdefault(artifact_id, asyncio.Lock())
 
 
 class ArtifactReader:
@@ -126,9 +133,14 @@ class ArtifactReader:
         root.mkdir(parents=True, exist_ok=True)
         self._locks = _locks or _ArtifactLocks()
 
-    def of(self, kind: ArtifactKind) -> "ArtifactRepository":
-        """同じ置き場所の、1 つの種類を読み書きするもの。読む側と書く側が同じ教材を同時に触らないよう、ロックを共有する"""
-        return ArtifactRepository(self._root, kind=kind, _locks=self._locks)
+    def of(
+        self, kind: ArtifactKind, *, on_create: Callable[[str], None] | None = None
+    ) -> "ArtifactRepository":
+        """同じ置き場所の、1 つの種類を読み書きするもの。読む側と書く側が同じ教材を同時に触らないよう、ロックを共有する
+
+        on_create は、教材を作るときに、読めるようになる直前に ID を受け取る。
+        """
+        return ArtifactRepository(self._root, kind=kind, on_create=on_create, _locks=self._locks)
 
     def _lock(self, artifact_id: str) -> threading.Lock:
         # チェックポイントの一覧を読んでから書き終えるまでを教材ごとに排他し、同時に足したチェックポイントが同じ番号にならないようにする
@@ -231,10 +243,20 @@ class ArtifactRepository(ArtifactReader):
     """1 つの種類の教材を読み書きする"""
 
     def __init__(
-        self, root: FilePath, *, kind: ArtifactKind, _locks: _ArtifactLocks | None = None
+        self,
+        root: FilePath,
+        *,
+        kind: ArtifactKind,
+        on_create: Callable[[str], None] | None = None,
+        _locks: _ArtifactLocks | None = None,
     ) -> None:
         super().__init__(root, kind=kind, _locks=_locks)
         self._kind: ArtifactKind = kind
+        self._on_create = on_create
+
+    def edit_lock(self, artifact_id: str) -> asyncio.Lock:
+        """教材を読んでから直して保存するまでを、会話をまたいで 1 つずつにするロック"""
+        return self._locks.edit_lock_for(artifact_id)
 
     def _save_checkpoint(
         self, folder: FilePath, checkpoints: list[dict[str, Any]], source: str
@@ -265,6 +287,9 @@ class ArtifactRepository(ArtifactReader):
         self._save_checkpoint(
             folder, [{"checkpoint": 1, "created_at": _now(), "run_id": run_id}], source
         )
+        # 目録より先に知らせる。後だと、間で止まったときに、どの会話で作ったか分からない教材が残る
+        if self._on_create is not None:
+            self._on_create(artifact_id)
         # 目録を最後に置く（目録のあるフォルダだけを教材として扱う）
         _write_atomically(
             folder / _MANIFEST,
@@ -368,22 +393,23 @@ def _checkpoint_model(checkpoint: int, found: CheckpointSource) -> ArtifactCheck
     raise ValueError(found.kind.name)
 
 
-def _artifact_reader(request: Request) -> ArtifactReader:
+def artifact_list_item(summary: ArtifactSummary) -> ArtifactListItem:
+    return ArtifactListItem(
+        id=UUID(summary.id),
+        kind=ArtifactKindModel(summary.kind.name),
+        title=summary.title,
+        updated_at=datetime.fromisoformat(summary.updated_at),
+    )
+
+
+def get_artifact_reader(request: Request) -> ArtifactReader:
     return request.app.state.artifact_reader
 
 
 @artifacts_router.get("")
 def list_artifacts(request: Request) -> ArtifactListResponse:
     return ArtifactListResponse(
-        items=[
-            ArtifactListItem(
-                id=UUID(summary.id),
-                kind=ArtifactKindModel(summary.kind.name),
-                title=summary.title,
-                updated_at=datetime.fromisoformat(summary.updated_at),
-            )
-            for summary in _artifact_reader(request).summaries()
-        ]
+        items=[artifact_list_item(summary) for summary in get_artifact_reader(request).summaries()]
     )
 
 
@@ -392,7 +418,7 @@ def list_artifacts(request: Request) -> ArtifactListResponse:
     responses={404: {"model": ErrorResponse, "description": "指定された教材が存在しない"}},
 )
 def get_artifact(artifact_id: UUID, request: Request) -> ArtifactModel:
-    artifact = _artifact_reader(request).get(str(artifact_id))
+    artifact = get_artifact_reader(request).get(str(artifact_id))
     if artifact is None:
         raise HTTPException(status_code=404, detail="教材が見つかりません")
     return _artifact_model(artifact)
@@ -410,7 +436,7 @@ def get_artifact(artifact_id: UUID, request: Request) -> ArtifactModel:
 def get_artifact_checkpoint(
     artifact_id: UUID, checkpoint: Annotated[int, Path(ge=1)], request: Request
 ) -> ArtifactCheckpointModel:
-    found = _artifact_reader(request).get_checkpoint(str(artifact_id), checkpoint)
+    found = get_artifact_reader(request).get_checkpoint(str(artifact_id), checkpoint)
     if found is None:
         raise HTTPException(status_code=404, detail="教材のチェックポイントが見つかりません")
     return _checkpoint_model(checkpoint, found)

@@ -139,9 +139,9 @@ paths:
   /v1/projects/{project_id}:
     get:
       operationId: getProject
-      summary: プロジェクトのタイトル・ゴール・説明と会話を取得する
+      summary: プロジェクトのタイトル・ゴール・説明と、会話と教材を取得する
       description: |
-        プロジェクトのタイトル・ゴール・説明と、属する会話の一覧を返す。
+        プロジェクトのタイトル・ゴール・説明と、属する会話の一覧と、その会話で作った教材の一覧を返す。
       tags:
         - projects
       security: []

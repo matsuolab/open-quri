@@ -1,6 +1,5 @@
 """教材の種類に依らない AI のツールの核（教材ごとに 1 つずつ、読む・古くないか確かめる・直す・確かめる・保存する）"""
 
-import asyncio
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
@@ -67,7 +66,6 @@ class ArtifactEditor:
         self._kind = kind
         self._inspect = inspect
         self._read_tool = read_tool
-        self._locks: dict[str, asyncio.Lock] = {}
         self.not_found = f"変更していません: {noun}は見つかりません。{list_tool} で artifact_id を確かめてください。"
 
     def list_summaries(self) -> str:
@@ -131,7 +129,7 @@ class ArtifactEditor:
         transform: Callable[[str], str],
     ) -> str:
         # 読む・古くないか確かめる・直す・確かめる・保存するまでを教材ごとに 1 つずつ行い、同時に呼ばれた直しが互いを消さないようにする
-        async with self._locks.setdefault(artifact_id, asyncio.Lock()):
+        async with self._repo.edit_lock(artifact_id):
             artifact = self._repo.get(artifact_id)
             if artifact is None:
                 return _refusal("not_found", self.not_found)

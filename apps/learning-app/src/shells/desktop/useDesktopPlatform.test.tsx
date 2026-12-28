@@ -94,7 +94,7 @@ describe('useDesktopPlatform', () => {
     expect(useHtmlArtifactPanelStore.getState().artifactId).toBeNull()
   })
 
-  it('AI が HTML の教材を書き換えたら、その教材のクエリだけを読み直させる', () => {
+  it('AI が HTML の教材を書き換えたら、ほかの教材のクエリは残し、その教材のクエリを読み直させる', () => {
     const { platform, invalidated } = setup()
 
     platform.htmlArtifactChanged?.(ARTIFACT_ID)
@@ -138,7 +138,7 @@ describe('useDesktopPlatform', () => {
     expect(useMarkdownArtifactPanelStore.getState().artifactId).toBeNull()
   })
 
-  it('AI がテキスト教材を書き換えたら、その教材のクエリだけを読み直させる', () => {
+  it('AI がテキスト教材を書き換えたら、ほかの教材のクエリは残し、その教材のクエリを読み直させる', () => {
     const { platform, invalidated } = setup()
 
     platform.markdownArtifactChanged?.(TEXT_ID)
@@ -149,7 +149,7 @@ describe('useDesktopPlatform', () => {
     expect(invalidated(artifactKey(ARTIFACT_ID))).toBe(false)
   })
 
-  it('AI がスライドを書き換えたら、そのスライドのクエリだけを読み直させる', () => {
+  it('AI がスライドを書き換えたら、ほかの教材のクエリは残し、そのスライドのクエリを読み直させる', () => {
     const { platform, invalidated } = setup()
 
     platform.slideArtifactChanged?.(SLIDE_ID)
@@ -157,6 +157,17 @@ describe('useDesktopPlatform', () => {
     expect(invalidated(artifactKey(SLIDE_ID))).toBe(true)
     expect(invalidated(artifactKey(ARTIFACT_ID))).toBe(false)
   })
+
+  it.each(['slideArtifactChanged', 'htmlArtifactChanged', 'markdownArtifactChanged'] as const)(
+    'AI が教材を作った・書き換えたら、プロジェクトの画面の教材の一覧も読み直させる: %s',
+    (changed) => {
+      const { platform, invalidated } = setup()
+
+      platform[changed]?.(ARTIFACT_ID)
+
+      expect(invalidated(PROJECT_KEY)).toBe(true)
+    }
+  )
 
   it('AI がプロジェクトを提案した・変えたら、プロジェクトの一覧と画面と提案だけを読み直させる', () => {
     const { platform, invalidated } = setup()

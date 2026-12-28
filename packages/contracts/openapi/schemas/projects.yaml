@@ -46,6 +46,7 @@ Project:
     - goal
     - description
     - threads
+    - artifacts
   properties:
     id:
       type: string
@@ -72,6 +73,11 @@ Project:
       description: プロジェクトに属する会話の一覧（最後に話した順）
       items:
         $ref: '#/ProjectThread'
+    artifacts:
+      type: array
+      description: プロジェクトに属する会話で作った教材の一覧（新しく作った・直した順）
+      items:
+        $ref: './artifacts.yaml#/ArtifactListItem'
 CreateProjectThreadRequest:
   type: object
   required:
