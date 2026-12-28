@@ -141,7 +141,14 @@ def connect_index(path: Path) -> sqlite3.Connection:
     """
     if not path.exists():
         raise IndexNotFoundError(path)
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+    conn = sqlite3.connect(
+        f"file:{path}?mode=ro",
+        uri=True,
+        check_same_thread=False,
+        # この接続は複数のスレッドが同時に読む。文をキャッシュすると、同じ SQL の読み取りが
+        # 1 つの文を取り合い、別の行を返したり失敗したりする
+        cached_statements=0,
+    )
     conn.row_factory = sqlite3.Row
 
     try:

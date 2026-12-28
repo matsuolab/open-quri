@@ -19,16 +19,17 @@ _COLUMNS = "id, material_id, body, document_id, page_number, created_at"
 
 
 def _row_to_note(row: sqlite3.Row) -> Note:
+    note_id, material_id, body, document_id, page_number, created_at = row
     return Note(
-        id=UUID(row["id"]),
-        material_id=UUID(row["material_id"]),
-        body=row["body"],
+        id=UUID(note_id),
+        material_id=UUID(material_id),
+        body=body,
         page=(
-            NotePage(document_id=UUID(row["document_id"]), page_number=row["page_number"])
-            if row["document_id"] is not None
+            NotePage(document_id=UUID(document_id), page_number=page_number)
+            if document_id is not None
             else None
         ),
-        created_at=datetime.fromisoformat(row["created_at"]),
+        created_at=datetime.fromisoformat(created_at),
     )
 
 
