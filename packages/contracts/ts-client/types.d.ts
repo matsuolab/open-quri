@@ -900,7 +900,8 @@ export interface components {
             /**
              * @description ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
              *     受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-             *     ノートブック以外・未紐づけの場合は null。
+             *     通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。
+             *     ノートブック以外の場合と、返せる ID がない場合は null。
              * @example 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
              */
             google_drive_file_id?: string | null;
@@ -932,7 +933,8 @@ export interface components {
             /**
              * @description ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
              *     受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-             *     ノートブック以外・未紐づけの場合は null。
+             *     通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。
+             *     ノートブック以外の場合と、返せる ID がない場合は null。
              * @example 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
              */
             google_drive_file_id?: string | null;
@@ -1406,7 +1408,7 @@ export interface components {
             display_order: number;
             /**
              * @description 通常閲覧で実際に選択されたドキュメント。`document_type` / `file_type` / `content_url` など
-             *     ドキュメントごとに決まる値は、すべてこのドキュメントのものを指す。
+             *     ドキュメントごとに決まる値は、`google_drive_file_id` を除き、すべてこのドキュメントのものを指す。
              *     設定言語の版でないことは、`document.locale` と設定言語の比較で判別できる。
              *     旧サーバーでは省略される。
              */
