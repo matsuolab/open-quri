@@ -58,6 +58,7 @@ from quri_chat_core.infrastructure.pydantic_ai_engine import (
     PydanticAIChatEngine,
     record_answer_basis,
 )
+from quri_chat_core.infrastructure.trace_record import TraceRecord, TraceSink
 from tests.conftest import make_scripted_chat_model
 
 
@@ -1317,6 +1318,87 @@ class TestStreamResponseWithToolFactories:
 
 
 @pytest.mark.asyncio
+class TestAnswerWrittenBeforeBasis:
+    """回答を書いてから根拠を申告し、申告の後でもう一度書くモデルでも、回答は 1 回だけ出す"""
+
+    @staticmethod
+    def _engine(
+        before_basis: str, after_basis: str, trace_sink: TraceSink | None = None
+    ) -> PydanticAIChatEngine:
+        async def stream(
+            messages: list[ModelMessage],
+            info: AgentInfo,  # noqa: ARG001 -- FunctionModel の呼び出しの形
+        ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+            if any(isinstance(message, ModelResponse) for message in messages):
+                yield after_basis
+                return
+            if before_basis:
+                yield before_basis
+            yield {
+                0: DeltaToolCall(
+                    name="record_answer_basis",
+                    json_args='{"answer_type": "general_knowledge", "used_source_refs": []}',
+                )
+            }
+
+        return PydanticAIChatEngine(
+            model=FunctionModel(stream_function=stream), trace_sink=trace_sink
+        )
+
+    @staticmethod
+    async def _shown(engine: PydanticAIChatEngine) -> str:
+        events = [e async for e in engine.stream_response("質問", (), resolved_scope=None)]
+        return "".join(e.content for e in events if isinstance(e, TextDelta))
+
+    async def test_申告の後に書き直した回答は出さない(self) -> None:
+        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。")
+
+        assert await self._shown(engine) == "勾配は坂の傾きです。"
+
+    async def test_申告の前が短い前置きだけなら_後の回答を出す(self) -> None:
+        # 前置きを回答とみなすと、回答そのものが画面に出なくなる
+        engine = self._engine("説明します。", "勾配は坂の傾きで、値が最も増える向きを指します。")
+
+        assert await self._shown(engine) == (
+            "説明します。勾配は坂の傾きで、値が最も増える向きを指します。"
+        )
+
+    async def test_申告と一緒にほかのツールも呼んだら_後の回答も出す(self) -> None:
+        # ツールの結果を受けて書いた文は、書き直しではなく新しい内容を含む
+        async def stream(
+            messages: list[ModelMessage],
+            info: AgentInfo,  # noqa: ARG001 -- FunctionModel の呼び出しの形
+        ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+            if any(isinstance(message, ModelResponse) for message in messages):
+                yield "スライドを作りました。"
+                return
+            yield "スライドを作ります。"
+            basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
+            yield {
+                0: DeltaToolCall(name="record_answer_basis", json_args=basis),
+                1: DeltaToolCall(name="_make_slides", json_args='{"title": "t", "brief": "b"}'),
+            }
+
+        engine = PydanticAIChatEngine(
+            model=FunctionModel(stream_function=stream), extra_tools=[_make_slides]
+        )
+
+        assert await self._shown(engine) == "スライドを作ります。スライドを作りました。"
+
+    async def test_申告してから書いた回答はそのまま出す(self) -> None:
+        engine = self._engine("", "勾配は坂の傾きです。")
+
+        assert await self._shown(engine) == "勾配は坂の傾きです。"
+
+    async def test_記録には画面に出した回答を残す(self) -> None:
+        records: list[TraceRecord] = []
+        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。", records.append)
+
+        await self._shown(engine)
+
+        assert [record.answer for record in records] == ["勾配は坂の傾きです。"]
+
+
 class TestTokenUsage:
     """トークン使用量イベントのテスト（呼び出し側のレート制限・コスト集計用）"""
 

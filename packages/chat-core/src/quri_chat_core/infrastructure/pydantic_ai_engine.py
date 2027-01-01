@@ -157,6 +157,15 @@ async def record_answer_basis(
 _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
 
 
+def _is_rewrite(before_basis: str, after_basis: str) -> bool:
+    """根拠の申告の後に書いた文が、申告の前に書いた回答の書き直しか。
+
+    申告の前が短い前置き（「説明します。」など）だけのときは、申告の後が回答なので、
+    半分より短ければ書き直しとみなさない。
+    """
+    return len(before_basis) * 2 >= len(after_basis)
+
+
 def _media_type_from_source_uri(source_uri: str) -> str:
     """source_uri の拡張子から MIME タイプを導出する"""
     for ext, media_type in _EXTENSION_TO_MEDIA_TYPE.items():
@@ -375,6 +384,9 @@ class PydanticAIChatEngine:
         pending_reasoning_id: str | None = None
         collected_reasoning: dict[str, list[str]] = {}
         emitted_text_length = 0
+        # 指示に反して、回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
+        # 申告だけを呼んだ応答で先に書いた文を覚えておき、その後の文はすぐには画面に出さない
+        text_before_basis = ""
         citation_marker_filter = _CitationMarkerFilter()
         # 図を書かせるときは、回答の図を出す前に見直す（quri#2041 の ADR）
         review_usage = RunUsage()
@@ -398,8 +410,12 @@ class PydanticAIChatEngine:
             events: Any,
         ) -> None:
             """event_stream_handler: reasoning/tool/text イベントをキューに送る。"""
-            nonlocal pending_reasoning_id, emitted_text_length
+            nonlocal pending_reasoning_id, emitted_text_length, text_before_basis
+            response_text = ""
+            called_tools: set[str] = set()
             async for event in events:
+                if isinstance(event, PartStartEvent) and isinstance(event.part, ToolCallPart):
+                    called_tools.add(event.part.tool_name)
                 match event:
                     case PartStartEvent(part=ThinkingPart() as part):
                         reasoning_id = part.id or f"reasoning_{event.index}"
@@ -411,13 +427,19 @@ class PydanticAIChatEngine:
                     case PartDeltaEvent(delta=ThinkingPartDelta() as delta):
                         if pending_reasoning_id is not None and delta.content_delta:
                             collected_reasoning[pending_reasoning_id].append(delta.content_delta)
+                    case (
+                        PartStartEvent(part=TextPart()) | PartDeltaEvent(delta=TextPartDelta())
+                    ) if text_before_basis:
+                        pass
                     case PartStartEvent(part=TextPart() as part) if part.content:
+                        response_text += part.content
                         emitted_text_length += len(part.content)
                         filtered = citation_marker_filter.feed(part.content)
                         if filtered:
                             await event_queue.put(TextDelta(content=filtered))
                     case PartDeltaEvent(delta=TextPartDelta() as delta):
                         if delta.content_delta:
+                            response_text += delta.content_delta
                             emitted_text_length += len(delta.content_delta)
                             filtered = citation_marker_filter.feed(delta.content_delta)
                             if filtered:
@@ -484,6 +506,11 @@ class PydanticAIChatEngine:
                                 output=output,
                             )
                         )
+            if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
+                text_before_basis = text_before_basis or response_text
+            elif called_tools:
+                # ほかのツールの結果を受けて書く文は、書き直しではない
+                text_before_basis = ""
 
         run_task = asyncio.create_task(
             agent.run(
@@ -548,9 +575,16 @@ class PydanticAIChatEngine:
             answer_type,
         )
 
-        # TextPartDelta が emit されなかった場合（TestModel等）のフォールバック
-        if emitted_text_length < len(final_text):
-            filtered_tail = citation_marker_filter.feed(final_text[emitted_text_length:])
+        if text_before_basis and _is_rewrite(text_before_basis, final_text):
+            final_text = text_before_basis
+            unsent_text = ""
+        elif text_before_basis:
+            unsent_text = final_text
+        else:
+            # TextPartDelta が emit されなかった場合（TestModel等）のフォールバック
+            unsent_text = final_text[emitted_text_length:]
+        if unsent_text:
+            filtered_tail = citation_marker_filter.feed(unsent_text)
             if filtered_tail and figure_blocks is not None:
                 async for event in figure_blocks.feed(filtered_tail):
                     yield event
