@@ -85,6 +85,11 @@ class TestFigureInstructions:
         )
         assert "Never join two alternatives into one flow" in FIGURE_INSTRUCTIONS
 
+    def test_分かれて合流する流れは描かせないが_残差接続は描かせる(self) -> None:
+        # 分かれて合流する流れをまとめて禁じると、stack の skips で描ける残差接続まで描かなくなる
+        assert "splits into several paths with their own blocks" in FIGURE_INSTRUCTIONS
+        assert "can be drawn as a `stack` with `skips`" in FIGURE_INSTRUCTIONS
+
     def test_色はアプリが決めるので描いたものを色で呼ばせない(self) -> None:
         # 色そのものを教える回答（RGB など）は妨げないよう、描いたものの呼び方に絞る
         assert "Never refer to what is drawn by its color" in FIGURE_INSTRUCTIONS
