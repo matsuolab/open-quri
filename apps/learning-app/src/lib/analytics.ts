@@ -1,3 +1,5 @@
+import type { QuriFigure } from '@quri/contracts/figure'
+
 declare global {
   interface Window {
     dataLayer?: unknown[]
@@ -200,6 +202,13 @@ interface NotePageJumpParams {
   page_number: number
 }
 
+/** 図の題・説明・図の中の文字は回答の本文にあたるので、含めない。 */
+interface ChatFigureParams {
+  screen_name: 'chat_thread' | 'material_detail'
+  message_id: string
+  figure_kind: QuriFigure['kind']
+}
+
 /** 送信可能なイベント名とパラメータの対応 */
 type EventMap = {
   material_view: MaterialViewParams
@@ -207,6 +216,8 @@ type EventMap = {
   material_download: MaterialDownloadParams
   chat_message_send: ChatMessageSendParams
   chat_message_edit_submit: ChatMessageEditSubmitParams
+  chat_figure_view: ChatFigureParams
+  chat_figure_save: ChatFigureParams
   quiz_start: QuizStartParams
   quiz_answer: QuizAnswerParams
   quiz_submit: QuizSubmitParams

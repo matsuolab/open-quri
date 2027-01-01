@@ -1,7 +1,8 @@
-import { useId, useRef } from 'react'
+import { useContext, useId, useRef } from 'react'
 import type { QuriFigure } from '@quri/contracts/figure'
 import { FigureCaptionIdContext } from './figure-caption-context'
 import { FigureBars } from './figure-bars'
+import { FigureEventsContext } from './figure-events-context'
 import { FigureFunctionPlot } from './figure-function-plot'
 import { FigureGrid } from './figure-grid'
 import { FigureStack } from './figure-stack'
@@ -13,6 +14,7 @@ import { FigureSteps } from './figure-steps'
 import { FigureTree } from './figure-tree'
 import { FigureVectors } from './figure-vectors'
 import { useElementWidth } from './use-element-width'
+import { useFigureView } from './use-figure-view'
 
 function FigureBody({ figure, width }: Readonly<{ figure: QuriFigure; width: number }>) {
   switch (figure.kind) {
@@ -55,6 +57,8 @@ export function ChatFigure({
   const width = fixedWidth ?? measuredWidth
   const captionId = useId()
   const figureRef = useRef<HTMLElement>(null)
+  const events = useContext(FigureEventsContext)
+  useFigureView(figureRef, events ? () => events.onView(figure.kind) : undefined)
   return (
     <figure
       ref={figureRef}
@@ -63,7 +67,11 @@ export function ChatFigure({
     >
       <div className="mb-1.5 flex items-start justify-between gap-2">
         <div className="text-[13px] font-semibold">{figure.title}</div>
-        <FigureSaveButton getFigure={() => figureRef.current} title={figure.title} />
+        <FigureSaveButton
+          getFigure={() => figureRef.current}
+          title={figure.title}
+          onSaved={() => events?.onSaved(figure.kind)}
+        />
       </div>
       <div ref={ref} className="min-w-0">
         <FigureCaptionIdContext.Provider value={captionId}>

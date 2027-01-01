@@ -56,11 +56,14 @@ function expandForImage(figure: HTMLElement): { node: HTMLElement; remove: () =>
 export function FigureSaveButton({
   getFigure,
   title,
+  onSaved,
 }: Readonly<{
   /** 画像にする図の枠。 */
   getFigure: () => HTMLElement | null
   /** 図の題。ファイル名に使う。 */
   title?: string
+  /** 画像を保存し終えたときのコールバック。 */
+  onSaved: () => void
 }>) {
   const t = useTranslation()
   const [failed, setFailed] = useState(false)
@@ -86,6 +89,7 @@ export function FigureSaveButton({
       link.href = png
       link.download = figureFileName(title)
       link.click()
+      onSaved()
     } catch {
       setFailed(true)
     } finally {

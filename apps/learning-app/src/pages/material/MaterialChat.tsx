@@ -15,6 +15,7 @@ import {
   toStreamingStatus,
   useRenameThread,
   useScopeCourseDetail,
+  type ChatConversationProps,
   type ChatMessageItem,
   type ContextReference,
   type ScopeRef,
@@ -35,6 +36,8 @@ export type MaterialChatControls = Pick<
   | 'onCitationClick'
   | 'onFeedback'
   | 'pendingFeedbackMessageIds'
+  | 'onFigureView'
+  | 'onFigureSaved'
   | 'instructorQuestion'
   | 'instructorQuestionDetail'
   | 'streamingStatus'
@@ -54,6 +57,21 @@ function threadIdOf(activeThread: ActiveThread | null) {
   if (activeThread === null) return null
   return activeThread.kind === 'provisional' ? activeThread.requestToken : activeThread.id
 }
+
+// 参照が変わると回答の図まで描き直すので、コンポーネントの外に置く
+const trackFigureView: ChatConversationProps['onFigureView'] = (messageId, kind) =>
+  trackEvent('chat_figure_view', {
+    screen_name: 'material_detail',
+    message_id: messageId,
+    figure_kind: kind,
+  })
+
+const trackFigureSave: ChatConversationProps['onFigureSaved'] = (messageId, kind) =>
+  trackEvent('chat_figure_save', {
+    screen_name: 'material_detail',
+    message_id: messageId,
+    figure_kind: kind,
+  })
 
 type MaterialChatProps = {
   courseSlug: string
@@ -238,6 +256,8 @@ export function MaterialChat({
     onCitationClick: setPreviewSource,
     onFeedback: handleFeedback,
     pendingFeedbackMessageIds,
+    onFigureView: trackFigureView,
+    onFigureSaved: trackFigureSave,
     // 仮 ID のスレッドはサーバーに無いので、講師への質問を渡さない。
     instructorQuestion: activeThread?.kind === 'provisional' ? undefined : instructorQuestion,
     instructorQuestionDetail,

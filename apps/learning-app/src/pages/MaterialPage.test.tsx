@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import MaterialPage from './MaterialPage'
 import { TestApiProvider } from '@/test/api-test-utils'
 import { useColabOpenedStore, useMaterialLastPageStore } from '@/features/course'
+import { quriFigureExamples } from '@/components/ui/chat-figure/chat-figure.fixtures'
 import { useChatStore } from '@/features/chat'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { stubMatchMedia } from '@/test/matchMedia'
@@ -23,6 +24,10 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('@/lib/analytics', () => ({
   trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
+}))
+
+vi.mock('html-to-image', () => ({
+  toPng: () => Promise.resolve('data:image/png;base64,AAAA'),
 }))
 
 // confirmedThreadId が null ならサーバーがスレッド ID を確定せず、仮 ID が残る
@@ -1009,6 +1014,49 @@ describe('MaterialPage チャットのメッセージアクション結線', () 
     useLayoutStore.setState({ chatOpen: true })
     seedThread()
   })
+
+  it('回答の図の表示と保存で chat_figure_view と chat_figure_save を送信する', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    let showFigure = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(element: Element) {
+          if (element.tagName !== 'FIGURE') return
+          showFigure = () =>
+            this.callback(
+              [{ intersectionRatio: 1 } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver
+            )
+        }
+        disconnect() {}
+      }
+    )
+    useChatStore.getState().setMessages(THREAD_ID, [
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: `\`\`\`quri-figure\n${JSON.stringify(quriFigureExamples.steps)}\n\`\`\``,
+        timestamp: 2000,
+      },
+    ])
+    await openStoredThread()
+    // 図は遅延読み込みするので、既定の 1 秒では足りないことがある
+    const save = await screen.findByRole('button', { name: '図を画像で保存' }, { timeout: 5000 })
+    mockTrackEvent.mockClear()
+
+    act(() => showFigure())
+    fireEvent.click(save)
+
+    const params = { screen_name: 'material_detail', message_id: 'm2', figure_kind: 'steps' }
+    await waitFor(() =>
+      expect(mockTrackEvent.mock.calls).toEqual([
+        ['chat_figure_view', params],
+        ['chat_figure_save', params],
+      ])
+    )
+  }, 10_000)
 
   it('AI 回答の下にコピー・Good/Bad のアクション行と引用元カードが出る', async () => {
     await openStoredThread()

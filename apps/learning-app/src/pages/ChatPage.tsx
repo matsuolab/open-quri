@@ -4,6 +4,7 @@ import { ChatScreen } from '@/components/screen/chat/chat-screen'
 import type { CitationSourceItem } from '@/components/ui/citation-sources'
 import {
   CitationPreviewDialog,
+  type ChatConversationProps,
   type ChatMessageItem,
   hydrateThreadFromServer,
   useChatStream,
@@ -30,6 +31,21 @@ import { selectedMaterialDocument } from '@/lib/material-document'
 import { useApi, useClient } from '@/lib/api-context'
 import { useTranslation } from '@/i18n/messages'
 import { trackEvent } from '@/lib/analytics'
+
+// 参照が変わると回答の図まで描き直すので、コンポーネントの外に置く
+const trackFigureView: ChatConversationProps['onFigureView'] = (messageId, kind) =>
+  trackEvent('chat_figure_view', {
+    screen_name: 'chat_thread',
+    message_id: messageId,
+    figure_kind: kind,
+  })
+
+const trackFigureSave: ChatConversationProps['onFigureSaved'] = (messageId, kind) =>
+  trackEvent('chat_figure_save', {
+    screen_name: 'chat_thread',
+    message_id: messageId,
+    figure_kind: kind,
+  })
 
 export default function ChatPage() {
   const t = useTranslation()
@@ -477,6 +493,8 @@ export default function ChatPage() {
         onDetachContext={handleDetachContext}
         onFeedback={handleFeedback}
         pendingFeedbackMessageIds={pendingFeedbackMessageIds}
+        onFigureView={trackFigureView}
+        onFigureSaved={trackFigureSave}
         editingMessageId={thread?.editingMessageId ?? null}
         editDraft={editDraft}
         onStartEditMessage={handleEditStart}
