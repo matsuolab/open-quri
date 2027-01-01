@@ -384,8 +384,7 @@ class PydanticAIChatEngine:
         pending_reasoning_id: str | None = None
         collected_reasoning: dict[str, list[str]] = {}
         emitted_text_length = 0
-        # 指示に反して、回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
-        # 申告だけを呼んだ応答で先に書いた文を覚えておき、その後の文はすぐには画面に出さない
+        # モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある
         text_before_basis = ""
         citation_marker_filter = _CitationMarkerFilter()
         # 図を書かせるときは、回答の図を出す前に見直す（quri#2041 の ADR）
