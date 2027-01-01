@@ -1318,87 +1318,79 @@ class TestStreamResponseWithToolFactories:
 
 
 @pytest.mark.asyncio
-class TestAnswerWrittenBeforeBasis:
-    """回答を書いてから根拠を申告し、申告の後でもう一度書くモデルでも、回答は 1 回だけ出す"""
+class TestAnswerRewrittenAfterBasis:
+    """根拠を申告する前に回答を書いたモデルが、申告の後に書く文の扱い"""
+
+    ANSWER = (
+        "勾配は、関数の値が最も速く増える向きと、その増え方の大きさを表すベクトルです。"
+        "勾配降下法では、この向きと反対に少しずつ進み、損失を小さくします。"
+    )
 
     @staticmethod
     def _engine(
-        before_basis: str, after_basis: str, trace_sink: TraceSink | None = None
+        *responses: str, with_slides: bool = False, trace_sink: TraceSink | None = None
     ) -> PydanticAIChatEngine:
+        """1 つ目の文と一緒に根拠を申告し、その後に 2 つ目の文を書くモデルのエンジンを作る"""
+        before_basis, after_basis = responses
+
         async def stream(
-            messages: list[ModelMessage],
-            info: AgentInfo,  # noqa: ARG001 -- FunctionModel の呼び出しの形
+            messages: list[ModelMessage], _info: AgentInfo
         ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
             if any(isinstance(message, ModelResponse) for message in messages):
-                yield after_basis
+                for character in after_basis:
+                    yield character
                 return
-            if before_basis:
-                yield before_basis
-            yield {
-                0: DeltaToolCall(
-                    name="record_answer_basis",
-                    json_args='{"answer_type": "general_knowledge", "used_source_refs": []}',
-                )
-            }
+            yield before_basis
+            basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
+            yield {0: DeltaToolCall(name=_ANSWER_BASIS_TOOL_NAME, json_args=basis)}
+            if with_slides:
+                slides = '{"title": "勾配", "brief": "1 枚"}'
+                yield {1: DeltaToolCall(name="_make_slides", json_args=slides)}
 
         return PydanticAIChatEngine(
-            model=FunctionModel(stream_function=stream), trace_sink=trace_sink
+            model=FunctionModel(stream_function=stream),
+            extra_tools=[_make_slides],
+            trace_sink=trace_sink,
         )
 
     @staticmethod
-    async def _shown(engine: PydanticAIChatEngine) -> str:
+    async def _shown_text(engine: PydanticAIChatEngine) -> str:
         events = [e async for e in engine.stream_response("質問", (), resolved_scope=None)]
         return "".join(e.content for e in events if isinstance(e, TextDelta))
 
-    async def test_申告の後に書き直した回答は出さない(self) -> None:
-        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。")
-
-        assert await self._shown(engine) == "勾配は坂の傾きです。"
-
-    async def test_申告の前が短い前置きだけなら_後の回答を出す(self) -> None:
-        # 前置きを回答とみなすと、回答そのものが画面に出なくなる
-        engine = self._engine("説明します。", "勾配は坂の傾きで、値が最も増える向きを指します。")
-
-        assert await self._shown(engine) == (
-            "説明します。勾配は坂の傾きで、値が最も増える向きを指します。"
-        )
-
-    async def test_申告と一緒にほかのツールも呼んだら_後の回答も出す(self) -> None:
-        # ツールの結果を受けて書いた文は、書き直しではなく新しい内容を含む
-        async def stream(
-            messages: list[ModelMessage],
-            info: AgentInfo,  # noqa: ARG001 -- FunctionModel の呼び出しの形
-        ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-            if any(isinstance(message, ModelResponse) for message in messages):
-                yield "スライドを作りました。"
-                return
-            yield "スライドを作ります。"
-            basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
-            yield {
-                0: DeltaToolCall(name="record_answer_basis", json_args=basis),
-                1: DeltaToolCall(name="_make_slides", json_args='{"title": "t", "brief": "b"}'),
-            }
-
-        engine = PydanticAIChatEngine(
-            model=FunctionModel(stream_function=stream), extra_tools=[_make_slides]
-        )
-
-        assert await self._shown(engine) == "スライドを作ります。スライドを作りました。"
-
-    async def test_申告してから書いた回答はそのまま出す(self) -> None:
-        engine = self._engine("", "勾配は坂の傾きです。")
-
-        assert await self._shown(engine) == "勾配は坂の傾きです。"
-
-    async def test_記録には画面に出した回答を残す(self) -> None:
+    async def test_書き直した回答は画面にもトレースにも出さない(self) -> None:
         records: list[TraceRecord] = []
-        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。", records.append)
+        rewritten = self.ANSWER.replace("勾配は、", "勾配とは、") + "学習率が歩幅を決めます。"
+        engine = self._engine(self.ANSWER, rewritten, trace_sink=records.append)
 
-        await self._shown(engine)
+        assert await self._shown_text(engine) == self.ANSWER
+        assert [record.answer for record in records] == [self.ANSWER]
 
-        assert [record.answer for record in records] == ["勾配は坂の傾きです。"]
+    @pytest.mark.parametrize(
+        ("before_basis", "after_basis"),
+        [
+            pytest.param("勾配を説明します。", ANSWER, id="前置きの後の回答"),
+            pytest.param("勾配を説明します。", "勾配は傾きです。", id="前置きの後の短い回答"),
+            pytest.param(
+                ANSWER,
+                "次に、学習率の選び方です。大きすぎると発散し、小さすぎると進みが遅くなります。"
+                "まずは 0.001 前後から試し、損失の減り方を見て調整します。",
+                id="回答の続き",
+            ),
+        ],
+    )
+    async def test_書き直しでない文は出す(self, before_basis: str, after_basis: str) -> None:
+        engine = self._engine(before_basis, after_basis)
+
+        assert await self._shown_text(engine) == before_basis + after_basis
+
+    async def test_ほかのツールも呼んだ後の文は_結果を受けた回答なので出す(self) -> None:
+        engine = self._engine(self.ANSWER, self.ANSWER, with_slides=True)
+
+        assert await self._shown_text(engine) == self.ANSWER * 2
 
 
+@pytest.mark.asyncio
 class TestTokenUsage:
     """トークン使用量イベントのテスト（呼び出し側のレート制限・コスト集計用）"""
 

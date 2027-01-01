@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from typing import Any
 from uuid import UUID
 
@@ -156,14 +157,58 @@ async def record_answer_basis(
 # 内部専用 tool。_USER_VISIBLE_TOOLS に含めないことで UI 向け tool event から除外する。
 _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
 
+_OPENING_LENGTH = 60
+_REWRITE_SIMILARITY = 0.5
 
-def _is_rewrite(before_basis: str, after_basis: str) -> bool:
-    """根拠の申告の後に書いた文が、申告の前に書いた回答の書き直しか。
 
-    申告の前が短い前置き（「説明します。」など）だけのときは、申告の後が回答なので、
-    半分より短ければ書き直しとみなさない。
+class _RewrittenAnswerFilter:
+    """根拠を申告した後に書き直された回答を、テキストストリームから除去する。
+
+    モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
+    申告の後の文は書き出しがそろうまで保留し、申告の前の回答と書き出しが似ていれば破棄する。
+    申告の前が書き出しの長さに満たない文は前置きとみなし、後の文をそのまま通す。
     """
-    return len(before_basis) * 2 >= len(after_basis)
+
+    def __init__(self) -> None:
+        self.answer = ""
+        self.dropped = False
+        self._response_text = ""
+        self._holding = False
+
+    def feed(self, chunk: str) -> str:
+        self._response_text += chunk
+        if self.dropped:
+            return ""
+        if not self._holding:
+            return chunk
+        if len(self._response_text) < _OPENING_LENGTH:
+            return ""
+        return self._release()
+
+    def end_response(self, called_tools: set[str]) -> str:
+        """モデルの応答が 1 つ終わったことを受け取り、保留していた文のうち通すものを返す。"""
+        released = self._release() if self._holding and self._response_text else ""
+        if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
+            if not self.answer and len(self._response_text) >= _OPENING_LENGTH:
+                self.answer = self._response_text
+            self._holding = bool(self.answer) and not self.dropped
+        elif called_tools:
+            # ほかのツールの結果を受けて書く文は、書き出しが似ていても新しい回答
+            self.answer = ""
+            self.dropped = self._holding = False
+        self._response_text = ""
+        return released
+
+    def _release(self) -> str:
+        self._holding = False
+        similarity = SequenceMatcher(
+            None,
+            self.answer[:_OPENING_LENGTH],
+            self._response_text[:_OPENING_LENGTH],
+            autojunk=False,
+        ).ratio()
+        self.dropped = similarity >= _REWRITE_SIMILARITY
+        return "" if self.dropped else self._response_text
 
 
 def _media_type_from_source_uri(source_uri: str) -> str:
@@ -384,8 +429,7 @@ class PydanticAIChatEngine:
         pending_reasoning_id: str | None = None
         collected_reasoning: dict[str, list[str]] = {}
         emitted_text_length = 0
-        # モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある
-        text_before_basis = ""
+        rewritten_answer_filter = _RewrittenAnswerFilter()
         citation_marker_filter = _CitationMarkerFilter()
         # 図を書かせるときは、回答の図を出す前に見直す（quri#2041 の ADR）
         review_usage = RunUsage()
@@ -409,8 +453,7 @@ class PydanticAIChatEngine:
             events: Any,
         ) -> None:
             """event_stream_handler: reasoning/tool/text イベントをキューに送る。"""
-            nonlocal pending_reasoning_id, emitted_text_length, text_before_basis
-            response_text = ""
+            nonlocal pending_reasoning_id, emitted_text_length
             called_tools: set[str] = set()
             async for event in events:
                 if isinstance(event, PartStartEvent) and isinstance(event.part, ToolCallPart):
@@ -426,21 +469,19 @@ class PydanticAIChatEngine:
                     case PartDeltaEvent(delta=ThinkingPartDelta() as delta):
                         if pending_reasoning_id is not None and delta.content_delta:
                             collected_reasoning[pending_reasoning_id].append(delta.content_delta)
-                    case (
-                        PartStartEvent(part=TextPart()) | PartDeltaEvent(delta=TextPartDelta())
-                    ) if text_before_basis:
-                        pass
                     case PartStartEvent(part=TextPart() as part) if part.content:
-                        response_text += part.content
                         emitted_text_length += len(part.content)
-                        filtered = citation_marker_filter.feed(part.content)
+                        filtered = citation_marker_filter.feed(
+                            rewritten_answer_filter.feed(part.content)
+                        )
                         if filtered:
                             await event_queue.put(TextDelta(content=filtered))
                     case PartDeltaEvent(delta=TextPartDelta() as delta):
                         if delta.content_delta:
-                            response_text += delta.content_delta
                             emitted_text_length += len(delta.content_delta)
-                            filtered = citation_marker_filter.feed(delta.content_delta)
+                            filtered = citation_marker_filter.feed(
+                                rewritten_answer_filter.feed(delta.content_delta)
+                            )
                             if filtered:
                                 await event_queue.put(TextDelta(content=filtered))
                     case PartStartEvent(part=ToolCallPart() as part) if (
@@ -505,11 +546,11 @@ class PydanticAIChatEngine:
                                 output=output,
                             )
                         )
-            if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
-                text_before_basis = text_before_basis or response_text
-            elif called_tools:
-                # ほかのツールの結果を受けて書く文は、書き直しではない
-                text_before_basis = ""
+            released = citation_marker_filter.feed(
+                rewritten_answer_filter.end_response(called_tools)
+            )
+            if released:
+                await event_queue.put(TextDelta(content=released))
 
         run_task = asyncio.create_task(
             agent.run(
@@ -557,7 +598,9 @@ class PydanticAIChatEngine:
             yield ReasoningCompleted(id=pending_reasoning_id, content=content)
 
         result = await run_task
-        final_text: str = result.output
+        final_text: str = (
+            rewritten_answer_filter.answer if rewritten_answer_filter.dropped else result.output
+        )
         answer_basis_declared = deps.used_block_ids is not None
         answer_basis_block_count = (
             len(deps.used_block_ids) if deps.used_block_ids is not None else 0
@@ -574,16 +617,9 @@ class PydanticAIChatEngine:
             answer_type,
         )
 
-        if text_before_basis and _is_rewrite(text_before_basis, final_text):
-            final_text = text_before_basis
-            unsent_text = ""
-        elif text_before_basis:
-            unsent_text = final_text
-        else:
-            # TextPartDelta が emit されなかった場合（TestModel等）のフォールバック
-            unsent_text = final_text[emitted_text_length:]
-        if unsent_text:
-            filtered_tail = citation_marker_filter.feed(unsent_text)
+        # TextPartDelta が emit されなかった場合（TestModel等）のフォールバック
+        if emitted_text_length < len(final_text):
+            filtered_tail = citation_marker_filter.feed(final_text[emitted_text_length:])
             if filtered_tail and figure_blocks is not None:
                 async for event in figure_blocks.feed(filtered_tail):
                     yield event
