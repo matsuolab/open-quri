@@ -78,6 +78,13 @@ class TestFigureInstructions:
             FIGURE_INSTRUCTIONS
         )
 
+    def test_本文の文を順に並べただけの箱は描かせない(self) -> None:
+        # 値の変化や 2 つの案の違いを聞かれても、手順の箱（steps）を選ぶことが多かった
+        assert "Do not draw boxes that only repeat the sentences of the text in order" in (
+            FIGURE_INSTRUCTIONS
+        )
+        assert "Never join two alternatives into one flow" in FIGURE_INSTRUCTIONS
+
     def test_色はアプリが決めるので描いたものを色で呼ばせない(self) -> None:
         # 色そのものを教える回答（RGB など）は妨げないよう、描いたものの呼び方に絞る
         assert "Never refer to what is drawn by its color" in FIGURE_INSTRUCTIONS
@@ -122,6 +129,17 @@ class TestFigureCapabilities:
         assert capability.defer_loading is True
         assert capability.description
         assert "\n" not in capability.description
+
+    @pytest.mark.parametrize("kind", sorted(KIND_SCHEMAS))
+    def test_一覧の説明が代わりに勧める種類は実在する(self, kind: str) -> None:
+        # 一覧にない種類を勧めると、モデルがその読み込みに失敗する
+        description = CAPABILITIES[figure_capability_id(kind)].description or ""
+        assert set(re.findall(r"`(\w+)`", description)) <= set(KIND_SCHEMAS)
+
+    def test_attentionの重みはニューロンの図ではなく表で描かせる(self) -> None:
+        # ニューロンの図では、どの単語をどれだけ見ているかの値が見えない
+        assert "attention weights" in (CAPABILITIES[figure_capability_id("grid")].description or "")
+        assert "self-attention connects" not in _instructions("neural_network")
 
     @pytest.mark.parametrize("kind", sorted(KIND_SCHEMAS))
     def test_書き方にはその種類の例だけがある(self, kind: str) -> None:
