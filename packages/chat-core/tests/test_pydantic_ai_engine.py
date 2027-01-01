@@ -1330,17 +1330,16 @@ class TestAnswerRewrittenAfterBasis:
     def _engine(
         *responses: str, with_slides: bool = False, trace_sink: TraceSink | None = None
     ) -> PydanticAIChatEngine:
-        """1 つ目の文と一緒に根拠を申告し、その後に 2 つ目の文を書くモデルのエンジンを作る"""
-        before_basis, after_basis = responses
+        """最後の文を除き、文を書くたびに根拠を申告するモデルのエンジンを作る"""
 
         async def stream(
             messages: list[ModelMessage], _info: AgentInfo
         ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-            if any(isinstance(message, ModelResponse) for message in messages):
-                for character in after_basis:
-                    yield character
+            written = sum(isinstance(message, ModelResponse) for message in messages)
+            for character in responses[written]:
+                yield character
+            if written == len(responses) - 1:
                 return
-            yield before_basis
             basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
             yield {0: DeltaToolCall(name=_ANSWER_BASIS_TOOL_NAME, json_args=basis)}
             if with_slides:
@@ -1366,11 +1365,25 @@ class TestAnswerRewrittenAfterBasis:
         assert await self._shown_text(engine) == self.ANSWER
         assert [record.answer for record in records] == [self.ANSWER]
 
+    async def test_短い回答の書き直しも画面に出さない(self) -> None:
+        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。")
+
+        assert await self._shown_text(engine) == "勾配は坂の傾きです。"
+
+    async def test_前置きの後で回答を書き直しても_前置きと回答を1回ずつ出す(self) -> None:
+        engine = self._engine("勾配を説明します。", self.ANSWER, self.ANSWER)
+
+        assert await self._shown_text(engine) == "勾配を説明します。" + self.ANSWER
+
     @pytest.mark.parametrize(
         ("before_basis", "after_basis"),
         [
             pytest.param("勾配を説明します。", ANSWER, id="前置きの後の回答"),
-            pytest.param("勾配を説明します。", "勾配は傾きです。", id="前置きの後の短い回答"),
+            pytest.param(
+                "勾配の意味を説明します。",
+                "勾配の意味は坂の傾きです。",
+                id="前置きの後の言い回しが似た短い回答",
+            ),
             pytest.param(
                 ANSWER,
                 "次に、学習率の選び方です。大きすぎると発散し、小さすぎると進みが遅くなります。"

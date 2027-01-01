@@ -159,6 +159,8 @@ _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
 
 _OPENING_LENGTH = 60
 _REWRITE_SIMILARITY = 0.5
+# 短い文は言い回しだけで似るので、前置きの後の回答を消さないよう基準を上げる
+_SHORT_REWRITE_SIMILARITY = 0.8
 
 
 class _RewrittenAnswerFilter:
@@ -166,7 +168,6 @@ class _RewrittenAnswerFilter:
 
     モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
     申告の後の文は書き出しがそろうまで保留し、申告の前の回答と書き出しが似ていれば破棄する。
-    申告の前が書き出しの長さに満たない文は前置きとみなし、後の文をそのまま通す。
     """
 
     def __init__(self) -> None:
@@ -189,7 +190,8 @@ class _RewrittenAnswerFilter:
         """モデルの応答が 1 つ終わったことを受け取り、保留していた文のうち通すものを返す。"""
         released = self._release() if self._holding and self._response_text else ""
         if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
-            if not self.answer and len(self._response_text) >= _OPENING_LENGTH:
+            # 前置きを先に覚えていても、後から書いた回答で置き換える
+            if self._response_text and len(self.answer) < _OPENING_LENGTH:
                 self.answer = self._response_text
             self._holding = bool(self.answer) and not self.dropped
         elif called_tools:
@@ -201,13 +203,14 @@ class _RewrittenAnswerFilter:
 
     def _release(self) -> str:
         self._holding = False
+        opening = self.answer[:_OPENING_LENGTH]
         similarity = SequenceMatcher(
-            None,
-            self.answer[:_OPENING_LENGTH],
-            self._response_text[:_OPENING_LENGTH],
-            autojunk=False,
+            None, opening, self._response_text[:_OPENING_LENGTH], autojunk=False
         ).ratio()
-        self.dropped = similarity >= _REWRITE_SIMILARITY
+        is_short = len(opening) < _OPENING_LENGTH
+        self.dropped = similarity >= (
+            _SHORT_REWRITE_SIMILARITY if is_short else _REWRITE_SIMILARITY
+        )
         return "" if self.dropped else self._response_text
 
 
