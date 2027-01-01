@@ -99,7 +99,7 @@ _FIGURE_KINDS = (
         description="small concrete values in cells: what an operation does to example numbers, tokens, or rows (before and after), attention weights between words, which parts are masked or updated in two options, a matrix, Pandas merge / groupby, SQL JOIN, or k-fold cross-validation.",
         how_to_write="""{"kind": "grid", "title": "...", "caption": "...", "panels": [{"title": "...", "row_labels": ["..."], "col_labels": ["..."], "cells": [["a", "b"], ["c", "d"]], "highlight": [[0, 1]]}]}
 - Use 1 table for a matrix, or 2 to 3 tables to show a table before and after an operation (merge, groupby, pivot, a step of a calculation). At most 12 rows and 12 columns, 40 characters per cell.
-- For a calculation, show the inputs, the values in between (such as each product), and the result as separate tables, and say in the panel titles which step each table is.
+- For a calculation, show the inputs, the values in between (such as each product), and the result, and say in the panel titles which step each table is. Put all the values in between in one table, one row or column per step, because a figure with more than 3 tables is not drawn.
 - `cells` holds only the values. Never repeat `row_labels` or `col_labels` inside `cells`, and never write an empty first row or column.
 - When the explanation names two operations or two options, draw a table for each of them.""",
     ),

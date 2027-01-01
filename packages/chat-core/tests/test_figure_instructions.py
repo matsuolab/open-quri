@@ -141,6 +141,10 @@ class TestFigureCapabilities:
         assert "attention weights" in (CAPABILITIES[figure_capability_id("grid")].description or "")
         assert "self-attention connects" not in _instructions("neural_network")
 
+    def test_計算の途中の値は1枚の表にまとめさせる(self) -> None:
+        # 工程ごとに表を分けると表の上限の 3 枚を超え、図が描かれずに消える
+        assert "Put all the values in between in one table" in _instructions("grid")
+
     @pytest.mark.parametrize("kind", sorted(KIND_SCHEMAS))
     def test_書き方にはその種類の例だけがある(self, kind: str) -> None:
         assert [example["kind"] for example in _examples(_instructions(kind))] == [kind]
