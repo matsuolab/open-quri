@@ -3,9 +3,13 @@
 import asyncio
 import json
 import logging
+import re
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
+from itertools import pairwise
 from typing import Any
 from uuid import UUID
 
@@ -155,6 +159,77 @@ async def record_answer_basis(
 
 # 内部専用 tool。_USER_VISIBLE_TOOLS に含めないことで UI 向け tool event から除外する。
 _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
+
+_OPENING_LENGTH = 60
+_SIMILAR_OPENING = 0.5
+# 実際の書き直しはほとんどが 0.81 以上、同じ形で書いた別の例は 0.75 以下だった
+_REWRITE_OVERLAP = 0.8
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _overlap(text: str, earlier: str) -> float:
+    """text のうち、earlier にもある文字の並びの割合"""
+    pairs, earlier_pairs = (Counter(pairwise(t)) for t in (text, earlier))
+    return (pairs & earlier_pairs).total() / max(pairs.total(), 1)
+
+
+def _is_rewrite(text: str, answer: str) -> bool:
+    # 数字を直した回答を消すと、誤った数字だけが画面に残る
+    has_new_number = not set(_NUMBER.findall(text)) <= set(_NUMBER.findall(answer))
+    return not has_new_number and _overlap(text, answer) >= _REWRITE_OVERLAP
+
+
+class _RewrittenAnswerFilter:
+    """根拠を申告した後に書き直された回答を、テキストストリームから除去する。
+
+    モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
+    申告の後の文は、書き出しが申告の前の回答と似ている間は保留する。
+    新しい内容が混ざっていれば通し、ほとんどが同じ文のときだけ破棄する。
+    """
+
+    def __init__(self) -> None:
+        self.answer = ""
+        self.dropped = False
+        self._response_text = ""
+        self._holding = False
+
+    def feed(self, chunk: str) -> str:
+        self._response_text += chunk
+        if not self._holding:
+            return chunk
+        if len(self._response_text) < _OPENING_LENGTH or self._may_be_rewrite():
+            return ""
+        self._holding = False
+        return self._response_text
+
+    def end_response(self, called_tools: set[str]) -> str:
+        """モデルの応答が 1 つ終わったことを受け取り、保留していた文のうち通すものを返す。"""
+        text, self._response_text = self._response_text, ""
+        released = ""
+        if text:
+            self.dropped = (
+                self._holding and self._opens_like_answer(text) and _is_rewrite(text, self.answer)
+            )
+            released = text if self._holding and not self.dropped else ""
+        if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
+            if text and not self.dropped:
+                self.answer = text
+            self._holding = bool(self.answer)
+        elif called_tools:
+            # ほかのツールの結果を受けて書く文は、書き出しが似ていても新しい回答
+            self.answer = ""
+            self.dropped = self._holding = False
+        return released
+
+    def _may_be_rewrite(self) -> bool:
+        # 長さだけで _REWRITE_OVERLAP に届かないと分かれば、最後まで待たない
+        fits = len(self._response_text) * _REWRITE_OVERLAP <= len(self.answer)
+        return fits and self._opens_like_answer(self._response_text)
+
+    def _opens_like_answer(self, text: str) -> bool:
+        opening, answer_opening = text[:_OPENING_LENGTH], self.answer[:_OPENING_LENGTH]
+        matcher = SequenceMatcher(None, answer_opening, opening, autojunk=False)
+        return matcher.ratio() >= _SIMILAR_OPENING
 
 
 def _media_type_from_source_uri(source_uri: str) -> str:
@@ -375,6 +450,7 @@ class PydanticAIChatEngine:
         pending_reasoning_id: str | None = None
         collected_reasoning: dict[str, list[str]] = {}
         emitted_text_length = 0
+        rewritten_answer_filter = _RewrittenAnswerFilter()
         citation_marker_filter = _CitationMarkerFilter()
         # 図を書かせるときは、回答の図を出す前に見直す（quri#2041 の ADR）
         review_usage = RunUsage()
@@ -399,7 +475,10 @@ class PydanticAIChatEngine:
         ) -> None:
             """event_stream_handler: reasoning/tool/text イベントをキューに送る。"""
             nonlocal pending_reasoning_id, emitted_text_length
+            called_tools: set[str] = set()
             async for event in events:
+                if isinstance(event, PartStartEvent) and isinstance(event.part, ToolCallPart):
+                    called_tools.add(event.part.tool_name)
                 match event:
                     case PartStartEvent(part=ThinkingPart() as part):
                         reasoning_id = part.id or f"reasoning_{event.index}"
@@ -413,13 +492,17 @@ class PydanticAIChatEngine:
                             collected_reasoning[pending_reasoning_id].append(delta.content_delta)
                     case PartStartEvent(part=TextPart() as part) if part.content:
                         emitted_text_length += len(part.content)
-                        filtered = citation_marker_filter.feed(part.content)
+                        filtered = citation_marker_filter.feed(
+                            rewritten_answer_filter.feed(part.content)
+                        )
                         if filtered:
                             await event_queue.put(TextDelta(content=filtered))
                     case PartDeltaEvent(delta=TextPartDelta() as delta):
                         if delta.content_delta:
                             emitted_text_length += len(delta.content_delta)
-                            filtered = citation_marker_filter.feed(delta.content_delta)
+                            filtered = citation_marker_filter.feed(
+                                rewritten_answer_filter.feed(delta.content_delta)
+                            )
                             if filtered:
                                 await event_queue.put(TextDelta(content=filtered))
                     case PartStartEvent(part=ToolCallPart() as part) if (
@@ -484,6 +567,11 @@ class PydanticAIChatEngine:
                                 output=output,
                             )
                         )
+            released = citation_marker_filter.feed(
+                rewritten_answer_filter.end_response(called_tools)
+            )
+            if released:
+                await event_queue.put(TextDelta(content=released))
 
         run_task = asyncio.create_task(
             agent.run(
@@ -531,7 +619,9 @@ class PydanticAIChatEngine:
             yield ReasoningCompleted(id=pending_reasoning_id, content=content)
 
         result = await run_task
-        final_text: str = result.output
+        final_text: str = (
+            rewritten_answer_filter.answer if rewritten_answer_filter.dropped else result.output
+        )
         answer_basis_declared = deps.used_block_ids is not None
         answer_basis_block_count = (
             len(deps.used_block_ids) if deps.used_block_ids is not None else 0

@@ -58,6 +58,7 @@ from quri_chat_core.infrastructure.pydantic_ai_engine import (
     PydanticAIChatEngine,
     record_answer_basis,
 )
+from quri_chat_core.infrastructure.trace_record import TraceRecord, TraceSink
 from tests.conftest import make_scripted_chat_model
 
 
@@ -1314,6 +1315,143 @@ class TestStreamResponseWithToolFactories:
 
         full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
         assert full_text == "".join(chunks)
+
+
+@pytest.mark.asyncio
+class TestAnswerRewrittenAfterBasis:
+    """根拠を申告する前に回答を書いたモデルが、申告の後に書く文の扱い"""
+
+    ANSWER = (
+        "勾配は、関数の値が最も速く増える向きと、その増え方の大きさを表すベクトルです。"
+        "勾配降下法では、この向きと反対に少しずつ進み、損失を小さくします。"
+    )
+
+    @staticmethod
+    def _engine(
+        *responses: str,
+        with_slides: bool = False,
+        trace_sink: TraceSink | None = None,
+        chunk_size: int = 1,
+    ) -> PydanticAIChatEngine:
+        """最後の文を除き、文を書くたびに根拠を申告するモデルのエンジンを作る"""
+
+        async def stream(
+            messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+            written = sum(isinstance(message, ModelResponse) for message in messages)
+            text = responses[written]
+            for start in range(0, len(text), chunk_size):
+                yield text[start : start + chunk_size]
+            if written == len(responses) - 1:
+                return
+            basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
+            yield {0: DeltaToolCall(name=_ANSWER_BASIS_TOOL_NAME, json_args=basis)}
+            if with_slides:
+                slides = '{"title": "勾配", "brief": "1 枚"}'
+                yield {1: DeltaToolCall(name="_make_slides", json_args=slides)}
+
+        return PydanticAIChatEngine(
+            model=FunctionModel(stream_function=stream),
+            extra_tools=[_make_slides],
+            trace_sink=trace_sink,
+        )
+
+    @staticmethod
+    async def _shown_text(engine: PydanticAIChatEngine) -> str:
+        events = [e async for e in engine.stream_response("質問", (), resolved_scope=None)]
+        return "".join(e.content for e in events if isinstance(e, TextDelta))
+
+    @pytest.mark.parametrize("chunk_size", [1, 10_000])
+    async def test_長い前置きの後に同じ書き出しで書いた全文は消さない(
+        self, chunk_size: int
+    ) -> None:
+        records: list[TraceRecord] = []
+        preamble = self.ANSWER + "順に説明します。"
+        full = preamble + "今の重みで損失を計算し、勾配を求め、逆の向きに重みを動かします。" * 5
+        engine = self._engine(preamble, full, trace_sink=records.append, chunk_size=chunk_size)
+
+        assert full in await self._shown_text(engine)
+        assert [record.answer for record in records] == [full]
+
+    async def test_書き直した回答は画面にもトレースにも出さない(self) -> None:
+        records: list[TraceRecord] = []
+        rewritten = self.ANSWER.replace("勾配は、", "勾配とは、") + "学習率が歩幅を決めます。"
+        engine = self._engine(self.ANSWER, rewritten, trace_sink=records.append)
+
+        assert await self._shown_text(engine) == self.ANSWER
+        assert [record.answer for record in records] == [self.ANSWER]
+
+    async def test_短い回答の書き直しも画面に出さない(self) -> None:
+        engine = self._engine("勾配は坂の傾きです。", "勾配とは坂の傾きです。")
+
+        assert await self._shown_text(engine) == "勾配は坂の傾きです。"
+
+    async def test_前置きの後で回答を書き直しても_前置きと回答を1回ずつ出す(self) -> None:
+        engine = self._engine("勾配を説明します。", self.ANSWER, self.ANSWER)
+
+        assert await self._shown_text(engine) == "勾配を説明します。" + self.ANSWER
+
+    async def test_書き直しを消した後でも_回答の続きは出す(self) -> None:
+        continuation = "次に、学習率の選び方です。大きすぎると発散し、小さすぎると進みません。" * 2
+        engine = self._engine(self.ANSWER, self.ANSWER, continuation)
+
+        assert await self._shown_text(engine) == self.ANSWER + continuation
+
+    async def test_長い前置きの後の回答を書き直しても_回答は1回だけ出す(self) -> None:
+        preamble = "教材を調べましたが、この内容の説明は見つかりませんでした。" * 3
+        engine = self._engine(preamble, self.ANSWER, self.ANSWER)
+
+        assert await self._shown_text(engine) == preamble + self.ANSWER
+
+    @pytest.mark.parametrize(
+        ("before_basis", "after_basis"),
+        [
+            pytest.param("勾配を説明します。", ANSWER, id="前置きの後の回答"),
+            pytest.param(
+                "正の勾配なら左へ進みます。",
+                "負の勾配なら右へ進みます。",
+                id="同じ形で書いた短い続き",
+            ),
+            pytest.param(
+                "例1: 学習率が 0.1 のとき、重みは 1.0 から 0.8 になり、損失は 1.0 から 0.64 に"
+                "減ります。この調子で進みます。",
+                "例2: 学習率が 1.1 のとき、重みは 1.0 から -1.2 になり、損失は 1.0 から 1.44 に"
+                "増えます。つまり発散します。",
+                id="同じ形で書いた次の例",
+            ),
+            pytest.param(
+                ANSWER + "重みは 2.25 になります。",
+                ANSWER + "重みは 2.75 になります。",
+                id="数字を直した回答",
+            ),
+            pytest.param(
+                ANSWER,
+                ANSWER + "学習率は、1 回に進む歩幅を決める値です。大きすぎると発散し、"
+                "小さすぎると学習が終わりません。",
+                id="同じ書き出しに説明を足した回答",
+            ),
+            pytest.param(
+                "勾配の意味を説明します。",
+                "勾配の意味は坂の傾きです。",
+                id="前置きの後の言い回しが似た短い回答",
+            ),
+            pytest.param(
+                ANSWER,
+                "次に、学習率の選び方です。大きすぎると発散し、小さすぎると進みが遅くなります。"
+                "まずは 0.001 前後から試し、損失の減り方を見て調整します。",
+                id="回答の続き",
+            ),
+        ],
+    )
+    async def test_書き直しでない文は出す(self, before_basis: str, after_basis: str) -> None:
+        engine = self._engine(before_basis, after_basis)
+
+        assert await self._shown_text(engine) == before_basis + after_basis
+
+    async def test_ほかのツールも呼んだ後の文は_結果を受けた回答なので出す(self) -> None:
+        engine = self._engine(self.ANSWER, self.ANSWER, with_slides=True)
+
+        assert await self._shown_text(engine) == self.ANSWER * 2
 
 
 @pytest.mark.asyncio
