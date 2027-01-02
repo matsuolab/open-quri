@@ -2107,6 +2107,29 @@ describe('ChatPage', () => {
       expect(Object.keys(params)).not.toContain('lecture_slug')
     })
 
+    it('回答の図の表示と保存で chat_figure_view と chat_figure_save を送信する', async () => {
+      useChatStore
+        .getState()
+        .setMessages('thread-figure', [
+          { id: 'a-1', role: 'assistant', content: '回答', timestamp: 1000 },
+        ])
+      renderChatPage('thread-figure')
+      await screen.findByText('回答')
+      const notify = lastChatScreenProps as Record<
+        'onFigureView' | 'onFigureSaved',
+        (messageId: string, kind: string) => void
+      >
+
+      notify.onFigureView('a-1', 'steps')
+      notify.onFigureSaved('a-1', 'steps')
+
+      const params = { screen_name: 'chat_thread', message_id: 'a-1', figure_kind: 'steps' }
+      expect(mockTrackEvent.mock.calls).toEqual([
+        ['chat_figure_view', params],
+        ['chat_figure_save', params],
+      ])
+    })
+
     it('スコープなしの既存スレッド送信で scope_type が none になる', async () => {
       useChatStore
         .getState()

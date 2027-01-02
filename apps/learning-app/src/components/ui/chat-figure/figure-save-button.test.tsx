@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatFigure } from './chat-figure'
 import { archiveFileName } from '@/lib/material-document'
 import { quriFigureExamples } from './chat-figure.fixtures'
+import { FigureEventsContext } from './figure-events-context'
 
 const toPng = vi.hoisted(() => vi.fn())
 vi.mock('html-to-image', () => ({ toPng }))
@@ -11,10 +12,12 @@ vi.mock('html-to-image', () => ({ toPng }))
 const PNG = 'data:image/png;base64,AAAA'
 
 describe('図を画像で保存する', () => {
+  const onSaved = vi.fn()
   let downloads: HTMLAnchorElement[]
 
   beforeEach(() => {
     downloads = []
+    onSaved.mockClear()
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
       this: HTMLAnchorElement
     ) {
@@ -28,9 +31,13 @@ describe('図を画像で保存する', () => {
     toPng.mockReset()
   })
 
-  it('保存すると、題・凡例・説明を含む図の枠を、保存のボタンを除いて PNG にする', async () => {
+  it('保存すると、題・凡例・説明を含む図の枠を、保存のボタンを除いて PNG にし、図の種類を知らせる', async () => {
     toPng.mockResolvedValue(PNG)
-    render(<ChatFigure figure={quriFigureExamples.function_plot} />)
+    render(
+      <FigureEventsContext.Provider value={{ onView: () => {}, onSaved }}>
+        <ChatFigure figure={quriFigureExamples.function_plot} />
+      </FigureEventsContext.Provider>
+    )
     const button = screen.getByRole('button', { name: '図を画像で保存' })
 
     await userEvent.click(button)
@@ -42,6 +49,7 @@ describe('図を画像で保存する', () => {
     expect(downloads.map((a) => [a.download, a.href])).toEqual([
       ['トレンドと季節性の模式図.png', PNG],
     ])
+    expect(onSaved.mock.calls).toEqual([['function_plot']])
   })
 
   it('図の枠の背景はそのままにし、半透明の所にはページの色を下に敷く', async () => {
@@ -81,13 +89,18 @@ describe('図を画像で保存する', () => {
 
   it('画像にできないときは、保存せずにダイアログで伝える', async () => {
     toPng.mockRejectedValue(new Error('canvas'))
-    render(<ChatFigure figure={quriFigureExamples.function_plot} />)
+    render(
+      <FigureEventsContext.Provider value={{ onView: () => {}, onSaved }}>
+        <ChatFigure figure={quriFigureExamples.function_plot} />
+      </FigureEventsContext.Provider>
+    )
 
     await userEvent.click(screen.getByRole('button', { name: '図を画像で保存' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('図を画像にできませんでした')).toBeInTheDocument()
     expect(downloads).toEqual([])
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('表の列がスクロールで隠れているときは、複製した図でスクロールを外して画像にし、画面の図は変えない', async () => {

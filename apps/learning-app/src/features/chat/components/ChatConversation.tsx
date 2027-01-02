@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, type ReactNode } from 'react'
+import { useState, useRef, useCallback, useMemo, type ReactNode } from 'react'
 import {
   ArrowUp,
   Check,
@@ -12,6 +12,11 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react'
+import type { QuriFigure } from '@quri/contracts/figure'
+import {
+  FigureEventsContext,
+  type FigureEvents,
+} from '@/components/ui/chat-figure/figure-events-context'
 import { ChatMarkdown } from '@/components/ui/chat-markdown'
 import { ChatMessage } from '@/components/ui/chat-message'
 import { ChatMessageActions, ChatMessageAction } from '@/components/ui/chat-message-actions'
@@ -133,6 +138,10 @@ export type ChatConversationProps = {
   onFeedback?: (messageId: string, next: 'good' | 'bad' | null) => void
   /** フィードバック保存中のメッセージ ID 集合。連打によるレースを防ぐため、該当メッセージの Good/Bad ボタンは disabled になる。 */
   pendingFeedbackMessageIds?: ReadonlySet<string>
+  /** 回答の図が画面に入ったときのコールバック */
+  onFigureView?: (messageId: string, kind: QuriFigure['kind']) => void
+  /** 回答の図を画像で保存し終えたときのコールバック */
+  onFigureSaved?: (messageId: string, kind: QuriFigure['kind']) => void
   /** ストリーミング中の処理ステータス */
   streamingStatus?: StreamingState | null
   editingMessageId?: string | null
@@ -398,6 +407,31 @@ function FeedbackButtons({
   )
 }
 
+/** 回答の本文。中の図の表示と保存を、どの回答の図かを付けて知らせる。 */
+function AnswerMarkdown({
+  messageId,
+  content,
+  onFigureView,
+  onFigureSaved,
+}: {
+  messageId: string
+  content: string
+} & Pick<ChatConversationProps, 'onFigureView' | 'onFigureSaved'>) {
+  // ストリーミング中は本文が届くたびに描き直すので、値を作り直して図まで描き直させない
+  const figureEvents = useMemo<FigureEvents>(
+    () => ({
+      onView: (kind) => onFigureView?.(messageId, kind),
+      onSaved: (kind) => onFigureSaved?.(messageId, kind),
+    }),
+    [messageId, onFigureView, onFigureSaved]
+  )
+  return (
+    <FigureEventsContext.Provider value={figureEvents}>
+      <ChatMarkdown dataImagesOnly>{content}</ChatMarkdown>
+    </FigureEventsContext.Provider>
+  )
+}
+
 function UserMessage({
   message,
   isEditing,
@@ -596,6 +630,8 @@ export function ChatConversation({
   inputPrefix,
   onFeedback,
   pendingFeedbackMessageIds,
+  onFigureView,
+  onFigureSaved,
   streamingStatus,
   editingMessageId,
   editDraft = '',
@@ -737,7 +773,12 @@ export function ChatConversation({
                       <ChatMessage key={msg.id} role={msg.role}>
                         {msg.role === 'assistant' ? (
                           <>
-                            <ChatMarkdown dataImagesOnly>{msg.content}</ChatMarkdown>
+                            <AnswerMarkdown
+                              messageId={msg.id}
+                              content={msg.content}
+                              onFigureView={onFigureView}
+                              onFigureSaved={onFigureSaved}
+                            />
                             {msg.citations && msg.citations.length > 0 && (
                               <CitationSources
                                 sources={msg.citations}

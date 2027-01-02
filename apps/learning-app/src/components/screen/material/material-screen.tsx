@@ -30,6 +30,8 @@ export type MaterialChatProps = Partial<
     | 'onCitationClick'
     | 'onFeedback'
     | 'pendingFeedbackMessageIds'
+    | 'onFigureView'
+    | 'onFigureSaved'
     | 'streamingStatus'
     | 'instructorQuestion'
     | 'instructorQuestionDetail'
