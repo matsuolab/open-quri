@@ -325,10 +325,22 @@ def test_形の整わない問題は_確かめる前に断る(
 def test_もう出した問題は_出し直さない(harness: Harness) -> None:
     harness.start()
 
-    refused = harness.start([_question("問1"), _question("問4"), _question("問5")])
+    refused = harness.start([_question("問 1"), _question("問4"), _question("問5")])
 
     assert refused["reason"] == "already_asked"
-    assert "問1" in refused["message"]
+    assert "問 1" in refused["message"]
+
+
+def test_確かめている間に同じ問題が出ていたら_二重に出さない(harness: Harness) -> None:
+    def ask_meanwhile(_question: dict[str, Any]) -> dict[str, Any]:
+        harness.review = _agree
+        harness.start()
+        return _agree(_question)
+
+    harness.review = ask_meanwhile
+
+    assert harness.start()["reason"] == "already_asked"
+    assert harness.skills()[SPLIT]["asked"] == ["問1", "問2"]
 
 
 def test_プロジェクトに入っていない会話では_始めない(tmp_path: Path) -> None:

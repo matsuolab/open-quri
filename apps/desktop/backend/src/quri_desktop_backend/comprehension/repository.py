@@ -92,8 +92,21 @@ class SkillRecord:
         return _can_do(self.answered)
 
 
+class AlreadyAskedError(Exception):
+    """プロジェクトでもう出した問題がある"""
+
+    def __init__(self, texts: Sequence[str]) -> None:
+        super().__init__(texts)
+        self.texts = texts
+
+
 class UnknownChoiceError(Exception):
     """選択肢にない位置を選んだ"""
+
+
+def same_text_key(text: str) -> str:
+    """空白の入れ方だけが違う問題文を、同じ問題と見るための鍵"""
+    return "".join(text.split())
 
 
 def _can_do(answered: Sequence[AskedQuestion]) -> bool:
@@ -137,13 +150,20 @@ class ComprehensionRepository:
         self._lock = Lock()
 
     def ask(self, thread_id: ThreadId, questions: Sequence[Question]) -> UUID:
-        """会話に理解度チェックを出す。初めての知識・スキルは、会話のプロジェクトに足す"""
+        """会話に理解度チェックを出す。初めての知識・スキルは、会話のプロジェクトに足す
+
+        Raises:
+            AlreadyAskedError: プロジェクトでもう出した問題がある場合。同じ問題への正解を、2 回に数えないため
+        """
         check_id = uuid4()
         now = datetime.now(UTC).isoformat()
         with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
             thread = self._conn.execute(
                 "SELECT id, project_id FROM threads WHERE external_id = ?", (str(thread_id.value),)
             ).fetchone()
+            if repeated := self._repeated(thread["project_id"], questions):
+                raise AlreadyAskedError(repeated)
             check = self._conn.execute(
                 "INSERT INTO comprehension_checks (external_id, thread_id, created_at) "
                 "VALUES (?, ?, ?)",
@@ -175,6 +195,15 @@ class ComprehensionRepository:
                     ),
                 )
         return check_id
+
+    def _repeated(self, project_row_id: int, questions: Sequence[Question]) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT q.text FROM check_questions q JOIN skills s ON s.id = q.skill_id "
+            "WHERE s.project_id = ?",
+            (project_row_id,),
+        ).fetchall()
+        asked = {same_text_key(row["text"]) for row in rows}
+        return [question.text for question in questions if same_text_key(question.text) in asked]
 
     def get(self, check_id: UUID) -> ComprehensionCheck | None:
         with self._lock:

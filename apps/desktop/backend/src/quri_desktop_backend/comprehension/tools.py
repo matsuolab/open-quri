@@ -16,10 +16,12 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 
 from quri_desktop_backend.comprehension.repository import (
     CORRECT_ANSWERS_TO_CAN_DO,
+    AlreadyAskedError,
     ComprehensionRepository,
     Question,
     SkillRecord,
     WrongChoice,
+    same_text_key,
 )
 from quri_desktop_backend.comprehension.review import Rejected, review_questions
 from quri_desktop_backend.project.repository import ProjectRepository
@@ -103,6 +105,14 @@ def _refusal(refused: _Refused) -> str:
             for rejected in refused.rejected
         ]
     return json.dumps(body, ensure_ascii=False)
+
+
+def _already_asked(texts: Sequence[str]) -> _Refused:
+    return _Refused(
+        "already_asked",
+        "もう出した問題があります。違う問題に替えてください: "
+        + json.dumps(list(texts), ensure_ascii=False),
+    )
 
 
 def _checked(name: str, text: str, limit: int) -> str:
@@ -198,9 +208,12 @@ class ComprehensionTools:
         """
         try:
             passed = await self._reviewed(ctx, self._drafts(questions))
+            check_id = self._repo.ask(self._thread_id, passed)
+        except AlreadyAskedError as error:
+            # 確かめている間に、同時に呼ばれたツールや、ほかの会話が同じ問題を出した
+            return _refusal(_already_asked(error.texts))
         except _Refused as refused:
             return _refusal(refused)
-        check_id = self._repo.ask(self._thread_id, passed)
         return json.dumps(
             {
                 "status": "asked",
@@ -223,22 +236,17 @@ class ComprehensionTools:
                 "invalid_questions", f"{MIN_QUESTIONS}〜{MAX_QUESTIONS} 問を渡してください。"
             )
         questions = [_to_question(question) for question in given]
-        texts = [question.text for question in questions]
-        if len(set(texts)) != len(texts):
+        if len({same_text_key(question.text) for question in questions}) != len(questions):
             raise _Refused("invalid_questions", "同じ問題が 2 つあります。")
         asked = self._asked_texts(project.id)
-        repeated = [text for text in texts if text in asked]
+        repeated = [q.text for q in questions if same_text_key(q.text) in asked]
         if repeated:
-            raise _Refused(
-                "already_asked",
-                "もう出した問題があります。違う問題に替えてください: "
-                + json.dumps(repeated, ensure_ascii=False),
-            )
+            raise _already_asked(repeated)
         return questions
 
     def _asked_texts(self, project_id: UUID) -> set[str]:
         return {
-            asked.question.text
+            same_text_key(asked.question.text)
             for record in self._repo.skills_of_project(project_id)
             for asked in record.asked
         }
