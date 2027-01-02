@@ -5,7 +5,7 @@ import { useFireOnce } from '@/lib/useFireOnce'
 const VISIBLE_RATIO = 0.5
 
 /** 画面より長い図は半分が一度に入らないので、見える量が少し変わるたびに確かめる。 */
-const THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20)
+const THRESHOLDS = Array.from({ length: 101 }, (_, i) => i / 100)
 
 function isInView(entry: IntersectionObserverEntry) {
   const screenHeight = entry.rootBounds?.height ?? window.innerHeight

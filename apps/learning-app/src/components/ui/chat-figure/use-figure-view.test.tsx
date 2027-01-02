@@ -76,6 +76,17 @@ describe('図が画面に入ったことの知らせ', () => {
     expect(thresholds).toContain(400 / 4000)
   })
 
+  it('横向きのスマホの低いチャット欄でも、画面より長い図を知らせる', () => {
+    const screenHeight = 375
+    const chatHeight = 231
+    const figureHeight = 1212
+    renderFigure()
+
+    // 見える高さはチャット欄で頭打ちになるので、画面の半分との間に threshold がないと伝わらない
+    const reported = thresholds.map((threshold) => threshold * figureHeight)
+    expect(reported.some((height) => height >= screenHeight / 2 && height <= chatHeight)).toBe(true)
+  })
+
   it('知らせる先がない所（スライドなど）では、画面に入ったかを見張らない', () => {
     render(<ChatFigure figure={quriFigureExamples.steps} />)
 
