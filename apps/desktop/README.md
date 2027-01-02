@@ -49,7 +49,7 @@ uv run --package quri-desktop-backend quri-desktop-backend generate-memory \
   --from-export /path/to/conversations.json --output /path/to/new-memory
 ```
 
-既定の保存先は`~/.quri/`です。既存ディレクトリは上書きしません。回答時の参照は未接続です。回答後の増分更新は下記の試験設定でのみ有効になります。
+既定の保存先は`~/.quri/`です。既存ディレクトリは上書きしません。教材を作るときの参照と、回答後の増分更新は、下記の試験設定でのみ有効になります。
 `--from-export`と`--output`には、ホームディレクトリ配下のパスだけを指定できます（シンボリックリンクは解決後の場所で判定）。exportは`.json`のみ読み込みます。
 ローカルDBは読み取り専用で、現在表示中の分岐だけを取得します。
 exportは`external_id`（UUID）、`title`、`messages`を持つ会話の配列です。
@@ -103,7 +103,15 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 モデルの失敗・キャンセル後は、配信済みの版に限って次のHTTP応答完了時に再試行します。同じ版は3回の失敗で自動再試行を停止し、仕事は保持します。
 失敗回数はDBに保存するため再起動後も維持し、新しい発言・編集による版の更新でリセットします。キャンセルは失敗回数に含めません。
 別のGET・チャットの完了では、配信中の版を解禁しません。会話取得後にも版と世代番号を再確認し、生成中の追記を消しません。
-更新失敗はログへ記録し、配信済みの回答は失敗にしません。メモリを使った回答生成は行いません。
+更新失敗はログへ記録し、配信済みの回答は失敗にしません。
+
+### 教材を作るときの参照
+
+同じ試験設定を有効にすると、AI は教材（スライド、HTML、テキスト）を新しく作る前に、ツール（`read_learning_memory`）で`memory.md`を読み、
+索引から関係する詳細を選んで読みます。つまずいた所は丁寧に、自分の言葉で説明できた所は短くするなど、教材の中身を合わせます。
+
+メモリは質問と説明の記録で、理解度の評価は持ちません。そのため、説明を受けただけの点を理解済みとは扱わないよう指示しています。
+メモリがまだないときと読めなかったときは、メモリを使わずに教材を作ります。教材以外の回答での参照は未実装です。
 
 ### 保護と未実装の範囲
 
@@ -136,6 +144,7 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 | タイトル（必須） | project の `title` | `/v1/projects`、DB の `projects`・`project_proposals` の表 |
 | ゴール（プロジェクト全体で到達したい状態。任意。個々の知識やスキルの「学習目標」とは呼び分ける） | project の `goal` | 同上 |
 | 説明（背景、前提知識、制約、方針などを書いた Markdown。任意） | project の `description` | 同上 |
+| 学習メモリ（これまでの会話をまとめた、プロジェクトをまたぐ記録。画面には出ない） | learning memory（保存と更新のコードでは memory） | `~/.quri/`、`MemoryRepository`、`read_learning_memory` |
 | チャット | thread（文書とコメントでは「会話」） | `/v1/threads`、`/v1/projects/{project_id}/threads` |
 
 ## 起動

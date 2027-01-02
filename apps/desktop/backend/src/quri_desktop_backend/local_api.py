@@ -61,6 +61,7 @@ from quri_desktop_backend.markdown.tools import (
 from quri_desktop_backend.memory_background import MemoryAfterResponse, MemoryJobs, record_delivery
 from quri_desktop_backend.memory_source import read_repository
 from quri_desktop_backend.memory_store import MemoryRepository
+from quri_desktop_backend.memory_tools import LEARNING_MEMORY_INSTRUCTIONS, learning_memory_tools
 from quri_desktop_backend.memory_update import update_memory
 from quri_desktop_backend.project.api import router as projects_router
 from quri_desktop_backend.project.proposals import ProposalRepository
@@ -120,12 +121,19 @@ USAGE_LIMITS = UsageLimits(request_limit=30, tool_calls_limit=24)
 
 
 def create_chat_engine(
-    model: Model, *, shared_tools: Sequence[Tool], project_tools: Sequence[Tool]
+    model: Model,
+    *,
+    shared_tools: Sequence[Tool],
+    project_tools: Sequence[Tool],
+    learning_memory: MemoryRepository | None = None,
 ) -> PydanticAIChatEngine:
+    """learning_memory を渡すと、教材を作る前に AI が学習メモリを読む"""
+    memory_tools = [] if learning_memory is None else learning_memory_tools(learning_memory)
+    memory_instructions = "" if learning_memory is None else f"{LEARNING_MEMORY_INSTRUCTIONS}\n"
     return PydanticAIChatEngine(
         model=model,
         usage_limits=USAGE_LIMITS,
-        extra_tools=[*project_tools, *shared_tools],
+        extra_tools=[*project_tools, *memory_tools, *shared_tools],
         visible_tool_names=(
             *VISIBLE_PROJECT_TOOLS,
             *VISIBLE_SLIDE_TOOLS,
@@ -134,6 +142,7 @@ def create_chat_engine(
         ),
         extra_instructions=(
             f"{PROJECT_INSTRUCTIONS}\n"
+            f"{memory_instructions}"
             f"{SLIDES_INSTRUCTIONS}\n{HTML_INSTRUCTIONS}\n{MARKDOWN_INSTRUCTIONS}\n"
             f"{LOCAL_FILES_INSTRUCTIONS}"
         ),
@@ -230,6 +239,12 @@ def create_local_api(
         *local_file_tools(folders=local_folders),
     ]
 
+    memory_repository = (
+        None
+        if memory_destination is None
+        else MemoryRepository(memory_destination, base=Path.home())
+    )
+
     def engine_for(thread_id: ThreadId) -> ChatEngine:
         return ConnectedChatEngine(
             current_model,
@@ -239,6 +254,7 @@ def create_local_api(
                 project_tools=project_tools(
                     repo=project_repo, proposals=proposal_repo, thread_id=thread_id
                 ),
+                learning_memory=memory_repository,
             ),
             on_answer_failure,
         )
@@ -256,10 +272,9 @@ def create_local_api(
         )
 
     app.state.thread_repo = thread_repo
-    use_case = ChatUseCase if memory_destination is None else MemoryChatUseCase
+    use_case = ChatUseCase if memory_repository is None else MemoryChatUseCase
     app.state.chat_use_case = use_case(thread_repo, engine_for, CloudScopeResolver(cloud_get))
-    if memory_destination is not None:
-        memory_repository = MemoryRepository(memory_destination, base=Path.home())
+    if memory_repository is not None:
 
         async def process(thread_id, revision):
             conversations = await read_repository(thread_repo, SINGLE_USER, thread_ids=(thread_id,))
