@@ -149,6 +149,18 @@ export const 箇条書き: Story = {
   },
 }
 
+/** 出典などの外部のリンクを押しても、読んでいたスライドを離れずに、別のタブで開く。 */
+export const リンク: Story = {
+  args: {
+    markdown: `---\nmarp: true\ntheme: meridian\n---\n\n## リストの使い方\n\n[公式のチュートリアル](https://docs.python.org/ja/3/tutorial/)で、例を動かしながら確かめる。\n\n*出典: [Python のドキュメント](https://docs.python.org/ja/3/)*\n`,
+  },
+  play: async ({ canvas }) => {
+    for (const name of ['公式のチュートリアル', 'Python のドキュメント']) {
+      await expect(canvas.getByRole('link', { name })).toHaveAttribute('target', '_blank')
+    }
+  },
+}
+
 const clippedPlot = JSON.stringify({
   kind: 'function_plot',
   title: '範囲の外まで続く線',

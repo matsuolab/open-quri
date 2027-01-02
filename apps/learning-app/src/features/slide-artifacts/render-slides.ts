@@ -57,6 +57,15 @@ function removeOutsideReferences(root: DocumentFragment): void {
   }
 }
 
+/** 外部のリンクを別のタブで開かせる。デスクトップ版は画面を外へ移らせないので、同じタブのままでは押しても開かない */
+function openOutsideLinksInNewTab(root: DocumentFragment): void {
+  for (const link of root.querySelectorAll('a')) {
+    if (!['http:', 'https:'].includes(link.protocol)) continue
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+  }
+}
+
 /** Marp の原稿をスライドごとの HTML に分け、quri-figure のコードブロックを図の置き場所に置き換える。形式に合わない図はチャットと同じく出さない */
 export function renderSlides(markdown: string): RenderedDeck {
   const { html } = createMarp().render(markdown)
@@ -64,6 +73,7 @@ export function renderSlides(markdown: string): RenderedDeck {
   const template = document.createElement('template')
   template.innerHTML = html
   removeOutsideReferences(template.content)
+  openOutsideLinksInNewTab(template.content)
   const slides = [...template.content.querySelectorAll<HTMLElement>('.marpit > section')].map(
     (section) => {
       const figures: QuriFigure[] = []
