@@ -1,0 +1,139 @@
+name: AI review
+
+# qero ラベルの PR を、非公開の情報に届かない使い捨てのランナーでレビューする
+on:
+  pull_request:
+    types: [labeled, opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    name: Review
+    # PR の文面と差分は書いた人の入力なので fork は外し、ほかのラベルが付いたときはやり直さない
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      contains(github.event.pull_request.labels.*.name, 'qero') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'qero')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # push が続いたときは古いレビューを取り消し、最新のコミットだけをレビューする
+    concurrency:
+      group: ai-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    # コードは読むだけにする。push もマージもできない。
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # PR が書き換えた指示やスキルでレビューしないよう、エージェントが読み込むファイルを base の内容に戻す
+      - name: Use the review criteria of the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          LOADED: ^(\.claude|\.agents)/|^\.mcp\.json$|(^|/)CLAUDE(\.local)?\.md$
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_SHA"
+          git ls-files -z | grep -zE "$LOADED" | xargs -0 -r rm -f
+          git ls-tree -r -z --name-only "$BASE_SHA" | grep -zE "$LOADED" | xargs -0 -r git checkout --quiet "$BASE_SHA" --
+
+      # claude-code-action 経由の利用は組織のプロモーションクレジットの対象外なので、Agent SDK を直接呼ぶ
+      - name: Review
+        env:
+          # 鍵を置かず、このジョブの OIDC トークンを短命なトークンに引き換える。ID は認証情報ではない
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # このジョブの permissions で範囲が決まるトークンを gh に渡す
+          GH_TOKEN: ${{ github.token }}
+          PROMPT: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request by following `.claude/skills/pr-review/SKILL.md`.
+
+            This run is unattended, so read the skill with these changes:
+
+            - Do not ask for confirmation before posting.
+            - After adding every inline thread to the pending review, submit it yourself with the
+              `submitPullRequestReview` mutation and `event: COMMENT`. Never submit with `APPROVE`
+              or `REQUEST_CHANGES`.
+            - Start the review body with `APPROVE: <reason>` or `REQUEST_CHANGES: <reason>`.
+            - Review as one agent. Do not use subagents.
+            - Do not re-run tests or linters that CI already ran. Read the check runs of the head
+              commit instead.
+            - If this workflow already reviewed the pull request, check whether the earlier findings
+              were addressed and do not repeat the ones that were.
+            - Do not edit files, push commits, merge, close, or change labels.
+        run: |
+          export ANTHROPIC_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/identity-token"
+          write_identity_token() {
+            curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.new"
+            mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.new" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          }
+          write_identity_token
+          # OIDC トークンは数分で切れるので、長いレビューの途中で引き換え直せるよう書き直し続ける
+          (while sleep 240; do write_identity_token; done) &
+          trap 'kill $!' EXIT
+          pip install --quiet claude-agent-sdk==0.2.205
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          import anyio
+          from claude_agent_sdk import (
+              AssistantMessage,
+              ClaudeAgentOptions,
+              ResultMessage,
+              SystemMessage,
+              TextBlock,
+              ToolUseBlock,
+              query,
+          )
+
+          # 既定では CLAUDE.md もスキルも読み込まれないので、Claude Code と同じ読み込み方を明示する
+          OPTIONS = ClaudeAgentOptions(
+              model="claude-sonnet-5-6",
+              system_prompt={"type": "preset", "preset": "claude_code"},
+              setting_sources=["project"],
+              allowed_tools=[
+                  "Skill",
+                  "Read",
+                  "Grep",
+                  "Glob",
+                  "Bash(gh pr view:*)",
+                  "Bash(gh pr diff:*)",
+                  "Bash(gh api:*)",
+              ],
+              # サブエージェントは 1 件のレビューで費用が跳ね上がるので禁じる
+              disallowed_tools=["Agent"],
+          )
+
+
+          async def main() -> int:
+              async for message in query(prompt=os.environ["PROMPT"], options=OPTIONS):
+                  if isinstance(message, SystemMessage) and message.subtype == "init":
+                      print("skills:", message.data.get("skills"))
+                  elif isinstance(message, AssistantMessage):
+                      for block in message.content:
+                          if isinstance(block, TextBlock):
+                              print(block.text)
+                          elif isinstance(block, ToolUseBlock):
+                              print(f"[{block.name}]", json.dumps(block.input, ensure_ascii=False))
+                  elif isinstance(message, ResultMessage):
+                      print("result:", message.result)
+                      print("turns:", message.num_turns, "cost_usd:", message.total_cost_usd)
+                      return 1 if message.is_error else 0
+              return 1
+
+
+          sys.exit(anyio.run(main))
+          PY
