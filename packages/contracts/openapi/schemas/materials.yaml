@@ -68,7 +68,7 @@ MaterialBase:
       $ref: '#/MaterialDocumentSummary'
       description: |
         通常閲覧で実際に選択されたドキュメント。`document_type` / `file_type` / `content_url` など
-        ドキュメントごとに決まる値は、すべてこのドキュメントのものを指す。
+        ドキュメントごとに決まる値は、`google_drive_file_id` を除き、すべてこのドキュメントのものを指す。
         設定言語の版でないことは、`document.locale` と設定言語の比較で判別できる。
         旧サーバーでは省略される。
 MaterialDetail:
@@ -114,7 +114,10 @@ MaterialDetail:
           description: |
             ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
             受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-            ノートブック以外・未紐づけの場合は null。
+            通常閲覧で選ばれたドキュメントによって、次のように決まる。
+            - ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID
+            - ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null
+            - ノートブック以外の場合: null
           example: 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
 MaterialListItem:
   allOf:
@@ -152,7 +155,10 @@ MaterialListItem:
           description: |
             ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
             受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-            ノートブック以外・未紐づけの場合は null。
+            通常閲覧で選ばれたドキュメントによって、次のように決まる。
+            - ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID
+            - ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null
+            - ノートブック以外の場合: null
           example: 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
         lecture_title:
           type: string
