@@ -390,4 +390,24 @@ describe('ToolStepCollapsible のプロジェクトのツール', () => {
 
     expect(screen.getByText('提案 proposal-1')).toBeInTheDocument()
   })
+
+  it('理解度チェックを出したら、答えられるカードを出し、作っている間はそのことを出す', () => {
+    const step = projectStep('start_comprehension_check', { status: 'asked', check_id: 'check-1' })
+    const platform = {
+      ComprehensionCheck: ({ checkId }: { checkId: string }) => <p>チェック {checkId}</p>,
+    }
+    const { rerender } = render(
+      <PlatformProvider value={platform}>
+        <ToolStepCollapsible step={{ ...step, status: 'running', output: undefined }} />
+      </PlatformProvider>
+    )
+    expect(screen.getByText('問題を作っています...')).toBeInTheDocument()
+
+    rerender(
+      <PlatformProvider value={platform}>
+        <ToolStepCollapsible step={step} />
+      </PlatformProvider>
+    )
+    expect(screen.getByText('チェック check-1')).toBeInTheDocument()
+  })
 })

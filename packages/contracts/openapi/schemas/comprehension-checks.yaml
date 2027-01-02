@@ -1,0 +1,111 @@
+# 学ぶ人が知識・スキルを身に付けているかを、会話の中で問題を出して確かめるもの
+ComprehensionCheck:
+  type: object
+  required:
+    - id
+    - questions
+    - skills
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 理解度チェックの ID
+    questions:
+      type: array
+      minItems: 1
+      description: 出した問題（出した順）
+      items:
+        $ref: '#/CheckQuestion'
+    skills:
+      type: array
+      minItems: 1
+      description: このチェックで確かめる知識・スキルと、このチェックの回答までで決まる状態。後のチェックの回答では変わらない
+      items:
+        $ref: '#/CheckedSkill'
+CheckQuestion:
+  type: object
+  required:
+    - id
+    - text
+    - choices
+    - answer
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 問題の ID
+    text:
+      type: string
+      description: 問題文
+      example: 手元のデータを学習用と検証用に分けるのは、何を知るためですか？
+    choices:
+      type: array
+      minItems: 3
+      description: 選択肢（見せる順）。「分からない」は含まない
+      items:
+        type: string
+      example:
+        - 学習にかかる時間
+        - 学習に使っていないデータでの性能
+        - 必要なデータの量
+    answer:
+      anyOf:
+        - $ref: '#/CheckAnswer'
+        - type: 'null'
+      description: 学ぶ人の回答と、正解と解説。まだ答えていなければ null
+CheckAnswer:
+  type: object
+  required:
+    - selected
+    - correct
+    - explanation
+  properties:
+    selected:
+      type:
+        - integer
+        - 'null'
+      minimum: 0
+      description: 選んだ選択肢の位置（0 から）。「分からない」と答えたなら null
+      example: 0
+    correct:
+      type: integer
+      minimum: 0
+      description: 正しい選択肢の位置（0 から）
+      example: 1
+    explanation:
+      type: string
+      description: 解説
+      example: 使っていないデータで測ると、初めて見るデータでの性能が分かります。
+CheckedSkill:
+  type: object
+  required:
+    - id
+    - name
+    - status
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 知識・スキルの ID
+    name:
+      type: string
+      description: 「〜できる」の形の名前
+      example: データを学習用と検証用に分ける理由を説明できる
+    status:
+      type: string
+      enum:
+        - can_do
+        - not_yet
+      description: can_do（できた）は、最後の 2 つの回答がどちらも正解。それ以外は not_yet（まだ）
+AnswerCheckQuestionRequest:
+  type: object
+  required:
+    - selected
+  properties:
+    selected:
+      type:
+        - integer
+        - 'null'
+      minimum: 0
+      description: 選んだ選択肢の位置（0 から）。「分からない」なら null
+      example: 1

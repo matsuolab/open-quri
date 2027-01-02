@@ -37,6 +37,17 @@ class AcceptProjectProposalRequest(BaseModel):
     ]
 
 
+class AnswerCheckQuestionRequest(BaseModel):
+    selected: Annotated[
+        int | None,
+        Field(
+            description="選んだ選択肢の位置（0 から）。「分からない」なら null",
+            examples=[1],
+            ge=0,
+        ),
+    ]
+
+
 class Kind(StrEnum):
     html = "html"
 
@@ -109,6 +120,51 @@ class ArtifactKind(StrEnum):
     markdown = "markdown"
 
 
+class Status(StrEnum):
+    can_do = "can_do"
+    not_yet = "not_yet"
+
+
+class CheckedSkill(BaseModel):
+    id: Annotated[UUID, Field(description="知識・スキルの ID")]
+    name: Annotated[
+        str,
+        Field(
+            description="「〜できる」の形の名前",
+            examples=["データを学習用と検証用に分ける理由を説明できる"],
+        ),
+    ]
+    status: Annotated[
+        Status,
+        Field(
+            description="can_do（できた）は、最後の 2 つの回答がどちらも正解。それ以外は not_yet（まだ）"
+        ),
+    ]
+
+
+class CheckAnswer(BaseModel):
+    selected: Annotated[
+        int | None,
+        Field(
+            description="選んだ選択肢の位置（0 から）。「分からない」と答えたなら null",
+            examples=[0],
+            ge=0,
+        ),
+    ]
+    correct: Annotated[
+        int, Field(description="正しい選択肢の位置（0 から）", examples=[1], ge=0)
+    ]
+    explanation: Annotated[
+        str,
+        Field(
+            description="解説",
+            examples=[
+                "使っていないデータで測ると、初めて見るデータでの性能が分かります。"
+            ],
+        ),
+    ]
+
+
 class CreateProjectThreadRequest(BaseModel):
     message: Annotated[
         str,
@@ -148,11 +204,11 @@ class ProjectThread(BaseModel):
     ]
 
 
-class Status(StrEnum):
+class Status1(StrEnum):
     accepted = "accepted"
 
 
-class Status1(StrEnum):
+class Status2(StrEnum):
     open = "open"
     dismissed = "dismissed"
     closed = "closed"
@@ -217,6 +273,35 @@ class ArtifactListItem(BaseModel):
     title: Annotated[str, Field(description="教材の題", examples=["二分探索のしくみ"])]
     updated_at: Annotated[
         AwareDatetime, Field(description="最新のチェックポイントを保存した日時")
+    ]
+
+
+class CheckQuestion(BaseModel):
+    id: Annotated[UUID, Field(description="問題の ID")]
+    text: Annotated[
+        str,
+        Field(
+            description="問題文",
+            examples=["手元のデータを学習用と検証用に分けるのは、何を知るためですか？"],
+        ),
+    ]
+    choices: Annotated[
+        list[str],
+        Field(
+            description="選択肢（見せる順）。「分からない」は含まない",
+            examples=[
+                [
+                    "学習にかかる時間",
+                    "学習に使っていないデータでの性能",
+                    "必要なデータの量",
+                ]
+            ],
+            min_length=3,
+        ),
+    ]
+    answer: Annotated[
+        CheckAnswer | None,
+        Field(description="学ぶ人の回答と、正解と解説。まだ答えていなければ null"),
     ]
 
 
@@ -299,6 +384,20 @@ class ArtifactListResponse(BaseModel):
     items: Annotated[
         list[ArtifactListItem],
         Field(description="教材の一覧（新しく作った・直した順）"),
+    ]
+
+
+class ComprehensionCheck(BaseModel):
+    id: Annotated[UUID, Field(description="理解度チェックの ID")]
+    questions: Annotated[
+        list[CheckQuestion], Field(description="出した問題（出した順）", min_length=1)
+    ]
+    skills: Annotated[
+        list[CheckedSkill],
+        Field(
+            description="このチェックで確かめる知識・スキルと、このチェックの回答までで決まる状態。後のチェックの回答では変わらない",
+            min_length=1,
+        ),
     ]
 
 

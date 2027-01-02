@@ -15,6 +15,7 @@ import { usePlatform, type Platform } from '@/lib/platform'
 import type { ToolStep } from '../stores/chatStore'
 import { getToolLabel } from './tool-labels'
 import { ARTIFACTS, artifactToolOf, writtenArtifactOf } from './tool-artifact'
+import { comprehensionCheckIdOf } from './tool-comprehension-check'
 import { projectProposalIdOf, projectToolOf, savedProjectIdOf } from './tool-project'
 import { toolResultOf } from './tool-result'
 
@@ -50,15 +51,14 @@ export type ToolStepCollapsibleProps = {
   step: ToolStep
 }
 
-/** 終わった提案は、返事のできるカードで出す。カードのない場所と、そのほかのツールは、したことを 1 行で出す */
+/** 終わった提案と理解度チェックは、返事や回答のできるカードで出す。カードのない場所と、そのほかのツールは、したことを 1 行で出す */
 export function ToolStepCollapsible({ step }: Readonly<ToolStepCollapsibleProps>) {
-  const { ProjectProposal } = usePlatform()
+  const { ProjectProposal, ComprehensionCheck } = usePlatform()
   const proposalId = projectProposalIdOf(step)
-  return proposalId !== null && ProjectProposal ? (
-    <ProjectProposal proposalId={proposalId} />
-  ) : (
-    <ToolStepRow step={step} />
-  )
+  if (proposalId !== null && ProjectProposal) return <ProjectProposal proposalId={proposalId} />
+  const checkId = comprehensionCheckIdOf(step)
+  if (checkId !== null && ComprehensionCheck) return <ComprehensionCheck checkId={checkId} />
+  return <ToolStepRow step={step} />
 }
 
 function ToolStepRow({ step }: Readonly<ToolStepCollapsibleProps>) {

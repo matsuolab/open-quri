@@ -136,6 +136,9 @@ uv run --package quri-desktop-backend quri-desktop-backend update-memory \
 | タイトル（必須） | project の `title` | `/v1/projects`、DB の `projects`・`project_proposals` の表 |
 | ゴール（プロジェクト全体で到達したい状態。任意。個々の知識やスキルの「学習目標」とは呼び分ける） | project の `goal` | 同上 |
 | 説明（背景、前提知識、制約、方針などを書いた Markdown。任意） | project の `description` | 同上 |
+| 理解度チェック（AI がチャットに出す、選択式の問題のまとまり。Web 版の講義の「理解度チェック」は quiz で、別のもの） | comprehension check | `/v1/comprehension-checks`、DB の `comprehension_checks`・`check_questions`・`check_answers` の表、`start_comprehension_check`、`ComprehensionCheck` |
+| 知識・スキル（「〜できる」の形の名前で、プロジェクトごとに持つ） | skill | DB の `skills` の表、`read_skills` |
+| できた・まだ（最後の 2 つの回答がどちらも正解なら「できた」） | `can_do`・`not_yet`。保存せず、回答から毎回求める | `/v1/comprehension-checks` の `skills[].status`、`read_skills` |
 | チャット | thread（文書とコメントでは「会話」） | `/v1/threads`、`/v1/projects/{project_id}/threads` |
 
 ## 起動

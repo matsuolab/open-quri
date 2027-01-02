@@ -68,7 +68,7 @@ def _answer(loads: list[str], tmp_path: Path) -> tuple[str, list[Any], str]:
             *markdown_tools(repo=ArtifactRepository(tmp_path, kind=MARKDOWN)),
             *local_file_tools(folders=LocalFolders(tmp_path / "local-folders.json")),
         ],
-        project_tools=[],
+        thread_tools=[],
     )
 
     async def collect() -> list[Any]:

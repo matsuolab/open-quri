@@ -18,6 +18,8 @@ export interface Platform {
   openProject?: (projectId: string) => void
   /** AI がチャットに出したプロジェクトの提案。学ぶ人が返事をする */
   ProjectProposal?: ComponentType<{ proposalId: string }>
+  /** AI がチャットに出した理解度チェック。学ぶ人が問題に答える */
+  ComprehensionCheck?: ComponentType<{ checkId: string }>
   /** AI がプロジェクトを提案した・変えた（一覧と画面と、前の提案を読み直す） */
   projectsChanged?: () => void
 }

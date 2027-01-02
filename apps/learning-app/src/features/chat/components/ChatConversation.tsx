@@ -48,6 +48,7 @@ import { InstructorQuestionCoachmark } from './InstructorQuestionCoachmark'
 import { InstructorQuestionPopover } from './InstructorQuestionPopover'
 import { StreamingStatus } from './streaming-status'
 import { ThoughtStepCollapsible } from './thought-step-collapsible'
+import { isWithheldCheck } from './tool-comprehension-check'
 import { shownSteps } from './tool-project'
 import { ToolStepCollapsible } from './tool-step-collapsible'
 import type {
@@ -528,9 +529,10 @@ function AnswerSteps({
   steps,
   className,
 }: Readonly<{ steps: readonly TraceStepItem[]; className?: string }>) {
+  const shown = shownSteps(steps).filter((step) => !isWithheldCheck(step))
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      {shownSteps(steps).map((step, i) =>
+      {shown.map((step, i) =>
         step.type === 'thought' ? (
           <ThoughtStepCollapsible key={`thought-${i}`} content={step.content} />
         ) : (

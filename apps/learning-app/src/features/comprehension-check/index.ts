@@ -1,1 +1,1 @@
-export { ComprehensionCheck } from './components/ComprehensionCheck'
+export { ComprehensionCheckCard } from './components/ComprehensionCheckCard'

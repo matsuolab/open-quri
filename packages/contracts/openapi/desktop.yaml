@@ -16,6 +16,8 @@ tags:
     description: 手元の教材API（試作）。スライド・HTML教材・テキスト教材を、種類によらず同じ入口から読む
   - name: projects
     description: プロジェクトAPI。学ぶ人がゴールに向けて取り組む学習のまとまりで、タイトル・ゴール・説明を持ち、会話が属する
+  - name: comprehension-checks
+    description: 理解度チェックAPI。AI が会話の中に出した問題に学ぶ人が答え、知識・スキルごとに「できた」「まだ」を記録する
 paths:
   /v1/artifacts:
     get:
@@ -351,16 +353,109 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       x-authz-gate: none
       x-authz-filter: none
+  /v1/comprehension-checks/{check_id}:
+    get:
+      operationId: getComprehensionCheck
+      summary: 理解度チェックを取得する
+      description: |
+        AI が会話の中に出した理解度チェックの、問題と、学ぶ人の回答と、知識・スキルの状態を返す。正解と解説は、答えた問題にだけ付く。
+      tags:
+        - comprehension-checks
+      security: []
+      parameters:
+        - name: check_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 理解度チェックの ID
+      responses:
+        '200':
+          description: 理解度チェックの今の状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComprehensionCheck'
+        '404':
+          description: 指定された理解度チェックが存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: check_id が UUID でない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-authz-gate: none
+      x-authz-filter: none
+  /v1/comprehension-checks/{check_id}/questions/{question_id}/answer:
+    post:
+      operationId: answerCheckQuestion
+      summary: 理解度チェックの問題に答える
+      description: |
+        回答を記録し、正解と解説の付いた、今の状態を返す。もう答えた問題なら、送った回答を使わずに、今の状態を返す。
+      tags:
+        - comprehension-checks
+      security: []
+      parameters:
+        - name: check_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 理解度チェックの ID
+        - name: question_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: 問題の ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerCheckQuestionRequest'
+      responses:
+        '200':
+          description: 理解度チェックの今の状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComprehensionCheck'
+        '404':
+          description: 指定された理解度チェックが存在しないか、その中に問題がない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: ID が UUID でない、または selected がない、整数でも null でもない、もしくは選択肢の位置でない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-authz-gate: none
+      x-authz-filter: none
 components:
   schemas:
     AcceptProjectProposalRequest:
       $ref: schemas/projects.yaml#/AcceptProjectProposalRequest
+    AnswerCheckQuestionRequest:
+      $ref: schemas/comprehension-checks.yaml#/AnswerCheckQuestionRequest
     Artifact:
       $ref: schemas/artifacts.yaml#/Artifact
     ArtifactCheckpoint:
       $ref: schemas/artifacts.yaml#/ArtifactCheckpoint
     ArtifactListResponse:
       $ref: schemas/artifacts.yaml#/ArtifactListResponse
+    ComprehensionCheck:
+      $ref: schemas/comprehension-checks.yaml#/ComprehensionCheck
     CreateProjectThreadRequest:
       $ref: schemas/projects.yaml#/CreateProjectThreadRequest
     CreateProjectThreadResponse:

@@ -74,6 +74,7 @@ describe("バックエンドへの要求", () => {
     "/v1/projects",
     "/v1/projects/p/threads",
     "/v1/project-proposals/p/accept",
+    "/v1/comprehension-checks/c/questions/q/answer",
   ])("%s は、クラウドへ送らず手元のバックエンドに渡す", async (path) => {
     netFetch.mockClear();
     const request = vi.fn<Backend["request"]>((_method, _params, onEvent) => {
