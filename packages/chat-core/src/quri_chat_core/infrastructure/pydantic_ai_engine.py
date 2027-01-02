@@ -162,7 +162,7 @@ _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
 
 _OPENING_LENGTH = 60
 _SIMILAR_OPENING = 0.5
-# 実際の書き直しは 0.81 以上、同じ形で書いた別の例は 0.75 以下だった
+# 実際の書き直しはほとんどが 0.81 以上、同じ形で書いた別の例は 0.75 以下だった
 _REWRITE_OVERLAP = 0.8
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
