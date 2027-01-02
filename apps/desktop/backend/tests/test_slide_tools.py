@@ -256,6 +256,16 @@ def test_書き方には図の形式を含めず_使う種類の書き方だけ�
     assert "`figure-<種類>`" in guide
 
 
+def test_スライドの書き方も_処理の流れにはstackでなくstepsを勧める(
+    repo: ArtifactRepository,
+) -> None:
+    # 図の種類の一覧と食い違うと、どちらに従うかが決まらない
+    guide = _tools(repo)["read_slide_artifact_guide"]()
+
+    assert "`steps`: 順番のある手順や、処理の流れ" in guide
+    assert "手順や処理の流れには使わない（`steps`）" in guide
+
+
 def test_ないスライドを指したときは変えずに断る(repo: ArtifactRepository) -> None:
     tools = _tools(repo)
 

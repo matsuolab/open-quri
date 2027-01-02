@@ -146,6 +146,10 @@ class TestFigureCapabilities:
         assert "attention weights" in (CAPABILITIES[figure_capability_id("grid")].description or "")
         assert "self-attention connects" not in _instructions("neural_network")
 
+    def test_本文にある2から3個の数字を並べるだけの棒グラフは描かせない(self) -> None:
+        description = CAPABILITIES[figure_capability_id("bars")].description or ""
+        assert "Not for two or three numbers the text already gives" in description
+
     def test_計算の途中の値は1枚の表にまとめさせる(self) -> None:
         # 工程ごとに表を分けると表の上限の 3 枚を超え、図が描かれずに消える
         assert "Put all the values in between in one table" in _instructions("grid")

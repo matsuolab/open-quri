@@ -90,7 +90,7 @@ _FIGURE_KINDS = (
     ),
     _FigureKind(
         kind="bars",
-        description="comparing quantities of separate items, such as the probability of each candidate or the count of each class.",
+        description="comparing quantities of separate items, such as the probability of each candidate or the count of each class. Not for two or three numbers the text already gives.",
         how_to_write="""{"kind": "bars", "title": "...", "caption": "...", "y": {"label": "..."}, "items": [{"label": "...", "value": 4, "emphasis": true}]}
 - At most 12 bars. Use "y": {"label": "...", "log": true} when the values differ by orders of magnitude; then every value must be above 0.""",
     ),
