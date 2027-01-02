@@ -15,7 +15,7 @@ export function AiDataNote({ defaultOpen }: Readonly<AiDataNoteProps>) {
       <CollapsibleContent>
         <ul className="mt-2 flex list-disc flex-col gap-1 ps-5 text-xs leading-relaxed text-secondary-foreground">
           <li>
-            質問と会話、開いている講座と講義の名前、AIが答えるために読んだ教材、プロジェクト、手元のファイルなどの内容は、OpenAIに送られます。
+            質問と会話、開いている講座と講義の名前、AIが答えるために読んだ教材、プロジェクト、理解度チェックの結果、手元のファイルなどの内容は、OpenAIに送られます。
           </li>
           <li>
             {

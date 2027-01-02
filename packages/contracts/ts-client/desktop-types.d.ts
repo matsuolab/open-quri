@@ -185,6 +185,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/comprehension-checks/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 理解度チェックを取得する
+         * @description AI が会話の中に出した理解度チェックの、問題と、学ぶ人の回答と、知識・スキルの状態を返す。正解と解説は、答えた問題にだけ付く。
+         */
+        get: operations["getComprehensionCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/comprehension-checks/{check_id}/questions/{question_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 理解度チェックの問題に答える
+         * @description 回答を記録し、正解と解説の付いた、今の状態を返す。もう答えた問題なら、送った回答を使わずに、今の状態を返す。
+         */
+        post: operations["answerCheckQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -209,11 +249,29 @@ export interface components {
              */
             description: string | null;
         };
+        AnswerCheckQuestionRequest: {
+            /**
+             * @description 選んだ選択肢の位置（0 から）。「分からない」なら null
+             * @example 1
+             */
+            selected: number | null;
+        };
         Artifact: components["schemas"]["SlidesArtifact"] | components["schemas"]["HtmlArtifact"] | components["schemas"]["MarkdownArtifact"];
         ArtifactCheckpoint: components["schemas"]["SlidesArtifactCheckpoint"] | components["schemas"]["HtmlArtifactCheckpoint"] | components["schemas"]["MarkdownArtifactCheckpoint"];
         ArtifactListResponse: {
             /** @description 教材の一覧（新しく作った・直した順） */
             items: components["schemas"]["ArtifactListItem"][];
+        };
+        ComprehensionCheck: {
+            /**
+             * Format: uuid
+             * @description 理解度チェックの ID
+             */
+            id: string;
+            /** @description 出した問題（出した順） */
+            questions: components["schemas"]["CheckQuestion"][];
+            /** @description このチェックで確かめる知識・スキルと、このチェックの回答までで決まる状態。後のチェックの回答では変わらない */
+            skills: components["schemas"]["CheckedSkill"][];
         };
         CreateProjectThreadRequest: {
             /**
@@ -478,6 +536,63 @@ export interface components {
              * @enum {string}
              */
             status: "accepted";
+        };
+        CheckAnswer: {
+            /**
+             * @description 選んだ選択肢の位置（0 から）。「分からない」と答えたなら null
+             * @example 0
+             */
+            selected: number | null;
+            /**
+             * @description 正しい選択肢の位置（0 から）
+             * @example 1
+             */
+            correct: number;
+            /**
+             * @description 解説
+             * @example 使っていないデータで測ると、初めて見るデータでの性能が分かります。
+             */
+            explanation: string;
+        };
+        CheckQuestion: {
+            /**
+             * Format: uuid
+             * @description 問題の ID
+             */
+            id: string;
+            /**
+             * @description 問題文
+             * @example 手元のデータを学習用と検証用に分けるのは、何を知るためですか？
+             */
+            text: string;
+            /**
+             * @description 選択肢（見せる順）。「分からない」は含まない
+             * @example [
+             *       "学習にかかる時間",
+             *       "学習に使っていないデータでの性能",
+             *       "必要なデータの量"
+             *     ]
+             */
+            choices: string[];
+            /** @description 学ぶ人の回答と、正解と解説。まだ答えていなければ null */
+            answer: components["schemas"]["CheckAnswer"] | null;
+        };
+        CheckedSkill: {
+            /**
+             * Format: uuid
+             * @description 知識・スキルの ID
+             */
+            id: string;
+            /**
+             * @description 「〜できる」の形の名前
+             * @example データを学習用と検証用に分ける理由を説明できる
+             */
+            name: string;
+            /**
+             * @description can_do（できた）は、最後の 2 つの回答がどちらも正解。それ以外は not_yet（まだ）
+             * @enum {string}
+             */
+            status: "can_do" | "not_yet";
         };
     };
     responses: never;
@@ -833,6 +948,94 @@ export interface operations {
                 };
             };
             /** @description proposal_id が UUID でない */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getComprehensionCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 理解度チェックの ID */
+                check_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 理解度チェックの今の状態 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComprehensionCheck"];
+                };
+            };
+            /** @description 指定された理解度チェックが存在しない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description check_id が UUID でない */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answerCheckQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 理解度チェックの ID */
+                check_id: string;
+                /** @description 問題の ID */
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerCheckQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description 理解度チェックの今の状態 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComprehensionCheck"];
+                };
+            };
+            /** @description 指定された理解度チェックが存在しないか、その中に問題がない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ID が UUID でない、または selected がない、整数でも null でもない、もしくは選択肢の位置でない */
             422: {
                 headers: {
                     [name: string]: unknown;

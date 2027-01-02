@@ -50,6 +50,13 @@ from quri_desktop_backend.chat.sqlite_thread_repository import SqliteThreadRepos
 from quri_desktop_backend.chat.stream_api import router as chat_router
 from quri_desktop_backend.chat.threads_api import router as threads_router
 from quri_desktop_backend.chat.use_case import ChatInput, ChatUseCase
+from quri_desktop_backend.comprehension.api import router as comprehension_router
+from quri_desktop_backend.comprehension.repository import ComprehensionRepository
+from quri_desktop_backend.comprehension.tools import (
+    COMPREHENSION_INSTRUCTIONS,
+    VISIBLE_COMPREHENSION_TOOLS,
+    comprehension_tools,
+)
 from quri_desktop_backend.html.tools import HTML_INSTRUCTIONS, VISIBLE_HTML_TOOLS, html_tools
 from quri_desktop_backend.local_files.folders import LocalFolders
 from quri_desktop_backend.local_files.tools import LOCAL_FILES_INSTRUCTIONS, local_file_tools
@@ -120,20 +127,21 @@ USAGE_LIMITS = UsageLimits(request_limit=30, tool_calls_limit=24)
 
 
 def create_chat_engine(
-    model: Model, *, shared_tools: Sequence[Tool], project_tools: Sequence[Tool]
+    model: Model, *, shared_tools: Sequence[Tool], thread_tools: Sequence[Tool]
 ) -> PydanticAIChatEngine:
     return PydanticAIChatEngine(
         model=model,
         usage_limits=USAGE_LIMITS,
-        extra_tools=[*project_tools, *shared_tools],
+        extra_tools=[*thread_tools, *shared_tools],
         visible_tool_names=(
             *VISIBLE_PROJECT_TOOLS,
+            *VISIBLE_COMPREHENSION_TOOLS,
             *VISIBLE_SLIDE_TOOLS,
             *VISIBLE_HTML_TOOLS,
             *VISIBLE_MARKDOWN_TOOLS,
         ),
         extra_instructions=(
-            f"{PROJECT_INSTRUCTIONS}\n"
+            f"{PROJECT_INSTRUCTIONS}\n{COMPREHENSION_INSTRUCTIONS}\n"
             f"{SLIDES_INSTRUCTIONS}\n{HTML_INSTRUCTIONS}\n{MARKDOWN_INSTRUCTIONS}\n"
             f"{LOCAL_FILES_INSTRUCTIONS}"
         ),
@@ -220,6 +228,7 @@ def create_local_api(
     thread_repo = SqliteThreadRepository(open_database(db_path))
     project_repo = ProjectRepository(open_database(db_path))
     proposal_repo = ProposalRepository(open_database(db_path))
+    comprehension_repo = ComprehensionRepository(open_database(db_path))
     # 読む API はすべての種類を読み、AI のツールは種類ごとに読み書きする
     artifact_reader = ArtifactReader(data_dir / "artifacts")
     # 同じ教材への直しを 1 つずつにするロックをツールが持つので、教材のツールは会話ごとに作らず共有する
@@ -236,9 +245,12 @@ def create_local_api(
             partial(
                 create_chat_engine,
                 shared_tools=shared_tools,
-                project_tools=project_tools(
-                    repo=project_repo, proposals=proposal_repo, thread_id=thread_id
-                ),
+                thread_tools=[
+                    *project_tools(repo=project_repo, proposals=proposal_repo, thread_id=thread_id),
+                    *comprehension_tools(
+                        repo=comprehension_repo, projects=project_repo, thread_id=thread_id
+                    ),
+                ],
             ),
             on_answer_failure,
         )
@@ -283,4 +295,6 @@ def create_local_api(
     app.include_router(projects_router)
     app.state.proposal_repo = proposal_repo
     app.include_router(proposals_router)
+    app.state.comprehension_repo = comprehension_repo
+    app.include_router(comprehension_router)
     return app

@@ -1,6 +1,7 @@
 import { t, type MessageKey } from '@/i18n/messages'
 import type { ToolStep } from '../stores/chatStore'
 import { artifactToolOf } from './tool-artifact'
+import { COMPREHENSION_CHECK_TOOL } from './tool-comprehension-check'
 import { projectToolOf } from './tool-project'
 
 type Labels = readonly [running: MessageKey, completed: MessageKey]
@@ -46,6 +47,12 @@ const PROJECT_TOOL_LABELS = {
 function labelsOf(toolName: string): Labels {
   if (toolName === 'search_materials') {
     return ['chat_tool_search_materials_running', 'chat_tool_search_materials_completed']
+  }
+  if (toolName === COMPREHENSION_CHECK_TOOL) {
+    return [
+      'chat_tool_start_comprehension_check_running',
+      'chat_tool_start_comprehension_check_completed',
+    ]
   }
   const tool = artifactToolOf(toolName)
   if (tool) return ARTIFACT_TOOL_LABELS[tool.artifact][tool.kind]

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { ComprehensionCheckCard } from '@/features/comprehension-check'
 import { ProjectProposal, useProjectsRefetch } from '@/features/projects'
 import { useHtmlArtifactPanelStore } from '@/features/html-artifacts'
 import { useMarkdownArtifactPanelStore } from '@/features/markdown-artifacts'
@@ -49,6 +50,7 @@ export function useDesktopPlatform(): Platform {
       markdownArtifactChanged: refetch,
       openProject: (projectId) => navigate(`/projects/${projectId}`),
       ProjectProposal,
+      ComprehensionCheck: ComprehensionCheckCard,
       projectsChanged: refetchProjects,
     }
   }, [queryClient, navigate, refetchProjects])
