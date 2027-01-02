@@ -1420,6 +1420,11 @@ class TestAnswerRewrittenAfterBasis:
                 id="同じ形で書いた次の例",
             ),
             pytest.param(
+                ANSWER + "重みは 2.25 になります。",
+                ANSWER + "重みは 2.75 になります。",
+                id="数字を直した回答",
+            ),
+            pytest.param(
                 ANSWER,
                 ANSWER + "学習率は、1 回に進む歩幅を決める値です。大きすぎると発散し、"
                 "小さすぎると学習が終わりません。",

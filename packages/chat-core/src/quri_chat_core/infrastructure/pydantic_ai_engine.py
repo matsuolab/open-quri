@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
@@ -163,12 +164,19 @@ _OPENING_LENGTH = 60
 _SIMILAR_OPENING = 0.5
 # 実際の書き直しは 0.81 以上、同じ形で書いた別の例は 0.75 以下だった
 _REWRITE_OVERLAP = 0.8
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
 def _overlap(text: str, earlier: str) -> float:
     """text のうち、earlier にもある文字の並びの割合"""
     pairs, earlier_pairs = (Counter(pairwise(t)) for t in (text, earlier))
     return (pairs & earlier_pairs).total() / max(pairs.total(), 1)
+
+
+def _is_rewrite(text: str, answer: str) -> bool:
+    # 数字を直した回答を消すと、誤った数字だけが画面に残る
+    has_new_number = not set(_NUMBER.findall(text)) <= set(_NUMBER.findall(answer))
+    return not has_new_number and _overlap(text, answer) >= _REWRITE_OVERLAP
 
 
 class _RewrittenAnswerFilter:
@@ -200,9 +208,7 @@ class _RewrittenAnswerFilter:
         released = ""
         if text:
             self.dropped = (
-                self._holding
-                and self._opens_like_answer(text)
-                and _overlap(text, self.answer) >= _REWRITE_OVERLAP
+                self._holding and self._opens_like_answer(text) and _is_rewrite(text, self.answer)
             )
             released = text if self._holding and not self.dropped else ""
         if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
