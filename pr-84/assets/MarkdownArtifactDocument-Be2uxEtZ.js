@@ -1,0 +1,1 @@
+import{j as a}from"./iframe-yaa_XYBn.js";import{C as r}from"./chat-markdown-DuaL-Nk_.js";function n({markdown:t}){return a.jsx("div",{dir:"auto",lang:"",className:"chat-markdown mx-auto max-w-3xl px-6 py-5 text-sm",children:a.jsx(r,{dataImagesOnly:!0,children:t})})}export{n as M};
