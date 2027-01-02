@@ -159,18 +159,17 @@ function AnswerReview({
 
   return (
     <>
-      <p
+      <output
         ref={isJustAnswered ? focusVerdict : undefined}
         tabIndex={-1}
-        role="status"
-        className="font-medium outline-none"
+        className="block font-medium outline-none"
       >
         {verdict()}
-      </p>
+      </output>
       <ul className="flex flex-col gap-2">
         {choices.map((choice, index) => (
           <ReviewedChoice
-            key={index}
+            key={choice}
             choice={choice}
             isSelected={index === answer.selected}
             isCorrect={index === answer.correct}
