@@ -1328,7 +1328,10 @@ class TestAnswerRewrittenAfterBasis:
 
     @staticmethod
     def _engine(
-        *responses: str, with_slides: bool = False, trace_sink: TraceSink | None = None
+        *responses: str,
+        with_slides: bool = False,
+        trace_sink: TraceSink | None = None,
+        chunk_size: int = 1,
     ) -> PydanticAIChatEngine:
         """最後の文を除き、文を書くたびに根拠を申告するモデルのエンジンを作る"""
 
@@ -1336,8 +1339,9 @@ class TestAnswerRewrittenAfterBasis:
             messages: list[ModelMessage], _info: AgentInfo
         ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
             written = sum(isinstance(message, ModelResponse) for message in messages)
-            for character in responses[written]:
-                yield character
+            text = responses[written]
+            for start in range(0, len(text), chunk_size):
+                yield text[start : start + chunk_size]
             if written == len(responses) - 1:
                 return
             basis = '{"answer_type": "general_knowledge", "used_source_refs": []}'
@@ -1357,11 +1361,14 @@ class TestAnswerRewrittenAfterBasis:
         events = [e async for e in engine.stream_response("質問", (), resolved_scope=None)]
         return "".join(e.content for e in events if isinstance(e, TextDelta))
 
-    async def test_長い前置きの後に同じ書き出しで書いた全文は消さない(self) -> None:
+    @pytest.mark.parametrize("chunk_size", [1, 10_000])
+    async def test_長い前置きの後に同じ書き出しで書いた全文は消さない(
+        self, chunk_size: int
+    ) -> None:
         records: list[TraceRecord] = []
         preamble = self.ANSWER + "順に説明します。"
         full = preamble + "今の重みで損失を計算し、勾配を求め、逆の向きに重みを動かします。" * 5
-        engine = self._engine(preamble, full, trace_sink=records.append)
+        engine = self._engine(preamble, full, trace_sink=records.append, chunk_size=chunk_size)
 
         assert full in await self._shown_text(engine)
         assert [record.answer for record in records] == [full]
@@ -1384,10 +1391,40 @@ class TestAnswerRewrittenAfterBasis:
 
         assert await self._shown_text(engine) == "勾配を説明します。" + self.ANSWER
 
+    async def test_書き直しを消した後でも_回答の続きは出す(self) -> None:
+        continuation = "次に、学習率の選び方です。大きすぎると発散し、小さすぎると進みません。" * 2
+        engine = self._engine(self.ANSWER, self.ANSWER, continuation)
+
+        assert await self._shown_text(engine) == self.ANSWER + continuation
+
+    async def test_長い前置きの後の回答を書き直しても_回答は1回だけ出す(self) -> None:
+        preamble = "教材を調べましたが、この内容の説明は見つかりませんでした。" * 3
+        engine = self._engine(preamble, self.ANSWER, self.ANSWER)
+
+        assert await self._shown_text(engine) == preamble + self.ANSWER
+
     @pytest.mark.parametrize(
         ("before_basis", "after_basis"),
         [
             pytest.param("勾配を説明します。", ANSWER, id="前置きの後の回答"),
+            pytest.param(
+                "正の勾配なら左へ進みます。",
+                "負の勾配なら右へ進みます。",
+                id="同じ形で書いた短い続き",
+            ),
+            pytest.param(
+                "例1: 学習率が 0.1 のとき、重みは 1.0 から 0.8 になり、損失は 1.0 から 0.64 に"
+                "減ります。この調子で進みます。",
+                "例2: 学習率が 1.1 のとき、重みは 1.0 から -1.2 になり、損失は 1.0 から 1.44 に"
+                "増えます。つまり発散します。",
+                id="同じ形で書いた次の例",
+            ),
+            pytest.param(
+                ANSWER,
+                ANSWER + "学習率は、1 回に進む歩幅を決める値です。大きすぎると発散し、"
+                "小さすぎると学習が終わりません。",
+                id="同じ書き出しに説明を足した回答",
+            ),
             pytest.param(
                 "勾配の意味を説明します。",
                 "勾配の意味は坂の傾きです。",

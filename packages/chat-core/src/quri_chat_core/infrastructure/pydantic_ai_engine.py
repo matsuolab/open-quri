@@ -4,9 +4,11 @@ import asyncio
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
+from itertools import pairwise
 from typing import Any
 from uuid import UUID
 
@@ -158,19 +160,23 @@ async def record_answer_basis(
 _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
 
 _OPENING_LENGTH = 60
-_REWRITE_SIMILARITY = 0.5
-# 短い文は言い回しだけで似るので、前置きの後の回答を消さないよう基準を上げる
-_SHORT_REWRITE_SIMILARITY = 0.8
-# 書き直しは元の回答とほぼ同じ長さになる。ずっと長い文は、前置きの後に書いた全文とみなす
-_FULL_ANSWER_LENGTH_RATIO = 2
+_SIMILAR_OPENING = 0.5
+# 実際の書き直しは 0.81 以上、同じ形で書いた別の例は 0.75 以下だった
+_REWRITE_OVERLAP = 0.8
+
+
+def _overlap(text: str, earlier: str) -> float:
+    """text のうち、earlier にもある文字の並びの割合"""
+    pairs, earlier_pairs = (Counter(pairwise(t)) for t in (text, earlier))
+    return (pairs & earlier_pairs).total() / max(pairs.total(), 1)
 
 
 class _RewrittenAnswerFilter:
     """根拠を申告した後に書き直された回答を、テキストストリームから除去する。
 
     モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
-    申告の後の文は書き出しがそろうまで保留し、申告の前の回答と書き出しが似ていれば破棄する。
-    破棄した文が申告の前の回答よりずっと長くなったら、まとめて通す。
+    申告の後の文は、書き出しが申告の前の回答と似ている間は保留する。
+    新しい内容が混ざっていれば通し、ほとんどが同じ文のときだけ破棄する。
     """
 
     def __init__(self) -> None:
@@ -181,43 +187,43 @@ class _RewrittenAnswerFilter:
 
     def feed(self, chunk: str) -> str:
         self._response_text += chunk
-        if self.dropped:
-            if len(self._response_text) < len(self.answer) * _FULL_ANSWER_LENGTH_RATIO:
-                return ""
-            self.dropped = False
-            return self._response_text
         if not self._holding:
             return chunk
-        if len(self._response_text) < _OPENING_LENGTH:
+        if len(self._response_text) < _OPENING_LENGTH or self._may_be_rewrite():
             return ""
-        return self._release()
+        self._holding = False
+        return self._response_text
 
     def end_response(self, called_tools: set[str]) -> str:
         """モデルの応答が 1 つ終わったことを受け取り、保留していた文のうち通すものを返す。"""
-        released = self._release() if self._holding and self._response_text else ""
+        text, self._response_text = self._response_text, ""
+        released = ""
+        if text:
+            self.dropped = (
+                self._holding
+                and self._opens_like_answer(text)
+                and _overlap(text, self.answer) >= _REWRITE_OVERLAP
+            )
+            released = text if self._holding and not self.dropped else ""
         if called_tools == {_ANSWER_BASIS_TOOL_NAME}:
-            # 前置きを先に覚えていても、後から書いた回答で置き換える
-            if self._response_text and len(self.answer) < _OPENING_LENGTH:
-                self.answer = self._response_text
-            self._holding = bool(self.answer) and not self.dropped
+            if text and not self.dropped:
+                self.answer = text
+            self._holding = bool(self.answer)
         elif called_tools:
             # ほかのツールの結果を受けて書く文は、書き出しが似ていても新しい回答
             self.answer = ""
             self.dropped = self._holding = False
-        self._response_text = ""
         return released
 
-    def _release(self) -> str:
-        self._holding = False
-        opening = self.answer[:_OPENING_LENGTH]
-        similarity = SequenceMatcher(
-            None, opening, self._response_text[:_OPENING_LENGTH], autojunk=False
-        ).ratio()
-        is_short = len(opening) < _OPENING_LENGTH
-        self.dropped = similarity >= (
-            _SHORT_REWRITE_SIMILARITY if is_short else _REWRITE_SIMILARITY
-        )
-        return "" if self.dropped else self._response_text
+    def _may_be_rewrite(self) -> bool:
+        # 長さだけで _REWRITE_OVERLAP に届かないと分かれば、最後まで待たない
+        fits = len(self._response_text) * _REWRITE_OVERLAP <= len(self.answer)
+        return fits and self._opens_like_answer(self._response_text)
+
+    def _opens_like_answer(self, text: str) -> bool:
+        opening, answer_opening = text[:_OPENING_LENGTH], self.answer[:_OPENING_LENGTH]
+        matcher = SequenceMatcher(None, answer_opening, opening, autojunk=False)
+        return matcher.ratio() >= _SIMILAR_OPENING
 
 
 def _media_type_from_source_uri(source_uri: str) -> str:
