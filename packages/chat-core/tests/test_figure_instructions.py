@@ -78,6 +78,18 @@ class TestFigureInstructions:
             FIGURE_INSTRUCTIONS
         )
 
+    def test_本文の文を順に並べただけの箱は描かせない(self) -> None:
+        # 値の変化や 2 つの案の違いを聞かれても、手順の箱（steps）を選ぶことが多かった
+        assert "Do not draw boxes that only repeat the sentences of the text in order" in (
+            FIGURE_INSTRUCTIONS
+        )
+        assert "Never join two alternatives into one flow" in FIGURE_INSTRUCTIONS
+
+    def test_分かれて合流する流れは描かせないが_残差接続は描かせる(self) -> None:
+        # 分かれて合流する流れをまとめて禁じると、stack の skips で描ける残差接続まで描かなくなる
+        assert "splits into several paths with their own blocks" in FIGURE_INSTRUCTIONS
+        assert "can be drawn as a `stack` with `skips`" in FIGURE_INSTRUCTIONS
+
     def test_色はアプリが決めるので描いたものを色で呼ばせない(self) -> None:
         # 色そのものを教える回答（RGB など）は妨げないよう、描いたものの呼び方に絞る
         assert "Never refer to what is drawn by its color" in FIGURE_INSTRUCTIONS
@@ -122,6 +134,25 @@ class TestFigureCapabilities:
         assert capability.defer_loading is True
         assert capability.description
         assert "\n" not in capability.description
+
+    @pytest.mark.parametrize("kind", sorted(KIND_SCHEMAS))
+    def test_一覧の説明が代わりに勧める種類は実在する(self, kind: str) -> None:
+        # 一覧にない種類を勧めると、モデルがその読み込みに失敗する
+        description = CAPABILITIES[figure_capability_id(kind)].description or ""
+        assert set(re.findall(r"`(\w+)`", description)) <= set(KIND_SCHEMAS)
+
+    def test_attentionの重みはニューロンの図ではなく表で描かせる(self) -> None:
+        # ニューロンの図では、どの単語をどれだけ見ているかの値が見えない
+        assert "attention weights" in (CAPABILITIES[figure_capability_id("grid")].description or "")
+        assert "self-attention connects" not in _instructions("neural_network")
+
+    def test_本文にある2から3個の数字を並べるだけの棒グラフは描かせない(self) -> None:
+        description = CAPABILITIES[figure_capability_id("bars")].description or ""
+        assert "Not for two or three numbers the text already gives" in description
+
+    def test_計算の途中の値は1枚の表にまとめさせる(self) -> None:
+        # 工程ごとに表を分けると表の上限の 3 枚を超え、図が描かれずに消える
+        assert "Put all the values in between in one table" in _instructions("grid")
 
     @pytest.mark.parametrize("kind", sorted(KIND_SCHEMAS))
     def test_書き方にはその種類の例だけがある(self, kind: str) -> None:

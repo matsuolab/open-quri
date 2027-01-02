@@ -18,13 +18,16 @@ from quri_chat_core.infrastructure.figure_limits import figure_limits, figure_pa
 FIGURE_INSTRUCTIONS = """Figures:
 - First decide whether a figure would teach more than a well-written paragraph. If text or a table says it equally well, do not draw. Never draw for lists, factual lookups, schedules, locations, procedures of the course, error messages, or yes/no questions.
 - When the explanation is about a shape, a direction, a change, a comparison of quantities, or a structure, draw a figure even if the student did not ask for one.
+- Before you choose a kind, settle two things: what this student does not see yet, and which relation would make it visible (values that differ, a quantity that changes, a position or direction, containment, messages between parties, or an order in time). Choose the kind that draws that relation, not the kind that matches the topic.
+- Do not draw boxes that only repeat the sentences of the text in order; a numbered list says that equally well. Show what changes with small concrete values in a `grid` or with a curve in a `function_plot`, or write only text.
+- When the explanation compares two options, draw both so that the difference is visible (two panels, or two lines on the same axes). Never join two alternatives into one flow.
 - If the question is a quiz, exam, or homework item, do not draw a figure that reveals the answer.
 - Never invent measurements. If the values are only illustrative (not data from the course materials), generate them from a simple formula and say in the text that the figure is a schematic.
-- Draw the mechanism, not its name: show the parts the explanation hinges on (which neurons connect, the path data takes, what changes between two options). Label every arrow and line with what it means. One figure makes one point.
+- Draw the mechanism, not its name: show the parts the explanation hinges on (which neurons connect, the path data takes, what changes between two options). Label every arrow and line with what it means. One figure makes one point. When the student asks how a value is computed or why something happens, draw the values in between and the result as well, not only the starting values.
 - Write all text in the figure in the student's language, in plain text. Do not use LaTeX or Markdown inside a figure; use Unicode such as ‖v‖₂, γ, √d, x².
 - Explain in the text what the figure shows, and make every number, symbol, and label in the figure match the text exactly. Do not draw diagrams with plain-text characters in ```text blocks.
 - Put each figure right after the paragraph it supports, as a supplement. Never put a figure inside a list or a quote; start its fence at the beginning of a line. The text must read well without the figure, because the figure may be left out after it is checked. Never announce the figure in the text: do not write sentences such as "see the figure below" or 「以下は〜の図です」.
-- The kinds of figures the app can draw are the `figure-<kind>` capabilities listed below. If none of the kinds can draw it correctly, do not write a figure (for example a Sankey diagram, a mosaic plot, a heatmap, or a contour map): say in one sentence that this kind of figure cannot be drawn here, and explain with text or a table instead.
+- The kinds of figures the app can draw are the `figure-<kind>` capabilities listed below. If none of the kinds can draw it correctly, do not write a figure (for example a Sankey diagram, a mosaic plot, a contour map, a photo or illustration, or a flow that splits into several paths with their own blocks and merges them): say in one sentence that this kind of figure cannot be drawn here, and explain with text or a table instead. A residual or skip connection that only jumps over blocks can be drawn as a `stack` with `skips`. A small table of weights or scores can be drawn as a `grid` with the numbers in its cells.
 - Once you decide to draw, call `load_capability` with the `figure-<kind>` of the kind you chose, and write a figure only after you have loaded how to write its kind. Pass `load_capability` only an id from the list of capabilities. Tools such as search are not capabilities and cannot be loaded.
 - Draw figures only as a fenced code block with the language `quri-figure` that contains one JSON object. Do not write vega-lite, mermaid, svg, or html. The app draws the figure from the JSON and chooses the colors; do not write colors. Never refer to what is drawn by its color in the caption or the text (such as "the red line"); refer to it by its label."""
 
@@ -66,38 +69,43 @@ class _FigureKind:
 _FIGURE_KINDS = (
     _FigureKind(
         kind="steps",
-        description="an ordered process done by one actor, or a loop such as the agent-environment loop, a training loop, or MLOps.",
+        description="an order or a loop of actions, when the order itself is what the student asks about, such as the agent-environment loop, a training loop, or MLOps. Not for how values change (`grid`, `function_plot`), what contains what (`tree`), or what separate parties such as a user, an app, a model, and a tool pass to each other (`sequence`).",
         how_to_write="""{"kind": "steps", "title": "...", "caption": "...", "items": [{"label": "...", "detail": "..."}, {"label": "..."}, {"label": "..."}], "repeat": {"from": 1, "to": 2, "label": "..."}}
 - 2 to 7 items. Do not put numbers in the labels; the app numbers them. `repeat` (optional) marks a loop over items by index (training loops, the agent-environment loop, a lifecycle).""",
     ),
     _FigureKind(
         kind="function_plot",
-        description="shapes of functions, changes, distributions, or data lines such as learning curves, time series, and scaling laws.",
+        description="shapes of functions, how a result changes with a condition, distributions, or data lines such as learning curves, time series, and scaling laws.",
         how_to_write="""{"kind": "function_plot", "title": "...", "caption": "...", "x": {"label": "...", "min": 0, "max": 2}, "y": {"label": "..."}, "series": [{"label": "...", "expr": "sin(2*pi*x)", "emphasis": true}], "data": [{"label": "...", "points": [[0.5, 1], [1, 2]]}], "marks": [{"x": 1, "label": "..."}]}
 - `series` are lines of an expression of x. `expr` uses only x, numbers, + - * / **, parentheses, pi, e, and sin cos tan exp log sqrt abs tanh min max. When there are `series`, give x.min and x.max.
 - `data` are lines through points, for learning curves or time series. Use `series`, `data`, or both; at most 4 lines in total.
-- `x` and `y` may have "log": true for log scales; then every value and every min and max must be above 0 (start a learning curve at epoch 1, not 0). Use log axes for learning curves, time series, and scaling laws when the range is wide. `marks` (vertical guide lines) is optional.""",
+- `x` and `y` may have "log": true for log scales; then every value and every min and max must be above 0 (start a learning curve at epoch 1, not 0). Use log axes for learning curves, time series, and scaling laws when the range is wide. `marks` (vertical guide lines) is optional.
+- When the student asks why a curve behaves as it does, draw the cause as another line on the same axes, or explain the cause in the text and draw only the result.""",
     ),
     _FigureKind(
         kind="vectors",
         description="2D vectors and points on axes of the same scale.",
-        how_to_write="""{"kind": "vectors", "title": "...", "caption": "...", "vectors": [{"from": [0, 0], "to": [3, 2], "label": "a", "emphasis": true}], "points": [{"at": [1, 1], "label": "P"}]}""",
+        how_to_write="""{"kind": "vectors", "title": "...", "caption": "...", "vectors": [{"from": [0, 0], "to": [3, 2], "label": "a", "emphasis": true}], "points": [{"at": [1, 1], "label": "P"}]}
+- Do not draw two vectors from the same start in the same direction; the shorter one is hidden. To show a distance or a difference, add a vector from one tip to the other and label it.""",
     ),
     _FigureKind(
         kind="bars",
-        description="comparing quantities.",
+        description="comparing quantities of separate items, such as the probability of each candidate or the count of each class. Not for two or three numbers the text already gives.",
         how_to_write="""{"kind": "bars", "title": "...", "caption": "...", "y": {"label": "..."}, "items": [{"label": "...", "value": 4, "emphasis": true}]}
 - At most 12 bars. Use "y": {"label": "...", "log": true} when the values differ by orders of magnitude; then every value must be above 0.""",
     ),
     _FigureKind(
         kind="grid",
-        description="tables of cells with highlights: a matrix, or a table before and after an operation such as Pandas merge / groupby, SQL JOIN, or k-fold cross-validation.",
+        description="small concrete values in cells: what an operation does to example numbers, tokens, or rows (before and after), attention weights between words, which parts are masked or updated in two options, a matrix, Pandas merge / groupby, SQL JOIN, or k-fold cross-validation.",
         how_to_write="""{"kind": "grid", "title": "...", "caption": "...", "panels": [{"title": "...", "row_labels": ["..."], "col_labels": ["..."], "cells": [["a", "b"], ["c", "d"]], "highlight": [[0, 1]]}]}
-- Use 1 table for a matrix, or 2 to 3 tables to show a table before and after an operation (merge, groupby, pivot, a step of a calculation). At most 12 rows and 12 columns, 40 characters per cell.""",
+- Use 1 table for a matrix, or 2 to 3 tables to show a table before and after an operation (merge, groupby, pivot, a step of a calculation). At most 12 rows and 12 columns, 40 characters per cell.
+- For a calculation, show the inputs, the values in between (such as each product), and the result, and say in the panel titles which step each table is. Put all the values in between in one table, one row or column per step, because a figure with more than 3 tables is not drawn.
+- `cells` holds only the values. Never repeat `row_labels` or `col_labels` inside `cells`, and never write an empty first row or column.
+- When the explanation names two operations or two options, draw a table for each of them.""",
     ),
     _FigureKind(
         kind="neural_network",
-        description="neurons of a neural network as circles and their connections: dropout, receptive fields, convolution vs fully connected, the number of weights, or which words self-attention connects.",
+        description="neurons of a neural network as circles and their connections: dropout, receptive fields, convolution vs fully connected, or the number of weights. Not for attention, embeddings, or other operations on values (`grid`).",
         how_to_write="""{"kind": "neural_network", "title": "...", "caption": "...", "panels": [{"title": "...", "neurons": [5, 5], "layer_labels": ["入力", "出力"], "connect": "full", "dropped": [[1, 2]]}]}
 - `neurons` lists the number of neurons per layer from the input (first) to the output (last): 2 to 5 layers, at most 8 neurons each. Draw a small example and say in the text that it is reduced.
 - `connect`: "full" (each neuron to every neuron of the next layer) or "local" (each neuron of the next layer receives from `kernel` neighboring neurons of the layer before it, `kernel` 1 to 4). `shared`: true if the local connections share the same weights; then each next layer has the same number of neurons as the layer before it, or that number − kernel + 1. Use `kernel` and `shared` only with "local".
@@ -107,31 +115,31 @@ _FIGURE_KINDS = (
   - receptive field of stacked convolutions -> 1 panel with 4 layers of the same size, "local", kernel 3, `layer_labels`, so one top neuron receives from 7 inputs through the layers
   - convolution vs fully connected -> 2 panels with the same layer sizes; "local" with `shared: true` vs "full"
   - number of weights of a fully connected layer -> a small "full" example; give the real count in the text
-  - adding hidden layers -> 2 panels: a shallow and a deeper network
-  - which words self-attention connects -> 1 panel of 2 layers of the same words with "full".""",
+  - adding hidden layers -> 2 panels: a shallow and a deeper network.""",
     ),
     _FigureKind(
         kind="stack",
-        description="boxes stacked vertically and joined by arrows: the order of blocks inside a model (Transformer layer, residual block, U-Net), or the layers of a system from the user down to the database.",
+        description="boxes stacked vertically and joined by arrows: the order of blocks inside a model (Transformer layer, residual block, U-Net), or the layers of a system from the user down to the database. Not for steps of a procedure, parallel paths, cause and effect, or containment (`tree`).",
         how_to_write="""{"kind": "stack", "title": "...", "caption": "...", "direction": "up", "blocks": [{"label": "...", "detail": "...", "emphasis": true}, {"label": "..."}, {"label": "..."}], "skips": [{"from": 0, "to": 2, "label": "残差"}], "repeat": {"from": 1, "to": 2, "label": "× 6"}}
-- At most 8 blocks. `direction` (optional): "up" (default) puts the first block at the bottom, "down" puts it at the top; use "down" for the layers of a system from the user down to the database. `skips` (optional) are side paths such as residual or skip connections, by block index.
+- At most 8 blocks. `direction` (optional): "up" (default) puts the first block at the bottom, "down" puts it at the top; use "down" for the layers of a system from the user down to the database. `skips` (optional) are side paths such as residual or skip connections, by block index. If the text says one block is above another, check that the order of `blocks` and `direction` draw it that way.
 - `repeat` (optional) marks blocks that are stacked a number of times, such as N encoder layers. Draw the stacked blocks once; `label` is only the count, such as "× 6" or "× N", matching the text. Do not also write the count in a block label.""",
     ),
     _FigureKind(
         kind="tree",
         description="inclusion of concepts (AI includes machine learning), classifications, decision trees, or probability trees such as Bayes' theorem and the Monty Hall problem.",
         how_to_write="""{"kind": "tree", "title": "...", "caption": "...", "style": "branches", "root": {"label": "...", "detail": "...", "emphasis": true, "children": [{"label": "...", "edge_label": "1/3", "children": []}]}}
-- `style`: "nested" draws each child inside its parent (for "A includes B"); "branches" draws branches from top to bottom (types of learning or models, decision trees, probability trees). At most 4 levels, 8 leaves, and 8 children per node. `edge_label` (optional, "branches" only) is shown on the line from the parent, such as a probability or a condition; "nested" does not show it.""",
+- `style`: "nested" draws each child inside its parent (for "A includes B"); "branches" draws branches from top to bottom (types of learning or models, decision trees, probability trees). At most 4 levels, 8 leaves, and 8 children per node. `edge_label` (optional, "branches" only) is shown on the line from the parent, such as a probability or a condition; "nested" does not show it.
+- Put a concept inside the most specific concept it is usually built on, not beside it: two siblings read as unrelated. If it only partly belongs there, say so in its `detail`.""",
     ),
     _FigureKind(
         kind="scatter",
-        description="points of data, clusters, regression lines, decision boundaries, PCA, or embeddings.",
+        description="points of data: which examples are close or far apart, clusters, margins, regression lines, decision boundaries, PCA, or embeddings.",
         how_to_write="""{"kind": "scatter", "title": "...", "caption": "...", "x": {"label": "..."}, "y": {"label": "..."}, "groups": [{"label": "...", "points": [[1, 2], [2, 3]], "emphasis": true}], "lines": [{"from": [0, 0], "to": [5, 5], "label": "...", "dashed": true}], "equal_axes": false}
 - At most 4 groups and 60 points per group.""",
     ),
     _FigureKind(
         kind="sequence",
-        description="who sends what to whom in time order, such as RAG, an agent calling tools, or a client and a server.",
+        description="messages that separate parties send each other in time order, such as RAG, an agent calling tools, or a client and a server, also when the student asks for the flow or the steps. Not for data passing through the parts of one model, or for comparing two methods.",
         how_to_write="""{"kind": "sequence", "title": "...", "caption": "...", "actors": ["...", "..."], "messages": [{"from": 0, "to": 1, "label": "...", "reply": false, "emphasis": true}]}
 - 2 to 5 actors (30 characters each) and at most 10 messages, by actor index. `reply: true` draws a dashed return arrow.""",
     ),
