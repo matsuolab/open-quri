@@ -161,6 +161,8 @@ _OPENING_LENGTH = 60
 _REWRITE_SIMILARITY = 0.5
 # 短い文は言い回しだけで似るので、前置きの後の回答を消さないよう基準を上げる
 _SHORT_REWRITE_SIMILARITY = 0.8
+# 書き直しは元の回答とほぼ同じ長さになる。ずっと長い文は、前置きの後に書いた全文とみなす
+_FULL_ANSWER_LENGTH_RATIO = 2
 
 
 class _RewrittenAnswerFilter:
@@ -168,6 +170,7 @@ class _RewrittenAnswerFilter:
 
     モデルは回答を書いてから根拠を申告し、申告の後で同じ回答をもう一度書くことがある。
     申告の後の文は書き出しがそろうまで保留し、申告の前の回答と書き出しが似ていれば破棄する。
+    破棄した文が申告の前の回答よりずっと長くなったら、まとめて通す。
     """
 
     def __init__(self) -> None:
@@ -179,7 +182,10 @@ class _RewrittenAnswerFilter:
     def feed(self, chunk: str) -> str:
         self._response_text += chunk
         if self.dropped:
-            return ""
+            if len(self._response_text) < len(self.answer) * _FULL_ANSWER_LENGTH_RATIO:
+                return ""
+            self.dropped = False
+            return self._response_text
         if not self._holding:
             return chunk
         if len(self._response_text) < _OPENING_LENGTH:

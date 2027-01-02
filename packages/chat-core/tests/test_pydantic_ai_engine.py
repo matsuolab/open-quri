@@ -1357,6 +1357,15 @@ class TestAnswerRewrittenAfterBasis:
         events = [e async for e in engine.stream_response("質問", (), resolved_scope=None)]
         return "".join(e.content for e in events if isinstance(e, TextDelta))
 
+    async def test_長い前置きの後に同じ書き出しで書いた全文は消さない(self) -> None:
+        records: list[TraceRecord] = []
+        preamble = self.ANSWER + "順に説明します。"
+        full = preamble + "今の重みで損失を計算し、勾配を求め、逆の向きに重みを動かします。" * 5
+        engine = self._engine(preamble, full, trace_sink=records.append)
+
+        assert full in await self._shown_text(engine)
+        assert [record.answer for record in records] == [full]
+
     async def test_書き直した回答は画面にもトレースにも出さない(self) -> None:
         records: list[TraceRecord] = []
         rewritten = self.ANSWER.replace("勾配は、", "勾配とは、") + "学習率が歩幅を決めます。"
