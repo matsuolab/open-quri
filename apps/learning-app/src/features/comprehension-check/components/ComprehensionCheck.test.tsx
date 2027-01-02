@@ -113,8 +113,35 @@ describe('ComprehensionCheck', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: first.choices[1] }))
     expect(screen.getByRole('radio', { name: first.choices[1] })).not.toBeChecked()
-    expect(answerButton()).toBeDisabled()
+    expect(answerButton()).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(answerButton())
     expect(onAnswer).not.toHaveBeenCalled()
+  })
+
+  it('キーボードで回答しても、保存中と失敗の後は「回答」に、成功の後は正誤にフォーカスがある', async () => {
+    const props = { skills: [], onAnswer: vi.fn(), isAnswering: false, isAnswerError: false }
+    const { rerender } = render(<ComprehensionCheck {...props} questions={[first, second]} />)
+    await userEvent.click(screen.getByRole('radio', { name: first.choices[1] }))
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(props.onAnswer).toHaveBeenCalledOnce()
+
+    rerender(<ComprehensionCheck {...props} questions={[first, second]} isAnswering />)
+    expect(answerButton()).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(props.onAnswer).toHaveBeenCalledOnce()
+
+    rerender(<ComprehensionCheck {...props} questions={[first, second]} isAnswerError />)
+    expect(answerButton()).toHaveFocus()
+
+    rerender(<ComprehensionCheck {...props} questions={[answered(1), second]} />)
+    expect(screen.getByRole('status')).toHaveFocus()
+  })
+
+  it('答え終えた問題を開いただけでは、フォーカスを動かさない', () => {
+    renderCheck([answered(1), second])
+
+    expect(document.body).toHaveFocus()
   })
 
   it('回答を保存できなかったら伝え、もう一度回答できる', async () => {

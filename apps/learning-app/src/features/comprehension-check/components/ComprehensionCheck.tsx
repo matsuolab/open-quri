@@ -21,8 +21,15 @@ type ComprehensionCheckProps = AnswerProps &
   }>
 
 /** チャットの中で受ける理解度チェック。答えた問題は解説と一緒に残り、その下に次の問題が出る */
-export function ComprehensionCheck({ questions, skills, ...answerProps }: ComprehensionCheckProps) {
+export function ComprehensionCheck({
+  questions,
+  skills,
+  onAnswer,
+  ...answerState
+}: ComprehensionCheckProps) {
   const t = useTranslation()
+  const id = useId()
+  const [submittedId, setSubmittedId] = useState<string | null>(null)
   const currentIndex = questions.findIndex((question) => question.answer === null)
   const isFinished = currentIndex === -1
   const shown = isFinished ? questions : questions.slice(0, currentIndex + 1)
@@ -36,19 +43,31 @@ export function ComprehensionCheck({ questions, skills, ...answerProps }: Compre
       {shown.map((question, index) => (
         <section
           key={question.id}
-          aria-labelledby={`${question.id}-progress`}
+          aria-labelledby={`${id}-${question.id}-progress`}
           className="flex flex-col gap-3 py-4"
         >
-          <p id={`${question.id}-progress`} className="text-xs text-muted-foreground">
+          <p id={`${id}-${question.id}-progress`} className="text-xs text-muted-foreground">
             {t('comprehension_check_progress', { current: index + 1, total: questions.length })}
           </p>
-          <p id={`${question.id}-text`} dir="auto" className="leading-relaxed break-words">
+          <p id={`${id}-${question.id}-text`} dir="auto" className="leading-relaxed break-words">
             {question.text}
           </p>
           {question.answer === null ? (
-            <AnswerForm question={question} {...answerProps} />
+            <AnswerForm
+              question={question}
+              labelId={`${id}-${question.id}-text`}
+              onAnswer={(questionId, choice) => {
+                setSubmittedId(questionId)
+                onAnswer(questionId, choice)
+              }}
+              {...answerState}
+            />
           ) : (
-            <AnswerReview choices={question.choices} answer={question.answer} />
+            <AnswerReview
+              choices={question.choices}
+              answer={question.answer}
+              isJustAnswered={question.id === submittedId}
+            />
           )}
         </section>
       ))}
@@ -61,10 +80,11 @@ const UNKNOWN = 'unknown'
 
 function AnswerForm({
   question,
+  labelId,
   onAnswer,
   isAnswering,
   isAnswerError,
-}: AnswerProps & Readonly<{ question: CheckQuestion }>) {
+}: AnswerProps & Readonly<{ question: CheckQuestion; labelId: string }>) {
   const t = useTranslation()
   const id = useId()
   const [selected, setSelected] = useState('')
@@ -79,7 +99,8 @@ function AnswerForm({
         value={selected}
         onValueChange={setSelected}
         disabled={isAnswering}
-        aria-labelledby={`${question.id}-text`}
+        aria-labelledby={labelId}
+        className="grid-cols-1"
       >
         {options.map(({ value, label }) => (
           <label
@@ -102,8 +123,12 @@ function AnswerForm({
         )}
         <Button
           size="sm"
-          disabled={selected === '' || isAnswering}
-          onClick={() => onAnswer(question.id, selected === UNKNOWN ? null : Number(selected))}
+          disabled={selected === ''}
+          // disabled にすると、保存している間にフォーカスが外れ、キーボードで押し直せない
+          aria-disabled={isAnswering}
+          onClick={() => {
+            if (!isAnswering) onAnswer(question.id, selected === UNKNOWN ? null : Number(selected))
+          }}
         >
           {t('comprehension_check_answer_button')}
         </Button>
@@ -112,10 +137,18 @@ function AnswerForm({
   )
 }
 
+/** 回答の欄ごとフォーカスが消えるので、正誤に移す */
+const focusVerdict = (verdict: HTMLElement | null) => verdict?.focus({ preventScroll: true })
+
 function AnswerReview({
   choices,
   answer,
-}: Readonly<{ choices: string[]; answer: NonNullable<CheckQuestion['answer']> }>) {
+  isJustAnswered,
+}: Readonly<{
+  choices: string[]
+  answer: NonNullable<CheckQuestion['answer']>
+  isJustAnswered: boolean
+}>) {
   const t = useTranslation()
   const isCorrect = answer.selected === answer.correct
   const verdict = () => {
@@ -126,7 +159,12 @@ function AnswerReview({
 
   return (
     <>
-      <p role="status" className="font-medium">
+      <p
+        ref={isJustAnswered ? focusVerdict : undefined}
+        tabIndex={-1}
+        role="status"
+        className="font-medium outline-none"
+      >
         {verdict()}
       </p>
       <ul className="flex flex-col gap-2">
@@ -170,10 +208,12 @@ function ReviewedChoice({
       <span className="mt-0.5 size-4 shrink-0">
         {isMarked && <Icon aria-hidden="true" className="size-4" />}
       </span>
-      <span dir="auto" className="min-w-0 flex-1 break-words">
-        {choice}
-      </span>
-      {isMarked && <span className="shrink-0 text-xs text-muted-foreground">{mark()}</span>}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span dir="auto" className="break-words">
+          {choice}
+        </span>
+        {isMarked && <span className="text-xs text-muted-foreground">{mark()}</span>}
+      </div>
     </li>
   )
 }

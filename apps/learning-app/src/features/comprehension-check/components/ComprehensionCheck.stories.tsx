@@ -142,3 +142,22 @@ export const AnswerFailed: Story = {
     await expect(canvas.getByRole('button', { name: '回答' })).toBeEnabled()
   },
 }
+
+/** コードの名前のように、途中に空白のない長い選択肢。狭い画面でも、途中で折り返して全体が読めます。 */
+export const LongChoice: Story = {
+  args: {
+    questions: [
+      {
+        id: 'question-long',
+        text: '学習用と検証用にデータを分けるときに使うのはどれですか？',
+        choices: [
+          'sklearn.model_selection.train_test_split',
+          'sklearn.preprocessing.StandardScaler',
+          'sklearn.metrics.accuracy_score',
+        ],
+        answer: null,
+      },
+    ],
+  },
+  globals: { viewport: { value: 'mobile1' } },
+}
