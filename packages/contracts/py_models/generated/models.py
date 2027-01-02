@@ -807,7 +807,7 @@ class MaterialListItem(MaterialBase):
     google_drive_file_id: Annotated[
         str | None,
         Field(
-            description="ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。\n受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。\n通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。\nノートブック以外の場合と、返せる ID がない場合は null。\n",
+            description="ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。\n受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。\n通常閲覧で選ばれたドキュメントによって、次のように決まる。\n- ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID\n- ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null\n- ノートブック以外の場合: null\n",
             examples=["1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU"],
         ),
     ] = None
@@ -1124,7 +1124,7 @@ class MaterialDetail(MaterialBase):
     google_drive_file_id: Annotated[
         str | None,
         Field(
-            description="ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。\n受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。\n通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。\nノートブック以外の場合と、返せる ID がない場合は null。\n",
+            description="ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。\n受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。\n通常閲覧で選ばれたドキュメントによって、次のように決まる。\n- ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID\n- ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null\n- ノートブック以外の場合: null\n",
             examples=["1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU"],
         ),
     ] = None

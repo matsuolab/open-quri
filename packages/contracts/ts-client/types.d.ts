@@ -900,8 +900,10 @@ export interface components {
             /**
              * @description ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
              *     受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-             *     通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。
-             *     ノートブック以外の場合と、返せる ID がない場合は null。
+             *     通常閲覧で選ばれたドキュメントによって、次のように決まる。
+             *     - ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID
+             *     - ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null
+             *     - ノートブック以外の場合: null
              * @example 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
              */
             google_drive_file_id?: string | null;
@@ -933,8 +935,10 @@ export interface components {
             /**
              * @description ノートブック（.ipynb）教材に紐づく Google ドライブのファイル ID。
              *     受講生はこの ID から Colab URL を組み立てて開く（URL の組み立てはフロントエンド）。
-             *     通常閲覧で選ばれたドキュメントに紐づけがなければ、他の言語のノートブックに紐づく ID を返すことがある。
-             *     ノートブック以外の場合と、返せる ID がない場合は null。
+             *     通常閲覧で選ばれたドキュメントによって、次のように決まる。
+             *     - ノートブックで、紐づけがある場合: そのドキュメントに紐づく ID
+             *     - ノートブックで、紐づけがない場合: 他の言語のノートブックに紐づく ID。それもなければ null
+             *     - ノートブック以外の場合: null
              * @example 1ud1Qqea58a_dstGbiPvdOSFh90n2x0IU
              */
             google_drive_file_id?: string | null;
