@@ -18,6 +18,7 @@ import type { ComponentProps, JSX, ReactElement } from 'react'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
+import { cn } from '@/lib/utils'
 import { CodeBlock } from './code-block'
 
 /** 読み込みに失敗してから読み込み直すまでの時間。回答が流れている間に、届いた文字ごとに読み込み直さない。 */
@@ -175,11 +176,11 @@ const EXTERNAL_URL = /^https?:\/\//i
 /** 外部のリンクは別のタブで開く。デスクトップ版は画面を外へ移らせないので、同じタブのままでは押しても開かない。 */
 function LinkRenderer(props: MarkdownElementProps<'a'>) {
   const cleanProps = cleanMarkdownElementProps<'a'>(props)
-  const { href, children, ...anchorProps } = cleanProps
+  const { href, children, className, ...anchorProps } = cleanProps
   const newTabProps =
     href && EXTERNAL_URL.test(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {}
   return (
-    <a href={href} {...anchorProps} {...newTabProps}>
+    <a href={href} {...anchorProps} {...newTabProps} className={cn('text-link', className)}>
       {children}
     </a>
   )
