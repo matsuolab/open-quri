@@ -5,8 +5,13 @@
 # Windows: 署名しない（検証用）。
 appId: io.github.matsuolab.quri-desktop
 productName: Quri Desktop
+# GitHub のリリースは空白を置き換えるので、latest.yml に書かれる名前とずれないよう、空白を入れない
+artifactName: Quri-Desktop-${version}-${arch}.${ext}
 directories:
   output: release
+# 更新の配信先。接続先と同じく、ビルドする側が決めて渡す（--config.publish.provider=github など）。指定がなければ自動更新しないアプリになる。
+# null と書かないと、electron-builder が git のリモートから配信先を推測して同梱する
+publish: null
 files:
   - out/**/*
   - package.json
@@ -25,6 +30,9 @@ extraResources:
 mac:
   target:
     - target: dmg
+      arch: arm64
+    # 自動更新は dmg ではなく zip をダウンロードする
+    - target: zip
       arch: arm64
   category: public.app-category.education
   hardenedRuntime: true

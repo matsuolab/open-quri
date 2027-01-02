@@ -332,7 +332,7 @@ pnpm verify stop            # 終了する（データは残り、次の start �
 ## 配布用のアプリを作る（mac・Apple Silicon）
 
 ```bash
-pnpm dist:mac            # release/Quri Desktop-<版>-arm64.dmg を作る（証明書があれば署名する）
+pnpm dist:mac            # release/Quri-Desktop-<版>-arm64.dmg を作る（証明書があれば署名する）
 pnpm dist:mac:unsigned   # 証明書があっても署名しない（手元で確かめるだけのとき）
 ```
 
@@ -360,7 +360,7 @@ electron-builder は依存を調べるために `pnpm` コマンドを呼ぶの�
 ## 配布用のアプリを作る（Windows・x64）
 
 ```bash
-pnpm dist:win   # release/Quri Desktop Setup <版>.exe を作る（署名しない）
+pnpm dist:win   # release/Quri-Desktop-<版>-x64.exe を作る（署名しない）
 ```
 
 Windows の上で、**Git Bash から**実行します（`scripts/build-backend.sh` を Git Bash で動かすため）。uv と Node.js 24、
@@ -374,12 +374,35 @@ CI では、デスクトップ版の Electron かバックエンドが変わっ�
 - 署名しないので、起動するときに SmartScreen が警告を出す。ほかの PC に配るには Windows のコード署名が要る
 - CI のインストーラーは接続先の設定（`config.json`）を同梱しない。確かめる人が下の手順で置く
 
+## 自動更新
+
+配信先を同梱して作ったアプリは、起動したときと、開いている間は 4 時間ごとに新しい版を確かめ、裏でダウンロードします
+（`src/main/updater.ts`。electron-updater を使う）。準備ができると「再起動して更新」と「あとで」を出し、「あとで」なら次に終了したときに
+入れ替えます。会話・教材・ログイン情報はアプリの外（[DB と移行](#db-と移行)の場所）にあるので、入れ替えても残ります。
+
+配信先はリポジトリに書かず、接続先の設定と同じくビルドする側が渡します。渡さなければ自動更新しないアプリになります。
+
+```bash
+pnpm dist:win --config.publish.provider=github --config.publish.owner=<所有者> --config.publish.repo=<リポジトリ>
+```
+
+- 1 つの版のリリースに、`release/` にできた次のファイルをすべて置く。mac: `.zip`・`.dmg`・`latest-mac.yml`、Windows: `.exe`・`latest.yml`
+  （`.blockmap` も置くと、次の更新で変わった部分だけをダウンロードする）
+- 版（`package.json` の `version`）は、前より大きくする。前の版に戻す更新は届かないので、直すときも版を上げて出す
+- mac は、署名したアプリでないと更新できない。署名の証明書の持ち主を変えても更新できない
+- Windows は署名がなくても更新できる。ただし、新しい版の署名を確かめられないので、配信先に置ける人を信頼する
+  （[脅威モデル](../../docs/threat-model.md)）
+
+`pnpm verify:update` は、2 つの版を作り、古い版で作った会話と教材が、更新のあとも残ることを確かめます（`verify/update.ts`）。
+先に `pnpm dist:win` などで一度ビルドしておきます。CI では Windows のランナーで流します。画面のない Linux でも
+`xvfb-run --auto-servernum pnpm verify:update` で流せます（AppImage で代用する）。mac の更新は、署名したアプリを手元で更新して確かめます。
+
 ## Windows の実機で確かめる
 
 CI で作ったインストーラーで、起動・ログイン・チャット・教材の生成を確かめる手順です。Windows 11（x64）の PC と、
 接続先の設定と、ChatGPT の個人の Plus / Pro のアカウントを用意します。
 
-1. **入れる**: CI の実行の Artifacts から `quri-desktop-windows` を取り出し、`Quri Desktop Setup <版>.exe` を実行する。
+1. **入れる**: CI の実行の Artifacts から `quri-desktop-windows` を取り出し、`Quri-Desktop-<版>-x64.exe` を実行する。
    SmartScreen の警告が出たら「詳細情報」→「実行」を選ぶ
 2. **接続先を設定する**: インストール先（スタートメニューの「Quri Desktop」を右クリックし、「ファイルの場所を開く」で
    たどれる。既定では `%LOCALAPPDATA%\Programs` の下）の `resources` に、`config.json` を置く。キーは「起動」の環境変数と

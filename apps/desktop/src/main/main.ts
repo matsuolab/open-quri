@@ -27,6 +27,7 @@ import { createHandler } from "./router";
 import { SecretFile } from "./secret-file";
 import { SettingsView } from "./settings-view";
 import { keepSubframesInPlace } from "./subframes";
+import { startUpdater } from "./updater";
 import { isolatedWebPreferences } from "./web-preferences";
 
 const APP_ORIGIN = "app://quri";
@@ -372,6 +373,7 @@ void app.whenReady().then(() => {
     }),
   );
   createWindow();
+  startUpdater(() => mainWindow);
 });
 
 app.on("window-all-closed", () => app.quit());

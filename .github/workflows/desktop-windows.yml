@@ -57,3 +57,7 @@ jobs:
           path: apps/desktop/release/*.exe
           if-no-files-found: error
           retention-days: 7
+
+      # インストーラーでの入れ替えは Windows でしか確かめられない
+      - name: Check that chats and materials survive an auto update
+        run: pnpm --filter desktop verify:update

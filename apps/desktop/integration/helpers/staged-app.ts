@@ -37,7 +37,7 @@ const SETTINGS = {
 
 // stage が写す本体の配置。本体の配置が変わると起動や画面の移動が失敗するので、何を前提にしていたかを失敗に添える
 const LAYOUT =
-  "テストは、本体（out/main/main.js）が out/ の隣の web-dist を app://quri で配り、out/ の隣の backend を作業フォルダにして PATH の uv を起動することを前提に、一時のフォルダへ配置を写しています（integration/helpers/staged-app.ts の stage）。本体の配置を変えたときは、写し方も合わせてください";
+  "テストは、本体（out/main/main.js）が out/ の隣の web-dist を app://quri で配り、out/ の隣の backend を作業フォルダにして PATH の uv を起動し、out/ の隣の node_modules から依存を読むことを前提に、一時のフォルダへ配置を写しています（integration/helpers/staged-app.ts の stage）。本体の配置を変えたときは、写し方も合わせてください";
 
 // 元の失敗は cause に残す
 function withLayout(what: string): (cause: unknown) => never {
@@ -56,6 +56,8 @@ function stage(root: string): { appDir: string; binDir: string } {
     path.join(appDir, "package.json"),
     JSON.stringify({ name: "quri-desktop-test", main: "out/main/main.js" }),
   );
+  // 本体が require する依存（electron-updater）は、もとの場所のものを読ませる（Windows でも権限なしで張れる junction にする）
+  fs.symlinkSync(path.resolve(builtDir, "../node_modules"), path.join(appDir, "node_modules"), "junction");
   fs.mkdirSync(path.join(appDir, "web-dist"));
   fs.copyFileSync(hostPage, path.join(appDir, "web-dist", "index.html"));
   fs.mkdirSync(path.join(appDir, "backend"));
